@@ -12,3 +12,4 @@ pub use storage::for_each_prepared_effect;
     reason = "Reexport de l'API du moteur, non utilise par la scene actuelle."
 )]
 pub use storage::{prepare_registered_effects, remove_effect, spawn_effect, update_effects};
+pub use data::{Access, ParticleData, ParticleView};
