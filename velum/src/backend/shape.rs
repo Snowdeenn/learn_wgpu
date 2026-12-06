@@ -184,12 +184,6 @@ pub fn batch_into<T: ShapeInstance>(instances: &[T], range: Range<u32>, batches:
     }
 }
 
-pub(crate) fn contains(id: Id<MeshResource>) -> bool {
-    MESHES
-        .get()
-        .is_some_and(|meshes| meshes.read().unwrap().get(id).is_some())
-}
-
 pub fn draw<T: ShapeInstance>(
     instances: &mut [T],
     batch: &Batch,

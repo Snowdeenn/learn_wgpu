@@ -2,7 +2,8 @@ use super::{
     BindingUse, Geometry, GeometryId, InstanceBinding, InstanceStream, Material, MaterialId,
     RenderError, RenderResult,
     bindings::{self, BindingResource, BindingSet, ResolvedGroup},
-    material::{self, TemplateResource},
+    material::{self},
+    pipeline::PipelineContext,
 };
 use crate::backend::{
     DrawSortKey, SortPolicy,
@@ -75,7 +76,7 @@ impl RenderObject {
 pub struct PreparedDraw {
     geometry: Arc<Geometry>,
     _material: Arc<Material>,
-    template: Arc<TemplateResource>,
+    context: Arc<PipelineContext>,
     groups: Vec<ResolvedGroup>,
     stream: Option<InstanceStream>,
     instances: Range<u32>,
@@ -94,17 +95,18 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
         .ok_or_else(|| RenderError::new("render object", "missing geometry"))?;
     let material = material::get(object.material)
         .ok_or_else(|| RenderError::new("render object", "missing material"))?;
-    let template = material::get(material.template.id())
-        .ok_or_else(|| RenderError::new("render object", "missing template"))?;
-    let desc = &template.description;
-    if geometry.context != desc.context {
+    let context = super::pipeline::get(material.context.id())
+        .ok_or_else(|| RenderError::new("render object", "missing pipeline context"))?;
+    let desc = &context.description;
+    if geometry.context != desc.gpu_context {
         return Err(RenderError::new("render object", "GPU context mismatch"));
     }
     geometry.validate()?;
     if object.instances.start > object.instances.end {
         return Err(RenderError::new("render object", "reversed instance range"));
     }
-    let mut uses = common.to_vec();
+    let mut uses = context.default_uses()?;
+    uses.extend_from_slice(common);
     uses.extend(material.bindings.iter().map(|owner| owner.id().into()));
     uses.extend(object.bindings.iter().cloned());
     let mut instance_owner = None;
@@ -121,8 +123,8 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
             InstanceBinding::Storage { group, binding } => {
                 stream
                     .region
-                    .validate(desc.context, wgpu::BufferUsages::STORAGE)?;
-                let entry = template.layouts.schema.entry(*group, *binding)?;
+                    .validate(desc.gpu_context, wgpu::BufferUsages::STORAGE)?;
+                let entry = context.layouts.schema.entry(*group, *binding)?;
                 if !matches!(
                     entry.ty,
                     wgpu::BindingType::Buffer {
@@ -137,7 +139,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
                     ));
                 }
                 let owner = bindings::try_register(BindingSet {
-                    context: desc.context,
+                    context: desc.gpu_context,
                     group: *group,
                     entries: vec![(*binding, BindingResource::buffer(stream.region.clone()))],
                 })?;
@@ -147,7 +149,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
             InstanceBinding::Vertex { slot, layout } => {
                 stream
                     .region
-                    .validate(desc.context, wgpu::BufferUsages::VERTEX)?;
+                    .validate(desc.gpu_context, wgpu::BufferUsages::VERTEX)?;
                 if desc
                     .vertex_layouts
                     .get(*slot as usize)
@@ -215,16 +217,16 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
         {
             return Err(RenderError::new(
                 "geometry",
-                "vertex buffer has no template layout",
+                "vertex buffer has no context layout",
             ));
         }
     }
-    let groups = bindings::resolve(desc.context, &template.layouts, &uses)?;
+    let groups = bindings::resolve(desc.gpu_context, &context.layouts, &uses)?;
     drop(instance_owner);
     Ok(PreparedDraw {
         geometry,
         _material: material,
-        template,
+        context,
         groups,
         stream: object.instance_stream.clone(),
         instances: object.instances.clone(),
@@ -236,13 +238,11 @@ impl PreparedDraw {
         if self.instances.is_empty() || self.geometry.elements.is_empty() {
             return Ok(());
         }
-        super::pipeline::validate_current_attachments(&self.template.description)?;
-        let pipeline = crate::backend::pipeline::get(self.template.pipeline.id())
-            .ok_or_else(|| RenderError::new("draw", "missing pipeline context"))?;
+        super::pipeline::validate_current_attachments(&self.context.description)?;
         super::retain((
             self.geometry.clone(),
             self._material.clone(),
-            self.template.clone(),
+            self.context.clone(),
             self.stream.clone(),
             self.groups
                 .iter()
@@ -266,7 +266,7 @@ impl PreparedDraw {
                 InstanceBinding::Storage { .. } => None,
             });
         super::pipeline::bind_resolved(
-            &pipeline.pipeline,
+            &self.context.pipeline,
             self.groups
                 .iter()
                 .map(|group| (group.index, &group.group, group.offsets.as_slice())),
@@ -389,7 +389,7 @@ impl RenderPhase {
         }
         // Validate every attachment before encoding the first object in a phase.
         for draw in &self.prepared {
-            super::pipeline::validate_current_attachments(&draw.template.description)?;
+            super::pipeline::validate_current_attachments(&draw.context.description)?;
         }
         Ok(())
     }

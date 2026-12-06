@@ -9,7 +9,7 @@ use velum::{
 struct Tint([f32; 4]);
 velum::define_compute_operation! {
     TextureWrite {
-        context: velum::backend::pipeline::PipelineId<pipeline::ComputeContext>,
+        context: velum::backend::pipeline::compute::ComputePipelineId<pipeline::ComputeContext>,
         bindings: BindingSetId,
     }
     execute(this, pass, _data) {
@@ -37,9 +37,9 @@ struct Out { @builtin(position) position: vec4f, @location(0) color: vec4f }
 }
 @fragment fn fs_main(i: Out) -> @location(0) vec4f { return i.color; }
 "#;
-fn template() -> OwnedResource<MaterialTemplateId> {
+fn template() -> OwnedResource<PipelineId> {
     let shader = velum::backend::try_shader(None, "custom GPU data", SHADER).unwrap();
-    let mut template = MaterialTemplate::fullscreen(
+    let mut template = PipelineDescriptor::fullscreen(
         None,
         "custom GPU data",
         shader,
@@ -49,7 +49,7 @@ fn template() -> OwnedResource<MaterialTemplateId> {
         3 => [bindings::buffer_entry(7, wgpu::ShaderStages::VERTEX, wgpu::BufferBindingType::Storage { read_only: true }, 16, false)],
         0 => [bindings::buffer_entry(5, wgpu::ShaderStages::VERTEX, wgpu::BufferBindingType::Uniform, 16, false)],
     };
-    velum::try_material_template!(template).unwrap()
+    velum::try_pipeline_context!(template).unwrap()
 }
 fn output(width: u32, height: u32) -> wgpu::Texture {
     context::device(None).create_texture(&wgpu::TextureDescriptor {
@@ -127,6 +127,7 @@ fn described_rendering_resources_ranges_phases_resize_compute_and_reporting() {
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .expect("GPU adapter");
     context::init(&adapter).unwrap();
+    unified_context_defaults_materials_and_direct_drawing();
     custom_instances_and_ownership();
     dynamic_bindings_and_transactional_updates();
     graphics_dynamic_offsets();
@@ -138,11 +139,162 @@ fn described_rendering_resources_ranges_phases_resize_compute_and_reporting() {
     compute_and_abandon();
     compute_storage_texture_and_text_cleanup();
 }
+fn unified_context_defaults_materials_and_direct_drawing() {
+    let default = velum::try_binding_set! {
+        context: None, group: 0,
+        entries: [5 => BindingResource::uniform(None, &[0.25_f32, 0.5, 1., 1.]).unwrap()],
+    }
+    .unwrap()
+    .share();
+    let appearance = velum::try_binding_set! {
+        context: None, group: 0,
+        entries: [6 => BindingResource::uniform(None, &[1.0_f32; 4]).unwrap()],
+    }
+    .unwrap()
+    .share();
+    let shader = try_shader(
+        None,
+        "unified pipeline",
+        &SHADER
+            .replace(
+                "struct Out",
+                "@group(0) @binding(6) var<uniform> tint: vec4f;\nstruct Out",
+            )
+            .replace("colors[i] * multiplier", "colors[i] * multiplier * tint"),
+    )
+    .unwrap();
+    let evaluations = std::cell::Cell::new(0);
+    let schema = velum::binding_schema! {
+        0 => [
+            bindings::buffer_entry(5, wgpu::ShaderStages::VERTEX, wgpu::BufferBindingType::Uniform, 16, false),
+            bindings::buffer_entry(6, wgpu::ShaderStages::VERTEX, wgpu::BufferBindingType::Uniform, 16, false),
+        ],
+        3 => [bindings::buffer_entry(7, wgpu::ShaderStages::VERTEX, wgpu::BufferBindingType::Storage { read_only: true }, 16, false)],
+    };
+    let pipeline_owner = velum::try_pipeline_context! {
+        shader: shader,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        bindings: [default.clone()],
+        label: "unified defaults".into(),
+        schema: { evaluations.set(evaluations.get() + 1); schema },
+    }
+    .unwrap()
+    .share();
+    assert_eq!(evaluations.get(), 1);
+    let pipeline_id = pipeline_owner.id();
+    let context = pipeline::get(pipeline_id).unwrap();
+    assert_eq!(context.bindings()[0].id(), default.id());
+    assert!(
+        pipeline::try_register(
+            context.description().clone(),
+            vec![default.clone(), default.clone()]
+        )
+        .is_err()
+    );
+    assert!(
+        material::try_register(Material {
+            context: pipeline_owner.clone(),
+            bindings: vec![default.clone()],
+        })
+        .is_err()
+    );
+    let foreign = context::register(context::device(None), context::queue(None));
+    let mut wrong_device = context.description().clone();
+    wrong_device.gpu_context = Some(foreign.id());
+    assert!(pipeline::try_register(wrong_device, vec![default.clone()]).is_err());
+
+    let material = velum::try_material! {
+        context: pipeline_owner.clone(), bindings: [appearance.clone()],
+    }
+    .unwrap();
+    drop(pipeline_owner);
+    drop(default);
+    assert!(pipeline::get(pipeline_id).is_some());
+    let geometry = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
+    let stream = InstanceStream::upload(None, &[Tint([1.; 4])]).unwrap();
+    let object =
+        RenderObject::new(geometry.id(), material.id()).with_instances(stream.clone(), 0..1);
+    let output = output(4, 4);
+    let expected = [64, 128, 255, 255];
+    let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
+    phase.push(object.clone());
+    assert_eq!(render(&output, phase).draw_calls, 1);
+    assert_eq!(pixel(&output), expected);
+
+    let stream_binding = velum::try_binding_set! {
+        context: None, group: 3,
+        entries: [7 => BindingResource::buffer(stream.region().clone())],
+    }
+    .unwrap();
+    let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
+    {
+        let (encoder, view) = frame.render_parts();
+        let attachments = [Some(wgpu::RenderPassColorAttachment {
+            view,
+            resolve_target: None,
+            depth_slice: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+            },
+        })];
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &attachments,
+            ..Default::default()
+        });
+        // Defaults may be partial at registration; direct binding must complete the group.
+        assert!(pipeline::bind(&context, &mut pass).is_err());
+        pipeline::bind_with(
+            &context,
+            &[appearance.id().into(), stream_binding.id().into()],
+            &mut pass,
+        )
+        .unwrap();
+        pass.draw(0..3, 0..1);
+    }
+    frame.finish();
+    assert_eq!(pixel(&output), expected);
+
+    let replacement = velum::try_binding_set! {
+        context: None, group: 0,
+        entries: [5 => BindingResource::uniform(None, &[1.0_f32, 0., 0., 1.]).unwrap()],
+    }
+    .unwrap();
+    let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
+    {
+        let (encoder, view) = frame.render_parts();
+        let attachments = [Some(wgpu::RenderPassColorAttachment {
+            view,
+            resolve_target: None,
+            depth_slice: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+            },
+        })];
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &attachments,
+            ..Default::default()
+        });
+        assert!(object::draw(&object, &[replacement.id().into()], &mut pass).is_err());
+        object::draw(
+            &object,
+            &[BindingUse::overriding(replacement.id())],
+            &mut pass,
+        )
+        .unwrap();
+    }
+    assert_eq!(frame.finish().draw_calls, 1);
+    assert_eq!(pixel(&output), [255, 0, 0, 255]);
+    drop(material);
+    drop(context);
+    assert!(pipeline::get(pipeline_id).is_none());
+}
 fn custom_instances_and_ownership() {
     let template = template().share();
     let multiplier = velum::try_binding_set! { context: None, group: 0, entries: [5 => BindingResource::uniform(None, &[1.0_f32; 4]).unwrap()] }.unwrap().share();
     let material =
-        velum::try_material! { template: template.clone(), bindings: [multiplier.clone()] }
+        velum::try_material! { context: template.clone(), bindings: [multiplier.clone()] }
             .unwrap()
             .share();
     let geometry = geometry::try_register(Geometry::generated(None, 0..3))
@@ -185,7 +337,7 @@ fn custom_instances_and_ownership() {
     // Scene owners, without any external owner, survive removal in either order.
     for reverse in [false, true] {
         let owned_material = material::try_register(Material {
-            template: template.clone(),
+            context: template.clone(),
             bindings: vec![multiplier.clone()],
         })
         .unwrap()
@@ -239,8 +391,7 @@ fn sprite_kinds_and_stable_blending() {
     cameras
         .update(&velum::camera::Camera2D::new(), [4, 4], 1.)
         .unwrap();
-    let geometry =
-        geometry::try_mesh(None, &velum::geometry::create_rect_vertices().0).unwrap();
+    let geometry = geometry::try_mesh(None, &velum::geometry::create_rect_vertices().0).unwrap();
     let output = output(4, 4);
     for kind in 0..3 {
         // Atlas case puts every category in one group, with distinct bindings.
@@ -295,13 +446,16 @@ fn sprite_kinds_and_stable_blending() {
                 (owner, sprite)
             }
             1 => {
-                let (owner, _) = texture::register_texture_array(None, texture::Texture::with_view(
-                    raw,
-                    &wgpu::TextureViewDescriptor {
-                        dimension: Some(wgpu::TextureViewDimension::D2Array),
-                        ..Default::default()
-                    },
-                ))
+                let (owner, _) = texture::register_texture_array(
+                    None,
+                    texture::Texture::with_view(
+                        raw,
+                        &wgpu::TextureViewDescriptor {
+                            dimension: Some(wgpu::TextureViewDimension::D2Array),
+                            ..Default::default()
+                        },
+                    ),
+                )
                 .unwrap();
                 let sprite = Sprite::Animated {
                     texture: owner.id(),
@@ -329,7 +483,7 @@ fn sprite_kinds_and_stable_blending() {
                 (owner, sprite)
             }
         };
-        let template = standard::try_template(
+        let template = standard::try_context(
             None,
             wgpu::TextureFormat::Rgba8Unorm,
             slots,
@@ -370,9 +524,12 @@ fn sprite_kinds_and_stable_blending() {
         }
     }
     // Stable ties and adjacent batching must preserve the alpha painter order.
-    let mut desc = material::get(template().id()).unwrap().description.clone();
+    let mut desc = pipeline::get(template().id())
+        .unwrap()
+        .description()
+        .clone();
     desc.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
-    let template = material::try_template(desc).unwrap().share();
+    let template = pipeline::try_register(desc, vec![]).unwrap().share();
     let set = bindings::try_register(BindingSet {
         context: None,
         group: 0,
@@ -381,7 +538,7 @@ fn sprite_kinds_and_stable_blending() {
     .unwrap()
     .share();
     let material = material::try_register(Material {
-        template,
+        context: template,
         bindings: vec![set],
     })
     .unwrap();
@@ -425,9 +582,12 @@ fn sprite_kinds_and_stable_blending() {
 }
 
 fn frame_leases_and_contexts() {
-    let mut desc = material::get(template().id()).unwrap().description.clone();
+    let mut desc = pipeline::get(template().id())
+        .unwrap()
+        .description()
+        .clone();
     desc.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
-    let template = material::try_template(desc).unwrap().share();
+    let template = pipeline::try_register(desc, vec![]).unwrap().share();
     let set = bindings::try_register(BindingSet {
         context: None,
         group: 0,
@@ -436,7 +596,7 @@ fn frame_leases_and_contexts() {
     .unwrap()
     .share();
     let material = material::try_register(Material {
-        template,
+        context: template,
         bindings: vec![set],
     })
     .unwrap();
@@ -482,16 +642,19 @@ fn frame_leases_and_contexts() {
 @vertex fn vs_main(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {var p=array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));return vec4f(p[i],0.,1.);}
 @fragment fn fs_main()->@location(0) vec4f {return vec4f(0.,0.,1.,1.);}
 "#).unwrap();
-    let template = material::try_template(MaterialTemplate::fullscreen(
-        Some(ctx.id()),
-        "explicit context",
-        shader,
-        wgpu::TextureFormat::Rgba8Unorm,
-    ))
+    let template = pipeline::try_register(
+        PipelineDescriptor::fullscreen(
+            Some(ctx.id()),
+            "explicit context",
+            shader,
+            wgpu::TextureFormat::Rgba8Unorm,
+        ),
+        vec![],
+    )
     .unwrap()
     .share();
     let material = material::try_register(Material {
-        template,
+        context: template,
         bindings: vec![],
     })
     .unwrap();
@@ -519,7 +682,10 @@ fn frame_leases_and_contexts() {
     assert_eq!(buffer.context_id(), context_id);
     let descriptor = target::RenderTargetDescriptor {
         label: "context-scoped target",
-        size: target::TargetSize::Window { width: 4, height: 4 },
+        size: target::TargetSize::Window {
+            width: 4,
+            height: 4,
+        },
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING,
         sample_count: 1,
@@ -537,16 +703,22 @@ fn frame_leases_and_contexts() {
     assert_eq!(image_id.context_id(), context_id);
     assert!(texture::get(image_id).is_some());
     let image = image.share();
-    assert!(velum::try_binding_set! {
-        context: None,
-        group: 0,
-        entries: [0 => BindingResource::LegacyTexture(image.clone())]
-    }.is_err());
-    assert!(velum::try_binding_set! {
-        context: context_id,
-        group: 0,
-        entries: [0 => BindingResource::LegacyTexture(image.clone())]
-    }.is_ok());
+    assert!(
+        velum::try_binding_set! {
+            context: None,
+            group: 0,
+            entries: [0 => BindingResource::LegacyTexture(image.clone())]
+        }
+        .is_err()
+    );
+    assert!(
+        velum::try_binding_set! {
+            context: context_id,
+            group: 0,
+            entries: [0 => BindingResource::LegacyTexture(image.clone())]
+        }
+        .is_ok()
+    );
     assert!(texture::remove(image_id));
     assert!(texture::get(image_id).is_none());
     buffer::try_write_buffer(&buffer, 0, &[1, 2, 3, 4]).unwrap();
@@ -669,16 +841,16 @@ fn graphics_dynamic_offsets() {
 "#,
     )
     .unwrap();
-    let mut description = MaterialTemplate::fullscreen(
+    let mut description = PipelineDescriptor::fullscreen(
         None,
         "graphics dynamic offsets",
         shader,
         wgpu::TextureFormat::Rgba8Unorm,
     );
     description.schema = velum::binding_schema! { 2 => [bindings::buffer_entry(7, wgpu::ShaderStages::FRAGMENT, wgpu::BufferBindingType::Uniform, 16, true)] };
-    let template = material::try_template(description).unwrap().share();
+    let template = pipeline::try_register(description, vec![]).unwrap().share();
     let material = material::try_register(Material {
-        template,
+        context: template,
         bindings: vec![],
     })
     .unwrap();
@@ -725,7 +897,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         step_mode: wgpu::VertexStepMode::Instance,
         attributes: wgpu::vertex_attr_array![8 => Float32x4].to_vec(),
     };
-    let mut desc = MaterialTemplate::fullscreen(
+    let mut desc = PipelineDescriptor::fullscreen(
         None,
         "vertex instances",
         shader,
@@ -741,9 +913,9 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         }),
         Some(layout.clone()),
     ];
-    let template = material::try_template(desc).unwrap().share();
+    let template = pipeline::try_register(desc, vec![]).unwrap().share();
     let material = material::try_register(Material {
-        template,
+        context: template,
         bindings: vec![],
     })
     .unwrap();
@@ -773,7 +945,7 @@ fn standard_materials_particles_and_cameras() {
         sampler: (2, 4),
         vertices: 0,
     };
-    let shape = standard::try_template(
+    let shape = standard::try_context(
         None,
         wgpu::TextureFormat::Rgba8Unorm,
         slots,
@@ -783,7 +955,7 @@ fn standard_materials_particles_and_cameras() {
     )
     .unwrap()
     .share();
-    let _sprite = standard::try_template(
+    let _sprite = standard::try_context(
         None,
         wgpu::TextureFormat::Rgba8Unorm,
         slots,
@@ -792,7 +964,7 @@ fn standard_materials_particles_and_cameras() {
         None,
     )
     .unwrap();
-    let _array = standard::try_template(
+    let _array = standard::try_context(
         None,
         wgpu::TextureFormat::Rgba8Unorm,
         slots,
@@ -802,7 +974,7 @@ fn standard_materials_particles_and_cameras() {
     )
     .unwrap();
     let material = material::try_register(Material {
-        template: shape,
+        context: shape,
         bindings: vec![],
     })
     .unwrap();
@@ -811,8 +983,7 @@ fn standard_materials_particles_and_cameras() {
         .update(&velum::camera::Camera2D::new(), [4, 4], 2.0)
         .unwrap();
     let mesh =
-        velum::backend::shape::register(None, velum::geometry::create_rect_vertices().0)
-            .share();
+        velum::backend::shape::register(None, velum::geometry::create_rect_vertices().0).share();
     let geometry = velum::backend::shape::geometry(mesh.id()).unwrap();
     let particles = [velum::particle::modules::ParticleShapeInstance {
         mesh: mesh.id(),
@@ -840,30 +1011,33 @@ fn standard_materials_particles_and_cameras() {
 }
 fn target_revisions() {
     use velum::backend::target;
-    let target = target::register(None, target::RenderTargetDescriptor {
-        label: "resize",
-        size: target::TargetSize::Window {
-            width: 2,
-            height: 2,
+    let target = target::register(
+        None,
+        target::RenderTargetDescriptor {
+            label: "resize",
+            size: target::TargetSize::Window {
+                width: 2,
+                height: 2,
+            },
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            sample_count: 1,
         },
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        sample_count: 1,
-    })
+    )
     .share();
     let shader = velum::backend::try_shader(None, "resize sampling", r#"
 @group(3) @binding(11) var t:texture_2d<f32>;
 @vertex fn vs_main(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {var p=array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));return vec4f(p[i],0.,1.);}
 @fragment fn fs_main()->@location(0) vec4f {return textureLoad(t,vec2i(0),0);}
 "#).unwrap();
-    let mut desc = MaterialTemplate::fullscreen(
+    let mut desc = PipelineDescriptor::fullscreen(
         None,
         "resize sampling",
         shader,
         wgpu::TextureFormat::Rgba8Unorm,
     );
     desc.schema = velum::binding_schema! {3 => [BindingEntry {binding:11, visibility:wgpu::ShaderStages::FRAGMENT,ty:wgpu::BindingType::Texture {sample_type:wgpu::TextureSampleType::Float {filterable:true}, view_dimension:wgpu::TextureViewDimension::D2,multisampled:false},count:None}]};
-    let template = material::try_template(desc).unwrap().share();
+    let template = pipeline::try_register(desc, vec![]).unwrap().share();
     let set = bindings::try_register(BindingSet {
         context: None,
         group: 3,
@@ -872,7 +1046,7 @@ fn target_revisions() {
     .unwrap()
     .share();
     let material = material::try_register(Material {
-        template,
+        context: template,
         bindings: vec![set],
     })
     .unwrap();
@@ -1016,8 +1190,6 @@ fn compute_storage_texture_and_text_cleanup() {
     assert_eq!(next.finish().text_draws, 1);
 }
 
-velum::define_pipeline_context!(CustomGpu);
-
 #[test]
 #[ignore = "Requires a GPU adapter"]
 fn construction_macros_use_custom_context() {
@@ -1028,11 +1200,11 @@ fn construction_macros_use_custom_context() {
     let custom = context::create(&adapter).unwrap();
     let context_id = Some(custom.id());
     let uniform = buffer::uniform::<[f32; 4]>(context_id, 1).unwrap();
-    let layout = velum::bind_group_layout! {
+    let _layout = velum::bind_group_layout! {
         context_id: context_id,
         wgpu::ShaderStages::VERTEX => uniform,
     };
-    let (_, group) = velum::bind_group! {
+    let (_, _group) = velum::bind_group! {
         context_id: context_id,
         wgpu::ShaderStages::VERTEX => uniform,
     };
@@ -1044,18 +1216,6 @@ fn construction_macros_use_custom_context() {
     "#;
     let shader = try_shader(context_id, "construction macros", source).unwrap();
     let format = wgpu::TextureFormat::Rgba8Unorm;
-    let raw = velum::pipeline_context! {
-        CustomGpu {
-            context_id: context_id,
-            shader: &shader,
-            format: format,
-            fragment: "fs_main",
-            bind_group: [(layout, group)],
-            index_buffer: None,
-        }
-    };
-    assert!(raw.bind_groups[0].is_some());
-
     let _bindings = velum::binding_set! {
         context_id: context_id,
         group: 0,
@@ -1067,34 +1227,25 @@ fn construction_macros_use_custom_context() {
         shader: ShaderEntry::new(shader.clone(), "cs_main"),
         schema: empty_schema,
     };
-    let template = velum::material_template! {
+    let template = velum::pipeline_context! {
+        shader: shader,
+        format: format,
+        bindings: [],
         label: String::from("construction macros"),
-        context_id: context_id,
-        vertex: ShaderEntry::new(shader.clone(), "vs_main"),
-        fragment: Some(ShaderEntry::new(shader, "fs_main")),
-        schema: BindingSchema::default(),
-        vertex_layouts: vec![],
-        primitive: Default::default(),
-        depth_stencil: None,
-        targets: vec![Some(format.into())],
-        multisample: Default::default(),
-    }.share();
+        gpu_context: context_id,
+    }
+    .share();
     let _material = velum::material! {
         context_id: context_id,
-        template: template.clone(),
+        context: template.clone(),
         bindings: [],
     };
-    let _pipeline = velum::pipeline_context! {
-        context_id: context_id,
-        template: template.id(),
-    };
-    assert!(velum::try_material! {
-        context_id: None,
-        template: template.clone(),
-        bindings: [],
-    }.is_err());
-    assert!(velum::try_pipeline_context! {
-        context_id: None,
-        template: template.id(),
-    }.is_err());
+    assert!(
+        velum::try_material! {
+            context_id: None,
+            context: template.clone(),
+            bindings: [],
+        }
+        .is_err()
+    );
 }

@@ -1,5 +1,7 @@
 # Architecture de rendu pour Alpha — combinaison Velum et Prism V2
 
+Note historique : les décisions relatives aux templates et aux contextes typés ont depuis été remplacées par le contexte de pipeline unifié décrit dans [pipelines.md](pipelines.md).
+
 Document de conception. Il décrit la cible du raccord entre Velum et les concepts retenus de Prism V2. Les types et responsabilités proposés ici devront être validés pendant l'implémentation.
 
 ## Objectif

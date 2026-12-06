@@ -70,11 +70,11 @@ dans les guides.
   RenderOperation, ComputeOperation, RenderSequence, RenderPassBuilder}` ainsi
   que les builders d'attachments réexportés.
 - Macros `define_render_operation!` et `define_compute_operation!`.
-- `pipeline::{PipelineContext, PipelineId, DrawPipeline, RenderPipelineBuilder,
-  bind, register, get, remove}` et `define_pipeline_context!`, `pipeline_context!`.
+- `pipeline::{PipelineContext, PipelineDescriptor, PipelineId, RenderPipelineBuilder,
+  bind, bind_with, try_register, get, remove}` et `try_pipeline_context!`, `pipeline_context!`.
 - `pipeline::compute::{ComputePipelineBuilder, ComputePipelineContext,
   ComputePipelineId, bind, register, get, remove}` et macros compute associées.
-- `phase::{DrawGeometry, DrawCommand, DrawError, RenderPhase}` et
+- `phase::{PhaseId, PhaseOperation, RenderPhase}` et
   `sort::{DrawSortKey, SortPolicy}`, également réexportés dans backend.
 - `metrics::{RenderMetrics, reset, snapshot}`.
 - `create_marker!` déclare des types marqueurs sans état.

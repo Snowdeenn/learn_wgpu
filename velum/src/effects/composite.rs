@@ -7,9 +7,8 @@ use crate::backend::{
 };
 use crate::core::OwnedResource;
 
-crate::define_pipeline_context!(Composition);
 pub struct CompositeEffect {
-    pub pipeline: OwnedResource<PipelineId<CompositionPipelineContext>>,
+    pub pipeline: OwnedResource<PipelineId>,
     pub source: OwnedResource<TextureBindingSetId>,
     input: RenderTargetId,
     sampler: wgpu::Sampler,
@@ -29,19 +28,16 @@ impl CompositeEffect {
         )
         .unwrap();
 
-        let composition_ctx = crate::pipeline_context! {
-            Composition {
-                shader: &composition_shader,
-                format: format,
-                fragment: "fs_main",
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), //jsp
-                bind_group: [
-                    (present_layout,)
-                ],
-                index_buffer: None,
-            }
+        let composition = crate::pipeline_context! {
+            shader: composition_shader,
+            format: format,
+            bindings: [],
+            schema: backend::BindingSchema { groups: vec![
+                backend::bindings::sampled_texture_group(0, wgpu::TextureViewDimension::D2),
+
+            ] },
+            targets: vec![Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
         };
-        let composition = backend::pipeline::register(composition_ctx);
 
         let composition_binding = binding_set::register(
             None,
@@ -93,7 +89,7 @@ impl CompositeEffect {
 }
 crate::define_render_operation! {
     Composition {
-        pipeline: PipelineId<CompositionPipelineContext>,
+        pipeline: PipelineId,
         source: TextureBindingSetId
     }
 
@@ -103,7 +99,7 @@ crate::define_render_operation! {
 
         let group = binding_set::group(this.source)?;
 
-        backend::bind(&*composition, pass);
+        backend::bind(&*composition, pass)?;
         pass.set_bind_group(0, &group, &[]);
         // Binder ici les paramètres de direction verticale.
         crate::backend::metrics::draw();

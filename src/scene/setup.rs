@@ -1,16 +1,12 @@
-use crate::effects::blur::BlurEffect;
-use crate::api::scene_renderer::EffectSource;
 use crate::api::scene::RenderData;
 use crate::api::scene_renderer;
+use crate::api::scene_renderer::EffectSource;
 use crate::core::OwnedResource;
 use crate::core::ResourceHandle;
+use crate::effects::blur::BlurEffect;
 use std::{sync::Arc, vec};
 
-use crate::effects::{
-    RenderEffect,
-    composite::CompositionOperation,
-    present::PresentOperation,
-};
+use crate::effects::{RenderEffect, composite::CompositionOperation, present::PresentOperation};
 use crate::scene::render::{ParticleOperation, SceneOperation, SceneTextOperation};
 
 use super::{instance::Dummy, resources::*};
@@ -39,6 +35,7 @@ pub fn initialize(
     resolution: [u32; 2],
 ) {
     let mut data = RenderData::new();
+    let mut scene_textures = Vec::new();
     let texture_shader = backend::try_shader(
         None,
         "Texture Shader",
@@ -64,12 +61,17 @@ pub fn initialize(
     let mut instance_data = Vec::new();
 
     let texture_a = backend::load_texture(None, "Drole", "assets/textures/image2.webp").unwrap();
-    let texture_b = backend::load_texture(None, "Drole2", "assets/textures/thats-funny.webp").unwrap();
+    let texture_b =
+        backend::load_texture(None, "Drole2", "assets/textures/thats-funny.webp").unwrap();
 
-    let (id_a, lay_a) = backend::register_texture(None, texture_a);
-    let id_a = keep(&mut data, id_a);
+    let (id_a, _) = backend::register_texture(None, texture_a);
+    let id_a = id_a.share();
+    scene_textures.push(id_a.clone());
+    let id_a = id_a.id();
     let (id_b, _) = backend::register_texture(None, texture_b);
-    let id_b = keep(&mut data, id_b);
+    let id_b = id_b.share();
+    scene_textures.push(id_b.clone());
+    let id_b = id_b.id();
 
     let path = vec![
         "assets/textures/idle/IDLE0.png",
@@ -81,8 +83,10 @@ pub fn initialize(
         "assets/textures/idle/IDLE6.png",
     ];
     let texture_array = backend::load_texture_array(None, "text array", &path).unwrap();
-    let (id_tex_array_a, tex_array_lay_a) = backend::register_texture_array(None, texture_array).unwrap();
-    let id_tex_array_a = keep(&mut data, id_tex_array_a);
+    let (id_tex_array_a, _) = backend::register_texture_array(None, texture_array).unwrap();
+    let id_tex_array_a = id_tex_array_a.share();
+    scene_textures.push(id_tex_array_a.clone());
+    let id_tex_array_a = id_tex_array_a.id();
 
     let path_b = vec![
         "assets/textures/run/RUN0.png",
@@ -97,7 +101,9 @@ pub fn initialize(
 
     let tex_array_b = backend::load_texture_array(None, "Run", &path_b).unwrap();
     let (id_tex_array_b, _) = backend::register_texture_array(None, tex_array_b).unwrap();
-    let id_tex_array_b = keep(&mut data, id_tex_array_b);
+    let id_tex_array_b = id_tex_array_b.share();
+    scene_textures.push(id_tex_array_b.clone());
+    let id_tex_array_b = id_tex_array_b.id();
 
     let path_c = vec![
         "assets/textures/attack/ATTACK2_0.png",
@@ -109,10 +115,13 @@ pub fn initialize(
 
     let tex_array_c = backend::load_texture_array(None, "Attack", &path_c).unwrap();
     let (id_tex_array_c, _) = backend::register_texture_array(None, tex_array_c).unwrap();
-    let id_tex_array_c = keep(&mut data, id_tex_array_c);
+    let id_tex_array_c = id_tex_array_c.share();
+    scene_textures.push(id_tex_array_c.clone());
+    let id_tex_array_c = id_tex_array_c.id();
 
     let (rect_mesh, _) = crate::geometry::create_rect_vertices();
-    let (circle_mesh, _) = crate::geometry::create_circle_vertices(crate::geometry::CircleOptions::default());
+    let (circle_mesh, _) =
+        crate::geometry::create_circle_vertices(crate::geometry::CircleOptions::default());
     let (triangle_mesh, _) = crate::geometry::create_triangle_vertices();
     let rectangle = backend::shape::register(None, rect_mesh.clone());
     let rectangle = keep(&mut data, rectangle);
@@ -195,7 +204,8 @@ pub fn initialize(
     };
     instance_data.push(inst_5);
 
-    let atlas = backend::load_texture(None, "Atlas player", "assets/textures/spritesheet.png").unwrap();
+    let atlas =
+        backend::load_texture(None, "Atlas player", "assets/textures/spritesheet.png").unwrap();
     let regions = backend::build_atlas_region(
         "assets/textures/sprites.json",
         [atlas.width(), atlas.height()],
@@ -203,7 +213,9 @@ pub fn initialize(
     .unwrap();
 
     let (id_atlas, ids_regions) = backend::register_atlas(None, atlas, regions);
-    let id_atlas = keep(&mut data, id_atlas);
+    let id_atlas = id_atlas.share();
+    scene_textures.push(id_atlas.clone());
+    let id_atlas = id_atlas.id();
 
     let inst_6 = Dummy {
         ground_y: 0.0,
@@ -223,14 +235,16 @@ pub fn initialize(
         instance.ground_y = instance.scale[1] * 0.5;
     }
 
-    let instance_buffer = buffer::storage::<backend::RenderInstance>(None, instance_data.len() as u64)
-        .expect("Impossible d'allouer le buffer d'instances");
+    let instance_buffer =
+        buffer::storage::<backend::RenderInstance>(None, instance_data.len() as u64)
+            .expect("Impossible d'allouer le buffer d'instances");
     let instance_buffer = keep(&mut data, instance_buffer);
 
-    let vertex_buffer =
-        buffer::storage_vertex::<Vertex>(None, 50).expect("Impossible d'allouer le buffer de sommets");
+    let vertex_buffer = buffer::storage_vertex::<Vertex>(None, 50)
+        .expect("Impossible d'allouer le buffer de sommets");
     let vertex_buffer = keep(&mut data, vertex_buffer);
-    let index_buffer = buffer::index::<u32>(None, 144).expect("Impossible d'allouer le buffer d'indices");
+    let index_buffer =
+        buffer::index::<u32>(None, 144).expect("Impossible d'allouer le buffer d'indices");
     let index_buffer = keep(&mut data, index_buffer);
 
     let render_instances: Vec<_> = instance_data
@@ -246,110 +260,43 @@ pub fn initialize(
 
     let cam_buff =
         buffer::uniform::<math::Mat4>(None, 1).expect("Impossible d'allouer le buffer de caméra");
-    let cam_buff = keep(&mut data, cam_buff);
+    let cam_shared = cam_buff.share();
+    let cam_buff = cam_shared.id();
+    data.insert(cam_shared.clone());
 
-    let (instance_lay, _) = crate::bind_group! {
-        wgpu::ShaderStages::VERTEX => instance_buffer,
-    };
-
-    let (cam_layout, cam_group) = crate::bind_group! {
-        wgpu::ShaderStages::VERTEX_FRAGMENT => cam_buff
-    };
-
-    let texture_pipe_ctx = crate::pipeline_context! {
-        Texture {
-            shader: &texture_shader,
-            format: format,
-            fragment: "fs_main",
-            bind_group: [
-                (instance_lay,),
-                (cam_layout, cam_group.clone()),
-                (lay_a,),
-            ],
-            vertex_buffer: [(Vertex::layout(), &vertex_buffer)],
-            index_buffer: Some(&index_buffer),
-        }
-    };
-
-    let tex_array_pipe_ctx = crate::pipeline_context! {
-        TextureArray {
-            shader: &tex_array_shader,
-            format: format,
-            fragment: "fs_main",
-            bind_group: [
-                (instance_lay,),
-                (cam_layout, cam_group.clone()),
-                (tex_array_lay_a,)
-            ],
-            vertex_buffer: [(Vertex::layout(), &vertex_buffer)],
-            index_buffer: Some(&index_buffer),
-        }
-    };
-
-    let mesh_pipe_ctx = crate::pipeline_context! {
-        Mesh {
-            shader: &mesh_shader,
-            format: format,
-            fragment: "fs_main",
-            bind_group: [
-                (instance_lay,),
-                (cam_layout, cam_group.clone())
-            ],
-            vertex_buffer: [(Vertex::layout(), &vertex_buffer)],
-            index_buffer: None,
-        }
-    };
-
-    let scene_texture_pipe_ctx = crate::pipeline_context! {
-        Texture {
-            shader: &texture_shader,
-            format: format,
-            fragment: "fs_cutout",
-            blend: None,
-            depth: backend::depth::opaque_state(),
-            bind_group: [
-                (instance_lay,),
-                (cam_layout, cam_group.clone()),
-                (lay_a,),
-            ],
-            vertex_buffer: [(Vertex::layout(), &vertex_buffer)],
-            index_buffer: Some(&index_buffer),
-        }
-    };
-
-    let scene_tex_array_pipe_ctx = crate::pipeline_context! {
-        TextureArray {
-            shader: &tex_array_shader,
-            format: format,
-            fragment: "fs_cutout",
-            blend: None,
-            depth: backend::depth::opaque_state(),
-            bind_group: [
-                (instance_lay,),
-                (cam_layout, cam_group.clone()),
-                (tex_array_lay_a,)
-            ],
-            vertex_buffer: [(Vertex::layout(), &vertex_buffer)],
-            index_buffer: Some(&index_buffer),
-        }
-    };
-
-    let scene_mesh_pipe_ctx = crate::pipeline_context! {
-        Mesh {
-            shader: &mesh_shader,
-            format: format,
-            fragment: "fs_cutout",
-            blend: None,
-            depth: backend::depth::opaque_state(),
-            bind_group: [
-                (instance_lay,),
-                (cam_layout, cam_group.clone())
-            ],
-            vertex_buffer: [(Vertex::layout(), &vertex_buffer)],
-            index_buffer: None,
-        }
-    };
-
+    let camera = backend::bindings::try_register(backend::BindingSet {
+        context: None,
+        group: 1,
+        entries: vec![(
+            0,
+            backend::BindingResource::buffer(
+                backend::BufferRegion::from_shared(cam_shared).expect("Valid camera allocation"),
+            ),
+        )],
+    })
+    .expect("Valid camera binding")
+    .share();
+    let mesh_pipe_ctx = scene_context(
+        format,
+        mesh_shader.clone(),
+        None,
+        false,
+        vec![camera.clone()],
+    );
+    let texture_pipe_ctx = scene_context(
+        format,
+        texture_shader.clone(),
+        Some(false),
+        false,
+        vec![camera.clone()],
+    );
+    let tex_array_pipe_ctx = scene_context(
+        format,
+        tex_array_shader.clone(),
+        Some(true),
+        false,
+        vec![camera.clone()],
+    );
     let cam = Camera2D::new();
 
     resources.insert(InstanceBuffer(instance_buffer));
@@ -357,21 +304,55 @@ pub fn initialize(
     resources.insert(VertexBuffer(vertex_buffer));
     resources.insert(ScenePipeline::default());
     let particle_pipelines = ScenePipelines {
-        mesh: keep(&mut data, backend::pipeline::register(mesh_pipe_ctx)),
-        texture: keep(&mut data, backend::pipeline::register(texture_pipe_ctx)),
-        texture_array: keep(&mut data, backend::pipeline::register(tex_array_pipe_ctx)),
+        mesh: mesh_pipe_ctx.id(),
+        texture: texture_pipe_ctx.id(),
+        texture_array: tex_array_pipe_ctx.id(),
     };
-    resources.insert(ScenePipelines {
-        mesh: keep(&mut data, backend::pipeline::register(scene_mesh_pipe_ctx)),
-        texture: keep(
-            &mut data,
-            backend::pipeline::register(scene_texture_pipe_ctx),
-        ),
-        texture_array: keep(
-            &mut data,
-            backend::pipeline::register(scene_tex_array_pipe_ctx),
-        ),
-    });
+    data.insert((mesh_pipe_ctx, texture_pipe_ctx, tex_array_pipe_ctx));
+    let mesh_template = scene_context(format, mesh_shader, None, true, vec![camera.clone()]);
+    let texture_template = scene_context(
+        format,
+        texture_shader,
+        Some(false),
+        true,
+        vec![camera.clone()],
+    );
+    let array_template = scene_context(format, tex_array_shader, Some(true), true, vec![camera]);
+    let mesh_material = keep(
+        &mut data,
+        backend::material::try_register(backend::Material {
+            context: mesh_template,
+            bindings: vec![],
+        })
+        .expect("Valid scene material"),
+    );
+    let mut sprite_materials = std::collections::HashMap::new();
+    for texture in scene_textures {
+        let is_array = matches!(
+            backend::texture::get(texture.id()).unwrap().as_ref(),
+            backend::texture::TextureResource::Array(_)
+        );
+        let template = if is_array {
+            array_template.clone()
+        } else {
+            texture_template.clone()
+        };
+        let id = texture.id();
+        let material = backend::standard::try_sprite_material(
+            template,
+            texture,
+            backend::standard::Slots::default(),
+        )
+        .expect("Valid scene sprite material");
+        sprite_materials.insert(id, keep(&mut data, material));
+    }
+    let materials = SceneMaterials {
+        mesh: mesh_material,
+        sprites: sprite_materials,
+    };
+    let geometry = backend::shape::geometry(rectangle).expect("Registered quad");
+    let geometry_id = geometry.id();
+    data.insert(geometry);
 
     resources.insert(CamBuffer(cam_buff));
     resources.insert(cam);
@@ -413,36 +394,51 @@ pub fn initialize(
 
     let texts = data.insert(vec![world_text, hud_text]);
 
-    let target = target::register(None, RenderTargetDescriptor {
-        label: "Scene",
-        size: TargetSize::Window {
-            width: resolution[0],
-            height: resolution[1],
+    let target = target::register(
+        None,
+        RenderTargetDescriptor {
+            label: "Scene",
+            size: TargetSize::Window {
+                width: resolution[0],
+                height: resolution[1],
+            },
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            sample_count: 1,
         },
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-        sample_count: 1,
-    });
+    );
     let target = keep(&mut data, target);
 
-    let particle_target = target::register(None, RenderTargetDescriptor {
-        label: "Particles source", size: TargetSize::Window { width: resolution[0], height: resolution[1] },
-        format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-        sample_count: 1,
-    });
+    let particle_target = target::register(
+        None,
+        RenderTargetDescriptor {
+            label: "Particles source",
+            size: TargetSize::Window {
+                width: resolution[0],
+                height: resolution[1],
+            },
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            sample_count: 1,
+        },
+    );
     let particle_target = keep(&mut data, particle_target);
     let mut blur = crate::effects::blur::BlurEffect::new(format, resolution);
-    blur.set_input(crate::effects::blur::BlurEffect::SOURCE, particle_target).expect("Valid blur input");
+    blur.set_input(crate::effects::blur::BlurEffect::SOURCE, particle_target)
+        .expect("Valid blur input");
     let present = crate::effects::present::PresentEffect::new(target, format);
     let composition = crate::effects::composite::CompositeEffect::new(blur.output(), format);
 
     let mode = data.insert(*resources.read_resource::<ScenePipeline>());
-    let pipelines = *resources.read_resource::<ScenePipelines>();
 
     let operation = SceneOperation {
-        phase: backend::RenderPhase::new(backend::SortPolicy::PreserveOrder),
+        phase: backend::RenderPhase::new(
+            backend::PhaseId::OPAQUE,
+            backend::SortPolicy::PreserveOrder,
+        ),
         mode,
-        pipelines,
+        materials,
+        geometry: geometry_id,
         instances: instances,
     };
 
@@ -453,6 +449,7 @@ pub fn initialize(
 
     let particle_op = ParticleOperation {
         pipelines: particle_pipelines,
+        geometry: geometry_id,
     };
 
     let composition_op = CompositionOperation {
@@ -486,8 +483,16 @@ pub fn initialize(
     ));
     let mut renderer = renderer.build();
     let blur_id = renderer.add_effect(blur);
-    renderer.connect(blur_id, BlurEffect::SOURCE, EffectSource::Target(particle_target)).expect("Valid blur connection");
-    renderer.append_effect(blur_id).expect("Valid blur schedule");
+    renderer
+        .connect(
+            blur_id,
+            BlurEffect::SOURCE,
+            EffectSource::Target(particle_target),
+        )
+        .expect("Valid blur connection");
+    renderer
+        .append_effect(blur_id)
+        .expect("Valid blur schedule");
     renderer.add_pass(pass::render(
         PassTarget::Offscreen(target),
         wgpu::LoadOp::Load,
@@ -504,10 +509,7 @@ pub fn initialize(
     data.insert(depth);
     data.insert(present);
     let composition = data.insert(composition);
-    let scene = Scene {
-        renderer,
-        data,
-    };
+    let scene = Scene { renderer, data };
     let scene = velum.add_scene(scene);
     velum.activate(scene).expect("Scene must be registered");
 
@@ -596,4 +598,146 @@ fn keep<H: ResourceHandle>(data: &mut RenderData, owner: OwnedResource<H>) -> H 
     let id = owner.id();
     data.insert(owner);
     id
+}
+
+/// Opaque scene objects retain their cutout shader and depth behavior.
+fn scene_context(
+    format: wgpu::TextureFormat,
+    shader: wgpu::ShaderModule,
+    array: Option<bool>,
+    cutout: bool,
+    bindings: Vec<crate::core::SharedResource<backend::BindingSetId>>,
+) -> crate::core::SharedResource<backend::PipelineId> {
+    use backend::{BindingSchema, GroupSchema, bindings};
+    let mut template =
+        backend::PipelineDescriptor::fullscreen(None, "Scene cutout", shader, format);
+    if cutout {
+        template.fragment.as_mut().unwrap().entry_point = "fs_cutout".into();
+    } else {
+        template.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
+    }
+    template.vertex_layouts = vec![Some(Vertex::layout().into())];
+    template.depth_stencil = cutout.then(backend::depth::opaque_state);
+    template.schema = BindingSchema {
+        groups: vec![
+            GroupSchema {
+                index: 0,
+                entries: vec![bindings::buffer_entry(
+                    0,
+                    wgpu::ShaderStages::VERTEX,
+                    wgpu::BufferBindingType::Storage { read_only: true },
+                    if cutout {
+                        std::mem::size_of::<backend::RenderInstance>() as u64
+                    } else {
+                        0
+                    },
+                    false,
+                )],
+            },
+            GroupSchema {
+                index: 1,
+                entries: vec![bindings::buffer_entry(
+                    0,
+                    wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    wgpu::BufferBindingType::Uniform,
+                    64,
+                    false,
+                )],
+            },
+        ],
+    };
+    if let Some(array) = array {
+        template.schema.groups.push(GroupSchema {
+            index: 2,
+            entries: vec![
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: if array {
+                            wgpu::TextureViewDimension::D2Array
+                        } else {
+                            wgpu::TextureViewDimension::D2
+                        },
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+    }
+    backend::pipeline::try_register(template, bindings)
+        .expect("Valid scene template")
+        .share()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "Requires a GPU adapter and demo assets"]
+    fn scene_object_phase_renders_meshes_and_all_sprite_kinds() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+        backend::context::init(&adapter).unwrap();
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        backend::text::init(format).unwrap();
+        let resolution = [320, 180];
+        let mut velum = Velum::new();
+        let mut resources = Resources::new();
+        initialize(&mut velum, &mut resources, format, resolution);
+        particle::update_effects(1.0 / 60.0);
+        let rendering = resources.read_resource::<SceneRendering>();
+        let scene = velum.scene_mut(rendering.scene).unwrap();
+        let camera = resources.read_resource::<Camera2D>();
+        let camera_buffer = resources.read_resource::<CamBuffer>();
+        backend::write_buffer(&**camera_buffer, 0, &[camera.get_view_proj(320., 180.)]);
+        let output = backend::context::device(None).create_texture(&wgpu::TextureDescriptor {
+            label: Some("Scene migration regression"),
+            size: wgpu::Extent3d {
+                width: 320,
+                height: 180,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        for mode in [ScenePipeline::Mesh, ScenePipeline::Texture] {
+            let mut frame = backend::renderer::OffscreenFrame::new(
+                None,
+                output.create_view(&Default::default()),
+            )
+            .unwrap();
+            *scene.data.require_mut(rendering.mode).unwrap() = mode;
+            particle::prepare_registered_effects();
+            backend::text::prepare(
+                scene.data.require(rendering.texts).unwrap(),
+                &backend::text::TextView {
+                    resolution,
+                    scale_factor: 1.,
+                    camera: &camera,
+                },
+            )
+            .unwrap();
+            frame.execute(&mut scene.renderer, &mut scene.data).unwrap();
+            let report = frame.finish();
+            assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+            assert!(
+                report.instances > 6,
+                "Scene objects and emitted particles must be submitted"
+            );
+        }
+    }
 }

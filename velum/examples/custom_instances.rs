@@ -1,7 +1,7 @@
 //! Application CPU objects and a custom GPU format, without `RenderInstance`.
 use velum::backend::{
-    Geometry, GeometryId, InstanceBinding, InstanceSource, MaterialId, MaterialTemplate,
-    ObjectInstance, PhaseId, SortPolicy, bindings, context, geometry,
+    Geometry, GeometryId, InstanceBinding, InstanceSource, MaterialId, ObjectInstance, PhaseId,
+    SortPolicy, bindings, context, geometry,
     instances::{self, Instance},
     object::{self, RenderPhase},
     pass,
@@ -60,15 +60,20 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
 @fragment fn fs_main(input:Out)->@location(0) vec4f {return input.color;}
 "#,
     )?;
-    let mut description = MaterialTemplate::fullscreen(
-        None,
-        "application payload",
-        shader,
-        wgpu::TextureFormat::Rgba8Unorm,
-    );
-    description.schema = velum::binding_schema! {3 => [bindings::buffer_entry(7,wgpu::ShaderStages::VERTEX,wgpu::BufferBindingType::Storage {read_only:true},32,false)]};
-    let template = velum::try_material_template!(description)?.share();
-    let material = velum::try_material! {template:template,bindings:[]}?;
+    let pipeline_context = velum::try_pipeline_context! {
+        shader: shader,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        bindings: [],
+        label: "application payload".into(),
+        schema: velum::binding_schema! {
+            3 => [bindings::buffer_entry(
+                7, wgpu::ShaderStages::VERTEX,
+                wgpu::BufferBindingType::Storage { read_only: true }, 32, false,
+            )],
+        },
+    }?
+    .share();
+    let material = velum::try_material! {context:pipeline_context,bindings:[]}?;
     let geometry = geometry::try_register(Geometry::generated(None, 0..3))?;
     let objects = [
         Body {

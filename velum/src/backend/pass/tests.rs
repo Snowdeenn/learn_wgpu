@@ -12,7 +12,6 @@ use crate::backend::{
 pub struct Step(u32);
 impl Instance for Step {}
 
-crate::define_pipeline_context!(Readback);
 crate::define_compute_pipeline_context!(CopyTarget);
 
 crate::define_render_operation! {
@@ -42,13 +41,13 @@ crate::define_compute_operation! {
 
 crate::define_render_operation! {
     Readback {
-        pipeline: pipeline::PipelineId<ReadbackPipelineContext>,
+        pipeline: pipeline::PipelineId,
         bindings: binding_set::TextureBindingSetId,
         trace: RenderDataId<Vec<Step>>,
     }
     execute(this, pass, frame) {
         let context = pipeline::get(this.pipeline).ok_or(PassError::MissingPipeline)?;
-        backend::bind(&*context, pass);
+        backend::bind(&*context, pass)?;
         let group = binding_set::group(this.bindings)?;
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
@@ -96,33 +95,44 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             .expect("GPU adapter required for this test");
     context::init(&adapter).unwrap();
     crate::effects::blur::gpu_regression();
-    crate::backend::phase::gpu_regression();
     owned_resource_lifecycle();
     depth_ordering_and_resize();
     let device = context::device(None);
 
-    let source = target::register(None, descriptor(TargetSize::Window {
-        width: 4,
-        height: 4,
-    }));
+    let source = target::register(
+        None,
+        descriptor(TargetSize::Window {
+            width: 4,
+            height: 4,
+        }),
+    );
     let source_owner = source;
     let source = source_owner.id();
-    let output = target::register(None, descriptor(TargetSize::Window {
-        width: 4,
-        height: 4,
-    }));
+    let output = target::register(
+        None,
+        descriptor(TargetSize::Window {
+            width: 4,
+            height: 4,
+        }),
+    );
     let output_owner = output;
     let output = output_owner.id();
-    let fixed = target::register(None, descriptor(TargetSize::Fixed {
-        width: 4,
-        height: 4,
-    }));
+    let fixed = target::register(
+        None,
+        descriptor(TargetSize::Fixed {
+            width: 4,
+            height: 4,
+        }),
+    );
     let fixed_owner = fixed;
     let fixed = fixed_owner.id();
-    let surface = target::create_target(None, &descriptor(TargetSize::Fixed {
-        width: 8,
-        height: 8,
-    }));
+    let surface = target::create_target(
+        None,
+        &descriptor(TargetSize::Fixed {
+            width: 8,
+            height: 8,
+        }),
+    );
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
 
     let copy_layout = backend::bind_group::BindGroupLayoutBuilder::new()
@@ -234,15 +244,14 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             .into(),
         ),
     });
-    let read_context = crate::pipeline_context!(Readback {
-        shader: &read_shader,
+    let read_pipeline = crate::pipeline_context! {
+        shader: read_shader,
         format: wgpu::TextureFormat::Rgba8Unorm,
-        fragment: "fs_main",
-        blend: None,
-        bind_group: [(read_layout,)],
-        index_buffer: None,
-    });
-    let read_pipeline = pipeline::register(read_context);
+        bindings: [],
+        schema: crate::backend::BindingSchema { groups: vec![
+            crate::backend::bindings::sampled_texture_group(0, wgpu::TextureViewDimension::D2),
+        ] },
+    };
     let read_pipeline_owner = read_pipeline;
     let read_pipeline = read_pipeline_owner.id();
     let mut frame = RenderData::new();
@@ -413,10 +422,13 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
 
     assert!(target::remove(source));
     assert!(!target::remove(source));
-    let replacement = target::register(None, descriptor(TargetSize::Fixed {
-        width: 8,
-        height: 8,
-    }));
+    let replacement = target::register(
+        None,
+        descriptor(TargetSize::Fixed {
+            width: 8,
+            height: 8,
+        }),
+    );
     let replacement_owner = replacement;
     let replacement = replacement_owner.id();
     assert_ne!(source, replacement);
@@ -466,10 +478,13 @@ fn owned_resource_lifecycle() {
         Err(crate::backend::buffer::BindingError::MissingAllocation)
     ));
 
-    let owned = target::register(None, descriptor(TargetSize::Fixed {
-        width: 4,
-        height: 4,
-    }));
+    let owned = target::register(
+        None,
+        descriptor(TargetSize::Fixed {
+            width: 4,
+            height: 4,
+        }),
+    );
     let id = owned.id();
     let shared = owned.share();
     let other = shared.clone();
@@ -548,10 +563,13 @@ fn depth_ordering_and_resize() {
         .with_depth_stencil(depth::opaque_state())
         .with_blend(None)
         .build();
-    let color = target::register(None, descriptor(TargetSize::Window {
-        width: 4,
-        height: 4,
-    }));
+    let color = target::register(
+        None,
+        descriptor(TargetSize::Window {
+            width: 4,
+            height: 4,
+        }),
+    );
     let color_owner = color;
     let color = color_owner.id();
     let depth = depth::DepthTarget::new([4, 4]);

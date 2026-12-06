@@ -5,18 +5,16 @@
 //! simplify the process and fall back to a set of reasonable defaults.
 #![allow(unused)]
 
+mod descriptor;
 mod material;
+pub use descriptor::{PipelineDescriptor, ShaderEntry, VertexLayout};
 pub(crate) use material::validate_current_attachments;
-pub use material::{
-    AttachmentScope, AttachmentSignature, ComputeContext, MaterialPipelineContext, dispatch,
-    try_build, try_compute, try_context, try_context_in,
-};
+pub use material::{AttachmentScope, AttachmentSignature, ComputeContext, dispatch, try_compute};
 
 pub mod compute;
 mod context;
-pub mod storage;
+mod storage;
 pub use context::*;
-pub use storage::{DrawPipeline, PipelineId, get, register, remove};
 
 use crate::backend::context as gpu_context;
 

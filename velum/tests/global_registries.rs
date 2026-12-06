@@ -22,7 +22,7 @@ fn application_and_backend_share_the_same_registry() {
     let other = shared.clone();
 
     assert!(velum::backend::pipeline::compute::get(id).is_some());
-    assert!(pipeline::get(id).is_some());
+    assert!(pipeline::compute::get(id).is_some());
     drop(shared);
     assert!(compute::get(id).is_some());
     drop(other);

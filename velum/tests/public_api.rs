@@ -66,7 +66,7 @@ fn global_resource_handles_support_ownership() {
     supports::<target::RenderTargetId>();
     supports::<binding_set::TextureBindingSetId>();
     supports::<text::TextId>();
-    supports::<pipeline::PipelineId<u32>>();
+    supports::<pipeline::PipelineId>();
     supports::<buffer::Buffer<[f32; 4], buffer::Uniform>>();
 }
 

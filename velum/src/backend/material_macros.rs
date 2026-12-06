@@ -20,45 +20,17 @@ macro_rules! try_binding_set {
 }
 #[macro_export]
 macro_rules! binding_set { ($($tokens:tt)*) => { $crate::try_binding_set!($($tokens)*).expect("Invalid binding set") }; }
-/// With named fields, omit the context for the default GPU or supply
-/// `context_id: Some(id)`. The original `context` field is also accepted.
-#[macro_export]
-macro_rules! try_material_template {
-    ($description:expr $(,)?) => { $crate::backend::material::try_template($description) };
-    ($($field:ident : $value:expr),+ $(,)?) => {
-        $crate::try_material_template!(@fields [] $($field: $value,)+)
-    };
-    (@fields [$($fields:tt)*] context_id: $context:expr, $($rest:tt)*) => {
-        $crate::try_material_template!(@register [$($fields)* context: $context,] $($rest)*)
-    };
-    (@fields [$($fields:tt)*] context: $context:expr, $($rest:tt)*) => {
-        $crate::try_material_template!(@register [$($fields)* context: $context,] $($rest)*)
-    };
-    (@fields [$($fields:tt)*] $field:ident: $value:expr, $($rest:tt)*) => {
-        $crate::try_material_template!(@fields [$($fields)* $field: $value,] $($rest)*)
-    };
-    (@fields [$($fields:tt)*]) => {
-        $crate::try_material_template!(@register [$($fields)* context: None,])
-    };
-    (@register [$($fields:tt)*] $($rest:tt)*) => {
-        $crate::backend::material::try_template($crate::backend::MaterialTemplate {
-            $($fields)* $($rest)*
-        })
-    };
-}
-#[macro_export]
-macro_rules! material_template { ($($tokens:tt)*) => { $crate::try_material_template!($($tokens)*).expect("Invalid material template") }; }
-/// An optional leading `context_id` checks that the template belongs to that GPU context.
+/// An optional leading `context_id` checks that the pipeline belongs to that GPU context.
 #[macro_export]
 macro_rules! try_material {
-    (context_id: $context_id:expr, template: $template:expr, bindings: [$($binding:expr),* $(,)?] $(,)?) => {
+    (context_id: $context_id:expr, context: $context:expr, bindings: [$($binding:expr),* $(,)?] $(,)?) => {
         $crate::backend::material::try_register_in(
-            $crate::backend::Material { template: $template, bindings: vec![$($binding),*] },
+            $crate::backend::Material { context: $context, bindings: vec![$($binding),*] },
             $context_id,
         )
     };
-    (template: $template:expr, bindings: [$($binding:expr),* $(,)?] $(,)?) => {
-        $crate::backend::material::try_register($crate::backend::Material { template: $template, bindings: vec![$($binding),*] })
+    (context: $context:expr, bindings: [$($binding:expr),* $(,)?] $(,)?) => {
+        $crate::backend::material::try_register($crate::backend::Material { context: $context, bindings: vec![$($binding),*] })
     };
 }
 #[macro_export]

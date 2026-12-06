@@ -11,7 +11,6 @@ use crate::backend::{
     target::{RenderTargetDescriptor, TargetSize},
 };
 use crate::core::OwnedResource;
-crate::define_pipeline_context!(Blur);
 pub const MAX_BLUR_RADIUS: usize = 16;
 
 #[cfg(test)]
@@ -127,7 +126,7 @@ mod tests {
 pub struct BlurEffect {
     pub target_a: OwnedResource<RenderTargetId>,
     pub target_b: OwnedResource<RenderTargetId>,
-    pub pipeline: OwnedResource<PipelineId<BlurPipelineContext>>,
+    pub pipeline: OwnedResource<PipelineId>,
     pub source_a: OwnedResource<TextureBindingSetId>,
     pub source_b: OwnedResource<TextureBindingSetId>,
     pub vertical_group: wgpu::BindGroup,
@@ -149,31 +148,37 @@ impl BlurEffect {
         kind: EffectInputKind::Color,
     }];
     pub fn new(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Self {
-        let blur_target_a = target::register(None, RenderTargetDescriptor {
-            label: "Blur A",
-            size: TargetSize::Window {
-                width: resolution[0],
-                height: resolution[1],
+        let blur_target_a = target::register(
+            None,
+            RenderTargetDescriptor {
+                label: "Blur A",
+                size: TargetSize::Window {
+                    width: resolution[0],
+                    height: resolution[1],
+                },
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::COPY_SRC,
+                sample_count: 1, // jsp combien et ce que ça modifie
             },
-            format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_SRC,
-            sample_count: 1, // jsp combien et ce que ça modifie
-        });
+        );
 
-        let blur_target_b = target::register(None, RenderTargetDescriptor {
-            label: "Blur B",
-            size: TargetSize::Window {
-                width: resolution[0],
-                height: resolution[1],
+        let blur_target_b = target::register(
+            None,
+            RenderTargetDescriptor {
+                label: "Blur B",
+                size: TargetSize::Window {
+                    width: resolution[0],
+                    height: resolution[1],
+                },
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::COPY_SRC,
+                sample_count: 1, // jsp combien et ce que ça modifie
             },
-            format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_SRC,
-            sample_count: 1, // jsp combien et ce que ça modifie
-        });
+        );
 
         let blur_sampler = backend::sampler::filtering(None, "Blur sampler");
 
@@ -191,7 +196,7 @@ impl BlurEffect {
         backend::write_buffer(&horizontal_unif, 0, &[blur_settings.params([1.0, 0.0])]);
         backend::write_buffer(&vertical_unif, 0, &[blur_settings.params([0.0, 1.0])]);
 
-        let (vertical_layout, vertical_group) = crate::bind_group! {
+        let (_, vertical_group) = crate::bind_group! {
             wgpu::ShaderStages::VERTEX_FRAGMENT => vertical_unif
         };
 
@@ -206,20 +211,16 @@ impl BlurEffect {
         )
         .unwrap();
 
-        let blur_pipeline_ctx = crate::pipeline_context! {
-            Blur {
-                shader: &blur_shader,
-                format: format,
-                fragment: "fs_main",
-                blend: None,
-                bind_group: [
-                    (blur_layout,),
-                    (vertical_layout,),
-                ],
-                index_buffer: None,
-            }
+        let blur_pipeline = crate::pipeline_context! {
+            shader: blur_shader,
+            format: format,
+            bindings: [],
+            schema: backend::BindingSchema { groups: vec![
+                backend::bindings::sampled_texture_group(0, wgpu::TextureViewDimension::D2),
+                backend::GroupSchema { index: 1, entries: vec![backend::bindings::buffer_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT, wgpu::BufferBindingType::Uniform, 0, false)] },
+            ] },
+            targets: vec![Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
         };
-        let blur_pipeline = backend::pipeline::register(blur_pipeline_ctx);
 
         let blur_binding_a = binding_set::register(
             None,
@@ -410,7 +411,7 @@ impl BlurEffect {
 }
 crate::define_render_operation! {
     BlurVertical {
-        pipeline: PipelineId<BlurPipelineContext>,
+        pipeline: PipelineId,
         source: TextureBindingSetId,
         direction: wgpu::BindGroup,
     }
@@ -421,7 +422,7 @@ crate::define_render_operation! {
 
         let group = binding_set::group(this.source)?;
 
-        backend::bind(&*blur, pass);
+        backend::bind(&*blur, pass)?;
         pass.set_bind_group(0, &group, &[]);
         pass.set_bind_group(1, &this.direction, &[]);
         crate::backend::metrics::draw();
@@ -434,7 +435,7 @@ crate::define_render_operation! {
 
 crate::define_render_operation! {
     BlurHorizontal {
-        pipeline: PipelineId<BlurPipelineContext>,
+        pipeline: PipelineId,
         source: TextureBindingSetId,
         direction: wgpu::BindGroup,
     }
@@ -445,7 +446,7 @@ crate::define_render_operation! {
 
         let group = binding_set::group(this.source)?;
 
-        backend::bind(&*blur, pass);
+        backend::bind(&*blur, pass)?;
         pass.set_bind_group(0, &group, &[]);
         pass.set_bind_group(1, &this.direction, &[]);
         crate::backend::metrics::draw();

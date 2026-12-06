@@ -51,7 +51,7 @@ Le contexte de texte est actuellement global. Il accepte une préparation puis
 un dessin pour cette frame ; ne pas le traiter comme une collection illimitée
 de batches préparables entre plusieurs passes. Un second dessin sans nouveau
 cycle peut produire AlreadyDrawn, une préparation supplémentaire FramePending.
-Ce chemin n'est pas une DrawCommand de RenderPhase.
+Ce chemin est distinct des objets de RenderPhase.
 
 `Frame::finish` remet le cycle à zéro après soumission. Si l'on soumet soi-même,
 appeler `text::submitted` après la soumission. Pour un abandon bas niveau, détruire
@@ -136,7 +136,8 @@ particle::for_each_prepared_effect(|output| {
 
 Pour une opération robuste, conserver le premier résultat d'erreur hors callback
 et le retourner après la visite. Les sorties de particules peuvent aussi être
-converties en DrawCommand ; elles ne sont pas automatiquement ajoutées aux phases.
+soumises comme RenderObject via standard::submit_shapes / submit_sprites ;
+les sorties ne sont pas automatiquement ajoutées aux phases.
 
 `EffectInstance` peut être utilisé localement avec update et prepare plutôt que
 via le stockage global. L'extension de modules personnalisés expose encore des

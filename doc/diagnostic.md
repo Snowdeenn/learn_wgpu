@@ -8,7 +8,7 @@
 - EffectError : entrée inconnue/manquante, cible absente ou incompatible.
 - PassError : erreur propagée d'opération, phase, données, binding, cible ou effet.
 - RenderDataError : handle/type de données attendu introuvable.
-- DrawError : index de commande et raison d'échec.
+- RenderError : contexte et raison d'échec du rendu.
 - InstanceError : ranges, allocations, textures, atlas, meshes ou bindings.
 - AllocError / BindingError : allocation de buffer ou résolution de région.
 - TextError : ressource, placement, vue, préparation ou cycle de texte.
@@ -74,8 +74,8 @@ blending. Le batching respecte l'ordre mais ne devine pas l'intention de mélang
 
 ## Limites à connaître avant intégration
 
-- Les DrawCommand géométriques actuelles reposent sur un format d'instance 2D.
-- Le tri 3D par vue et un système général de matériaux ne sont pas fournis.
+- Les helpers standards utilisent RenderInstance 2D ; les objets acceptent des formats GPU personnalisés.
+- Le tri 3D par vue est à fournir par l’application ; les matériaux décrits sont disponibles.
 - Le bloom/HDR/tone mapping complet reste à implémenter.
 - Pas d'inférence des dépendances cachées dans les shaders ou passes locales.
 - Les IDs de stockages distincts ne bénéficient pas tous d'un contrôle uniforme

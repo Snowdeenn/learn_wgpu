@@ -3,7 +3,7 @@
 //! ```
 //! use velum::backend::{
 //!     geometry::Geometry,
-//!     material::{Material, MaterialTemplate},
+//!     material::Material, pipeline::PipelineDescriptor,
 //!     object::{PhaseId, RenderObject, RenderPhase},
 //!     SortPolicy,
 //! };
@@ -49,19 +49,17 @@ pub use bindings::{
 };
 pub use geometry::{BufferRegion, Geometry, GeometryId, IndexBuffer, VertexBuffer};
 pub use instances::{GpuInstance, InstanceBinding, InstanceSource, InstanceStream, ObjectInstance};
-pub use material::{
-    Material, MaterialId, MaterialTemplate, MaterialTemplateId, ShaderEntry, VertexLayout,
-};
-pub use object::{PhaseId, RenderObject};
-pub use phase::{DrawCommand, DrawError, DrawGeometry, RenderPhase};
+pub use material::{Material, MaterialId};
+pub use object::{PhaseId, PhaseOperation, RenderObject, RenderPhase};
+pub use pipeline::{PipelineDescriptor, PipelineId, ShaderEntry, VertexLayout};
 pub use render::{RenderError, RenderResult, discard, submitted, try_shader};
 pub(crate) use render::{checked, gpu, retain};
 pub use sort::{DrawSortKey, SortPolicy};
 
 pub use buffer::write_buffer;
 pub use pipeline::{PipelineContext, bind};
-pub use shader::load_shader;
 pub use renderer::select_surface_format;
+pub use shader::load_shader;
 #[allow(
     unused_imports,
     reason = "Reexport de l'API du moteur, non utilise par la scene actuelle."

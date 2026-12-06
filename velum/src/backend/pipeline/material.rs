@@ -1,4 +1,4 @@
-use crate::backend::{MaterialTemplate, RenderResult, bindings::ResolvedLayouts};
+use crate::backend::{PipelineDescriptor, RenderResult, bindings::ResolvedLayouts};
 
 #[derive(Clone, Debug)]
 pub struct AttachmentSignature {
@@ -25,22 +25,22 @@ impl Drop for AttachmentScope {
         ATTACHMENTS.replace(self.previous.take());
     }
 }
-pub(crate) fn validate_current_attachments(template: &MaterialTemplate) -> RenderResult<()> {
+pub(crate) fn validate_current_attachments(description: &PipelineDescriptor) -> RenderResult<()> {
     ATTACHMENTS.with_borrow(|attachments| {
         let Some(signature) = attachments else {
             return Ok(());
         };
-        let formats: Vec<_> = template
+        let formats: Vec<_> = description
             .targets
             .iter()
             .map(|t| t.as_ref().map(|t| t.format))
             .collect();
         if formats != signature.colors
-            || template.depth_stencil.as_ref().map(|d| d.format) != signature.depth
-            || template.multisample.count != signature.samples
+            || description.depth_stencil.as_ref().map(|d| d.format) != signature.depth
+            || description.multisample.count != signature.samples
         {
             return Err(crate::backend::RenderError::new(
-                "material attachments",
+                "pipeline attachments",
                 "color/depth formats or sample count differ from the pass",
             ));
         }
@@ -48,63 +48,12 @@ pub(crate) fn validate_current_attachments(template: &MaterialTemplate) -> Rende
     })
 }
 
-/// Also works with Velum's typed storage and heterogeneous `DrawPipeline` handles.
-#[derive(Debug)]
-pub struct MaterialPipelineContext {
-    pub pipeline: wgpu::RenderPipeline,
-}
-pub fn try_context(
-    template: crate::backend::MaterialTemplateId,
-) -> RenderResult<MaterialPipelineContext> {
-    lookup_context(template, None)
-}
-
-/// Retrieves a template pipeline after checking its GPU context.
-pub fn try_context_in(
-    template: crate::backend::MaterialTemplateId,
-    context_id: Option<crate::backend::context::ContextId>,
-) -> RenderResult<MaterialPipelineContext> {
-    lookup_context(template, Some(context_id))
-}
-
-fn lookup_context(
-    template: crate::backend::MaterialTemplateId,
-    context_id: Option<Option<crate::backend::context::ContextId>>,
-) -> RenderResult<MaterialPipelineContext> {
-    let template = crate::backend::material::get(template)
-        .ok_or_else(|| crate::backend::RenderError::new("pipeline context", "missing template"))?;
-
-    if context_id.is_some_and(|id| id != template.description.context) {
-        return Err(crate::backend::RenderError::new("pipeline context", "GPU context mismatch"));
-    }
-
-    let pipeline = crate::backend::pipeline::get(template.pipeline.id())
-        .ok_or_else(|| crate::backend::RenderError::new("pipeline context", "missing pipeline"))?;
-    
-    Ok(MaterialPipelineContext {
-        pipeline: pipeline.pipeline.clone(),
-    })
-}
-impl crate::backend::PipelineContext for MaterialPipelineContext {
-    fn pipeline(&self) -> &wgpu::RenderPipeline {
-        &self.pipeline
-    }
-    fn bind_groups(&self) -> &[Option<wgpu::BindGroup>] {
-        &[]
-    }
-    fn index_buffer(&self) -> Option<&(wgpu::Buffer, std::ops::Range<u64>)> {
-        None
-    }
-    fn vertex_buffer(&self) -> &[Option<(wgpu::Buffer, std::ops::Range<u64>)>] {
-        &[]
-    }
-}
-pub fn try_build(
-    template: &MaterialTemplate,
+pub(super) fn build_gpu_pipeline(
+    description: &PipelineDescriptor,
     layouts: &ResolvedLayouts,
-) -> RenderResult<MaterialPipelineContext> {
-    let gpu = crate::backend::gpu(template.context)?;
-    let buffers: Vec<_> = template
+) -> RenderResult<wgpu::RenderPipeline> {
+    let gpu = crate::backend::gpu(description.gpu_context)?;
+    let buffers: Vec<_> = description
         .vertex_layouts
         .iter()
         .map(|layout| {
@@ -115,13 +64,13 @@ pub fn try_build(
             })
         })
         .collect();
-    let vertex_constants: Vec<_> = template
+    let vertex_constants: Vec<_> = description
         .vertex
         .constants
         .iter()
         .map(|(name, value)| (name.as_str(), *value))
         .collect();
-    let fragment_constants: Vec<_> = template
+    let fragment_constants: Vec<_> = description
         .fragment
         .as_ref()
         .map(|f| {
@@ -131,40 +80,40 @@ pub fn try_build(
                 .collect()
         })
         .unwrap_or_default();
-    let pipeline = crate::backend::checked(&gpu.device, &template.label, || {
+    let pipeline = crate::backend::checked(&gpu.device, &description.label, || {
         gpu.device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(&template.label),
+                label: Some(&description.label),
                 layout: Some(&layouts.pipeline),
                 vertex: wgpu::VertexState {
-                    module: &template.vertex.shader,
-                    entry_point: Some(&template.vertex.entry_point),
+                    module: &description.vertex.shader,
+                    entry_point: Some(&description.vertex.entry_point),
                     buffers: &buffers,
                     compilation_options: wgpu::PipelineCompilationOptions {
                         constants: &vertex_constants,
                         ..Default::default()
                     },
                 },
-                fragment: template
+                fragment: description
                     .fragment
                     .as_ref()
                     .map(|fragment| wgpu::FragmentState {
                         module: &fragment.shader,
                         entry_point: Some(&fragment.entry_point),
-                        targets: &template.targets,
+                        targets: &description.targets,
                         compilation_options: wgpu::PipelineCompilationOptions {
                             constants: &fragment_constants,
                             ..Default::default()
                         },
                     }),
-                primitive: template.primitive,
-                depth_stencil: template.depth_stencil.clone(),
-                multisample: template.multisample,
+                primitive: description.primitive,
+                depth_stencil: description.depth_stencil.clone(),
+                multisample: description.multisample,
                 multiview_mask: None,
                 cache: None,
             })
     })?;
-    Ok(MaterialPipelineContext { pipeline })
+    Ok(pipeline)
 }
 
 /// Compute uses the same explicit schemas and resource resolution as graphics.

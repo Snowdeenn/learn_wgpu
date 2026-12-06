@@ -1,5 +1,5 @@
 use crate::api::scene::RenderDataError;
-use crate::backend::phase::DrawError;
+use crate::backend::RenderError;
 use crate::effects::EffectError;
 mod builder;
 mod list;
@@ -69,7 +69,7 @@ pub fn compute(operation: impl ComputeOperation + 'static, active: bool) -> Pass
 pub enum PassError {
     Schedule(crate::api::scene_renderer::ScheduleError),
     Effect(EffectError),
-    Draw(DrawError),
+    Draw(RenderError),
     Instances(crate::backend::instances::InstanceError),
     InvalidDepthTarget(RenderTargetId),
     MissingTarget(RenderTargetId),
@@ -126,17 +126,13 @@ impl std::error::Error for PassError {
 }
 
 impl From<EffectError> for PassError {
-    fn from(error: EffectError) -> Self { Self::Effect(error) }
+    fn from(error: EffectError) -> Self {
+        Self::Effect(error)
+    }
 }
 
 impl From<crate::backend::RenderError> for PassError {
     fn from(error: crate::backend::RenderError) -> Self {
-        Self::Draw(DrawError { command: 0, reason: error.to_string() })
-    }
-}
-
-impl From<DrawError> for PassError {
-    fn from(error: DrawError) -> Self {
         Self::Draw(error)
     }
 }

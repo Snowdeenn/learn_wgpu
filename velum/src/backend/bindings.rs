@@ -216,12 +216,18 @@ fn validate_set(set: &BindingSet) -> RenderResult<()> {
                 let target = target::get(owner.id())
                     .ok_or_else(|| RenderError::new("binding set", "missing target"))?;
                 if target.context_id() != set.context {
-                    return Err(RenderError::new("binding set", "target belongs to a different context"));
+                    return Err(RenderError::new(
+                        "binding set",
+                        "target belongs to a different context",
+                    ));
                 }
             }
             BindingResource::LegacyTexture(owner) | BindingResource::LegacySampler(owner) => {
                 if owner.id().context_id() != set.context {
-                    return Err(RenderError::new("binding set", "texture belongs to a different context"));
+                    return Err(RenderError::new(
+                        "binding set",
+                        "texture belongs to a different context",
+                    ));
                 }
                 legacy_texture(owner.id())?;
             }
@@ -551,8 +557,8 @@ fn legacy_texture(
     id: crate::backend::texture::TextureId,
 ) -> RenderResult<(wgpu::TextureView, wgpu::Sampler)> {
     use crate::backend::texture::{self, TextureResource};
-    let texture = texture::get(id)
-        .ok_or_else(|| RenderError::new("texture", "missing resource"))?;
+    let texture =
+        texture::get(id).ok_or_else(|| RenderError::new("texture", "missing resource"))?;
     let resource = match texture.as_ref() {
         TextureResource::Separate(resource)
         | TextureResource::Array(resource)
@@ -583,4 +589,57 @@ pub fn buffer_entry(
 pub fn array_entry(mut entry: BindingEntry, count: NonZeroU32) -> BindingEntry {
     entry.count = Some(count);
     entry
+}
+
+/// Checks supplied resources without requiring unfilled schema entries.
+pub(crate) fn validate_contributions<'a>(
+    context: Option<ContextId>,
+    layouts: &ResolvedLayouts,
+    owners: impl IntoIterator<Item = &'a SharedResource<BindingSetId>>,
+) -> RenderResult<()> {
+    let gpu = super::gpu(context)?;
+    let mut seen = BTreeSet::new();
+    for owner in owners {
+        let set =
+            get(owner.id()).ok_or_else(|| RenderError::new("bindings", "missing binding set"))?;
+        if set.context != context {
+            return Err(RenderError::new("bindings", "GPU context mismatch"));
+        }
+        for (binding, resource) in &set.entries {
+            let entry = layouts.schema.entry(set.group, *binding)?;
+            validate_resource(context, &gpu.device, entry, resource, 0)?;
+            if !seen.insert((set.group, *binding)) {
+                return Err(RenderError::new(
+                    "bindings",
+                    "conflicting binding contributions",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Filterable float texture and filtering sampler at bindings 0 and 1.
+pub fn sampled_texture_group(index: u32, dimension: wgpu::TextureViewDimension) -> GroupSchema {
+    GroupSchema {
+        index,
+        entries: vec![
+            BindingEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: dimension,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            BindingEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    }
 }

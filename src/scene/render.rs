@@ -1,7 +1,7 @@
 use super::resources::*;
 use crate::{
     api::{SceneError, scene::Scene},
-    backend::{self, DrawCommand, RenderPhase, Sprite, SpriteInstance, shape, text},
+    backend::{self, RenderPhase, Sprite, SpriteInstance, shape, standard, text},
     camera::Camera2D,
     core::Resources,
     particle,
@@ -15,7 +15,8 @@ use crate::api::Velum;
 crate::define_render_operation! {
     Scene {
         mode: crate::api::scene::RenderDataId<ScenePipeline>,
-        pipelines: ScenePipelines,
+        materials: SceneMaterials,
+        geometry: backend::GeometryId,
         instances: crate::api::scene::RenderDataId<InstanceData>,
         phase: RenderPhase,
     }
@@ -24,20 +25,24 @@ crate::define_render_operation! {
         let mode = *frame.require(this.mode)?;
         let instances = frame.require(this.instances)?;
         this.phase.clear();
-        for object in instances.iter() {
-            let instance = SpriteInstance::render_instance(object);
-            let key = SpriteInstance::sort_key(object);
-            let command = match mode {
-                ScenePipeline::Mesh => DrawCommand::shape(this.pipelines.mesh, object.mesh, instance, key),
-                ScenePipeline::Texture => {
-                    let pipeline = match object.sprite() {
-                        Sprite::Array { .. } | Sprite::Animated { .. } => this.pipelines.texture_array.erase(),
-                        _ => this.pipelines.texture.erase(),
+        let binding = standard::Slots::default().instance_binding();
+        match mode {
+            ScenePipeline::Mesh => standard::submit_shapes(
+                instances, this.materials.mesh, binding, &mut this.phase,
+            )?,
+            ScenePipeline::Texture => standard::submit_sprites(
+                instances, this.geometry, binding, &mut this.phase,
+                |sprite| {
+                    let texture = match sprite {
+                        Sprite::Separate { texture, .. }
+                        | Sprite::Array { texture, .. }
+                        | Sprite::Animated { texture, .. }
+                        | Sprite::Atlas { texture, .. } => texture,
                     };
-                    DrawCommand::sprite(pipeline, object.sprite().clone(), instance, key)
+                    this.materials.sprites.get(texture).copied().ok_or_else(||
+                        backend::RenderError::new("scene sprite", "missing material"))
                 },
-            };
-            this.phase.push(command);
+            )?,
         }
         this.phase.execute(pass)?;
         Ok(())
@@ -47,6 +52,7 @@ crate::define_render_operation! {
 crate::define_render_operation! {
     Particle {
         pipelines: ScenePipelines,
+        geometry: backend::GeometryId,
     }
 
     execute(this, pass, _frame) {
@@ -61,7 +67,7 @@ crate::define_render_operation! {
 
         // Les particules de forme ont besoin du pipeline mesh,
         // quel que soit le mode choisi pour les objets de la scène.
-        backend::bind(&*mesh, pass);
+        backend::bind(&*mesh, pass)?;
 
         let mut draw_result = Ok(());
         particle::for_each_prepared_effect(|instances| {
@@ -70,6 +76,16 @@ crate::define_render_operation! {
             }
         });
         draw_result?;
+        let geometry = backend::geometry::get(this.geometry)
+            .ok_or_else(|| backend::RenderError::new("particles", "missing quad geometry"))?;
+        for vertex in &geometry.vertices {
+            let (buffer, range) = vertex.region.raw_region();
+            pass.set_vertex_buffer(vertex.slot, buffer.slice(range));
+        }
+        if let Some(index) = &geometry.indices {
+            let (buffer, range) = index.region.raw_region();
+            pass.set_index_buffer(buffer.slice(range), index.format);
+        }
         let mut draw_result = Ok(());
         particle::for_each_prepared_effect(|instances| {
             if draw_result.is_ok() {
@@ -158,20 +174,20 @@ pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneE
 }
 
 fn draw_sprites<T: SpriteInstance>(
-    texture: &TexturePipelineContext,
-    texture_array: &TextureArrayPipelineContext,
+    texture: &backend::PipelineContext,
+    texture_array: &backend::PipelineContext,
     pass: &mut wgpu::RenderPass<'_>,
     instances: &mut [T],
-) -> Result<(), backend::instances::InstanceError> {
+) -> Result<(), PassError> {
     let end = instances.len() as u32;
 
     for batch in backend::batch(instances, 0..end) {
         match instances[batch.range.start as usize].sprite() {
             Sprite::Separate { .. } | Sprite::Atlas { .. } => {
-                backend::bind(texture, pass);
+                backend::bind(texture, pass)?;
             }
             Sprite::Array { .. } | Sprite::Animated { .. } => {
-                backend::bind(texture_array, pass);
+                backend::bind(texture_array, pass)?;
             }
         }
 

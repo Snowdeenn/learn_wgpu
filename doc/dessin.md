@@ -72,56 +72,46 @@ Le chemin sprite attend la convention actuelle : groupe 0 instances, groupe 1
 typiquement caméra, groupe 2 texture/sampler, plus la géométrie et les indices
 appropriés dans le contexte de pipeline. Le backend ne déduit pas les shaders.
 
-## Rendu différé par commandes
+## Rendu par objets et phases
 
-Une DrawCommand possède une description CPU : pipeline effacé en type, géométrie,
-RenderInstance, DrawSortKey et éventuelles substitutions de bindings.
+Une phase contient des `RenderObject` : géométrie, matériau, stream et plage
+d'instances, bindings et clé de tri. Le chemin historique `DrawCommand` est supprimé.
 
 ```rust
-let command = velum::backend::DrawCommand::shape(
-    pipeline_id,
-    mesh_id,
-    instance,
-    sort_key,
-);
-phase.push(command);
+use velum::backend::{RenderPhase, RenderObject, PhaseId, SortPolicy};
+let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::BackToFront);
+let mut object = RenderObject::new(geometry_id, material_id);
+object.phase = phase.id;
+phase.push(object);
 phase.execute(pass)?;
 ```
 
-`DrawCommand::sprite` accepte un Sprite à la place du mesh. Les constructeurs
-convertissent les PipelineId typés vers DrawPipeline. `with_bind_group` remplace
-un groupe pour la commande. Les groupes réservés aux instances (0) et, pour les
-sprites, à la texture (2), ne peuvent pas être remplacés ainsi.
+Renseigner `object.phase` ne soumet pas l'objet : appeler `phase.push`.
+L'identifiant de phase vérifie la catégorie, sans routage automatique.
+`standard::submit_shapes`, `standard::submit_sprites` et `instances::submit`
+créent et soumettent les objets à partir des instances applicatives.
 
-## RenderPhase et tri
+Les chemins `backend::RenderPhase`, `backend::phase::RenderPhase` et
+`backend::object::RenderPhase` désignent le même type.
+Pour raccorder une phase stockée dans `RenderData` à une passe, utiliser
+`PhaseOperation { phase: phase_handle }`. Voir [les matériaux](materials.md).
 
-Une phase est un ensemble de commandes soumis à une seule politique :
-
-```rust
-let mut phase = velum::backend::RenderPhase::new(
-    velum::backend::SortPolicy::BackToFront,
-);
-```
+## Tri et batching
 
 - PreserveOrder : ordre de soumission.
 - DrawOrder : DrawSortKey.draw_order croissant.
 - FrontToBack : profondeur croissante, proche d'abord.
 - BackToFront : profondeur décroissante, loin d'abord.
 
-Les égalités conservent l'ordre de soumission. Pour le tri de profondeur, la clé
-doit être finie. En 3D une profondeur de tri doit dépendre de la vue courante ;
-Velum ne calcule pas encore automatiquement cette clé depuis une caméra 3D.
+Les tris sont stables et les profondeurs doivent être finies. Le tri ne modifie
+pas les objets sources. Les dessins voisins ne fusionnent que si la géométrie,
+le matériau, le stream et les bindings correspondent et si les plages
+d'instances sont contiguës. Aucun regroupement ne change l'ordre visuel.
 
-La phase trie les commandes, pas les objets sources. Elle sépare d'abord les
-états de pipeline/bindings/catégorie, puis utilise les batchers existants.
-Une séquence texture A, B, A reste trois groupes. Des états différents ne sont
-pas fusionnés pour diminuer artificiellement les draw calls.
+`objects()` consulte les soumissions ; `clear()` les abandonne. `execute()`
+trie, valide, dessine puis vide la phase, même en cas d'erreur, en conservant
+les capacités des vecteurs. Soumettre les objets à chaque image.
 
-`prepare()` trie sans encoder. `commands()` consulte les soumissions. `clear()`
-abandonne les commandes. `execute()` trie, vérifie, dessine, puis vide les commandes
-même en cas d'erreur, en conservant les capacités de travail. Conserver la phase
-dans l'opération évite de recréer ces vecteurs à chaque image.
-
-Le tri ne configure ni blending ni test/écriture de profondeur. Des transparents
-triés avec un pipeline opaque ne deviennent pas transparents. Le tri par objet
-ne résout pas non plus les intersections générales de transparence 3D.
+La phase ne configure ni blending, ni profondeur, ni attachments : ces états
+appartiennent aux matériaux et passes. Le tri 3D dépendant de la vue reste
+à fournir par l'application.

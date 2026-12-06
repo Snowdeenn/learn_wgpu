@@ -1,31 +1,153 @@
-pub fn bind(ctx: &(impl PipelineContext + ?Sized), pass: &mut wgpu::RenderPass<'_>) {
-    bind_resolved(
-        ctx.pipeline(),
-        ctx.bind_groups()
+use super::{PipelineDescriptor, material::build_gpu_pipeline};
+use crate::backend::{
+    BindingSetId, BindingUse, RenderError, RenderResult,
+    bindings::{self, ResolvedLayouts},
+    storage::{self, ResourceId},
+};
+use crate::{OwnedResource, SharedResource};
+
+/// One immutable graphics program, its validated layouts and shared resources.
+pub struct PipelineContext {
+    pub(crate) description: PipelineDescriptor,
+    pub(crate) layouts: ResolvedLayouts,
+    pub(crate) pipeline: wgpu::RenderPipeline,
+    pub(crate) bindings: Vec<SharedResource<BindingSetId>>,
+}
+impl std::fmt::Debug for PipelineContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PipelineContext")
+            .field("description", &self.description)
+            .finish_non_exhaustive()
+    }
+}
+impl PipelineContext {
+    pub fn description(&self) -> &PipelineDescriptor {
+        &self.description
+    }
+    pub fn pipeline(&self) -> &wgpu::RenderPipeline {
+        &self.pipeline
+    }
+    pub fn bindings(&self) -> &[SharedResource<BindingSetId>] {
+        &self.bindings
+    }
+    pub(crate) fn default_uses(&self) -> RenderResult<Vec<BindingUse>> {
+        self.bindings
             .iter()
-            .enumerate()
-            .filter_map(|(slot, group)| {
-                group
-                    .as_ref()
-                    .map(|group| (slot as u32, group, &[] as &[u32]))
-            }),
-        ctx.vertex_buffer()
-            .iter()
-            .enumerate()
-            .filter_map(|(slot, vertex)| {
-                vertex
-                    .as_ref()
-                    .map(|(buffer, range)| (slot as u32, buffer.slice(range.clone())))
-            }),
-        ctx.index_buffer()
-            .map(|(buffer, range)| (buffer.slice(range.clone()), wgpu::IndexFormat::Uint32)),
-        pass,
-    );
+            .map(|owner| {
+                let set = bindings::get(owner.id())
+                    .ok_or_else(|| RenderError::new("pipeline bindings", "missing binding set"))?;
+                let dynamic_count = set
+                    .entries
+                    .iter()
+                    .filter(|(binding, _)| {
+                        self.layouts
+                            .schema
+                            .entry(set.group, *binding)
+                            .is_ok_and(|entry| {
+                                matches!(
+                                    entry.ty,
+                                    wgpu::BindingType::Buffer {
+                                        has_dynamic_offset: true,
+                                        ..
+                                    }
+                                )
+                            })
+                    })
+                    .count();
+                Ok(BindingUse::with_offsets(
+                    owner.id().into(),
+                    vec![0; dynamic_count],
+                ))
+            })
+            .collect()
+    }
+}
+pub type PipelineId = ResourceId<PipelineContext>;
+storage::stored!(PipelineContext);
+pub use storage::{get, remove};
+
+pub fn try_register(
+    description: PipelineDescriptor,
+    bindings: Vec<SharedResource<BindingSetId>>,
+) -> RenderResult<OwnedResource<PipelineId>> {
+    let layouts = description.schema.try_layouts(description.gpu_context)?;
+    crate::backend::bindings::validate_contributions(description.gpu_context, &layouts, &bindings)?;
+    let pipeline = build_gpu_pipeline(&description, &layouts)?;
+    Ok(storage::insert(PipelineContext {
+        description,
+        layouts,
+        pipeline,
+        bindings,
+    }))
 }
 
-/// Binds already-resolved graphics state without allocating temporary collections.
-/// Slots, dynamic offsets and bounded slices are supplied by the caller, after validation.
-/// Shared by historical contexts and prepared render objects; does not issue a draw.
+/// Binds the pipeline and its default groups. Groups with no supplied resources
+/// remain open for a custom operation. A partially supplied group is an error;
+/// use bind_with to complete it. Geometry is bound by the caller.
+pub fn bind(context: &PipelineContext, pass: &mut wgpu::RenderPass<'_>) -> RenderResult<()> {
+    let uses = context.default_uses()?;
+    let mut supplied = std::collections::BTreeSet::new();
+    for usage in &uses {
+        let set = bindings::get(usage.set)
+            .ok_or_else(|| RenderError::new("pipeline bindings", "missing binding set"))?;
+        if !set.entries.is_empty() {
+            supplied.insert(set.group);
+        }
+    }
+    let layouts = ResolvedLayouts {
+        schema: crate::backend::BindingSchema {
+            groups: context
+                .layouts
+                .schema
+                .groups
+                .iter()
+                .filter(|group| supplied.contains(&group.index))
+                .cloned()
+                .collect(),
+        },
+        groups: context.layouts.groups.clone(),
+        pipeline: context.layouts.pipeline.clone(),
+    };
+    let groups = bindings::resolve(context.description.gpu_context, &layouts, &uses)?;
+    encode_bindings(context, groups, pass)
+}
+
+/// Complete direct binding with the same conflict and resource validation as objects.
+pub fn bind_with(
+    context: &PipelineContext,
+    common: &[BindingUse],
+    pass: &mut wgpu::RenderPass<'_>,
+) -> RenderResult<()> {
+    let mut uses = context.default_uses()?;
+    uses.extend_from_slice(common);
+    let groups = bindings::resolve(context.description.gpu_context, &context.layouts, &uses)?;
+    encode_bindings(context, groups, pass)
+}
+fn encode_bindings(
+    context: &PipelineContext,
+    groups: Vec<bindings::ResolvedGroup>,
+    pass: &mut wgpu::RenderPass<'_>,
+) -> RenderResult<()> {
+    super::validate_current_attachments(&context.description)?;
+    crate::backend::retain(
+        groups
+            .iter()
+            .flat_map(|group| group._resources.iter().cloned())
+            .collect::<Vec<_>>(),
+    );
+    bind_resolved(
+        &context.pipeline,
+        groups
+            .iter()
+            .map(|g| (g.index, &g.group, g.offsets.as_slice())),
+        std::iter::empty(),
+        None,
+        pass,
+    );
+    Ok(())
+}
+
+/// Common low-level encoding primitive for prepared objects and custom operations.
 pub fn bind_resolved<'a>(
     pipeline: &wgpu::RenderPipeline,
     groups: impl IntoIterator<Item = (u32, &'a wgpu::BindGroup, &'a [u32])>,
@@ -45,129 +167,23 @@ pub fn bind_resolved<'a>(
     }
 }
 
-pub trait PipelineContext {
-    fn pipeline(&self) -> &wgpu::RenderPipeline;
-    fn bind_groups(&self) -> &[Option<wgpu::BindGroup>];
-    fn index_buffer(&self) -> Option<&(wgpu::Buffer, std::ops::Range<u64>)>;
-    fn vertex_buffer(&self) -> &[Option<(wgpu::Buffer, std::ops::Range<u64>)>];
-}
-
-#[macro_export]
-macro_rules! define_pipeline_context {
-    ($name:ident) => {
-        paste::paste! {
-            pub struct [<$name PipelineContext>] {
-                pub pipeline: wgpu::RenderPipeline,
-                pub bind_groups: Vec<Option<wgpu::BindGroup>>,
-                pub vertex_buffer: Vec<Option<(wgpu::Buffer, std::ops::Range<u64>)>>,
-                pub index_buffer: Option<(wgpu::Buffer, std::ops::Range<u64>)>,
-            }
-
-            impl $crate::backend::PipelineContext for [<$name PipelineContext>] {
-                fn pipeline(&self) -> &wgpu::RenderPipeline {
-                    &self.pipeline
-                }
-
-                fn bind_groups(&self) -> &[Option<wgpu::BindGroup>] {
-                    &self.bind_groups
-                }
-
-                fn index_buffer(&self) -> Option<&(wgpu::Buffer, std::ops::Range<u64>)> {
-                    self.index_buffer.as_ref()
-                }
-
-                fn vertex_buffer(&self) -> &[Option<(wgpu::Buffer, std::ops::Range<u64>)>] {
-                    self.vertex_buffer.as_ref()
-                }
-            }
-        }
-    };
-}
-
-/// Optional `context_id: Option<ContextId>` goes before `shader`.
-/// Optional `blend: Option<wgpu::BlendState>` goes before `bind_group`.
-/// Omitting it preserves the builder's default blending; `None` disables blending.
-#[macro_export]
-macro_rules! pipeline_context {
-    ($($field:ident : $value:expr),+ $(,)?) => {
-        $crate::try_pipeline_context!($($field: $value),+).expect("Invalid material pipeline context")
-    };
-    (
-        $name:ident {
-            $(context_id: $context_id:expr,)?
-            shader: $shader:expr,
-            format: $format:expr,
-            $(fragment: $fragment:expr,)?
-            $(blend: $blend:expr,)?
-            $(depth: $depth:expr,)?
-            bind_group: [$(($layout:expr, $($group:expr)?)),* $(,)?],
-            $(vertex_buffer: [$(($vb_layout:expr, $vb:expr)),* $(,)?],)?
-            index_buffer: $ib:expr $(,)?
-        }
-    ) => {{
-        let context_id = None$(.or($context_id))?;
-        let shader = $shader;
-
-        let layouts = [$(Some(&$layout)),*];
-
-        let builder = $crate::backend::pipeline::RenderPipelineBuilder::from_layout_descriptor(
-            &layouts[..],
-            shader,
-        )
-        .with_vertex_entry_point("vs_main")
-        .with_color_format($format);
-
-        $(let builder = builder.with_blend($blend);)?
-        $(let builder = builder.with_depth_stencil($depth);)?
-
-        $(
-            let builder = builder
-                .with_fragment_shader(shader)
-                .with_fragment_entry_point($fragment);
-        )?
-
-        $(
-            $(let builder = builder.add_vertex_buffer_layout($vb_layout);)*
-        )?
-
-        let pipeline = builder.build_in(context_id);
-
-        #[allow(unused)]
-        let result = paste::paste! {
-            [<$name PipelineContext>] {
-                pipeline,
-                bind_groups: vec![
-                    $(
-                        {
-                            let group: Option<wgpu::BindGroup> = None;
-                            $(let group = Some($group);)?
-                            group
-                        }
-                    ),*
-                ],
-                index_buffer: {
-                    let buffer: Option<&$crate::backend::buffer::Buffer<
-                        u32,
-                        $crate::backend::buffer::Index,
-                    >> = $ib;
-                    buffer.map(|buffer| buffer.raw_region())
-                },
-                vertex_buffer: vec![
-                    $($(Some(($vb).raw_region())),*)?
-                ],
-            }
-        };
-        result
-    }};
-}
-
-/// Described context path; shares the template's validated shaders/layout/raster state.
 #[macro_export]
 macro_rules! try_pipeline_context {
-    (context_id: $context_id:expr, template: $template:expr $(,)?) => {
-        $crate::backend::pipeline::try_context_in($template, $context_id)
+    (shader: $shader:expr, format: $format:expr, bindings: [$($binding:expr),* $(,)?], $($field:ident: $value:expr),* $(,)?) => {{
+        let description = $crate::backend::pipeline::PipelineDescriptor {
+            $($field: $value,)*
+            ..$crate::backend::pipeline::PipelineDescriptor::new($shader, $format)
+        };
+        $crate::backend::pipeline::try_register(description, vec![$($binding),*])
+    }};
+    (description: $description:expr, bindings: [$($binding:expr),* $(,)?] $(,)?) => {
+        $crate::backend::pipeline::try_register($description, vec![$($binding),*])
     };
-    (template: $template:expr $(,)?) => {
-        $crate::backend::pipeline::try_context($template)
+    ($description:expr $(,)?) => {
+        $crate::backend::pipeline::try_register($description, vec![])
     };
+}
+#[macro_export]
+macro_rules! pipeline_context {
+    ($($tokens:tt)*) => { $crate::try_pipeline_context!($($tokens)*).expect("Invalid pipeline context") };
 }

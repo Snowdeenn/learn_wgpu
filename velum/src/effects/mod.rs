@@ -13,10 +13,8 @@ pub use input::{EffectInputDesc, EffectInputKind};
 
 pub use bloom::*;
 pub use blur::{
-    BlurEffect, BlurHorizontalOperation, BlurParams, BlurPipelineContext, BlurSettings,
-    BlurVerticalOperation,
+    BlurEffect, BlurHorizontalOperation, BlurParams, BlurSettings, BlurVerticalOperation,
 };
 pub use composite::*;
-pub use present::*;
 pub use hdr::*;
-
+pub use present::*;

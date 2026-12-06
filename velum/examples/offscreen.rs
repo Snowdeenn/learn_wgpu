@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         sampler: (1, 10),
         vertices: 0,
     };
-    let template = standard::try_template(
+    let template = standard::try_context(
         None,
         format,
         slots,
@@ -46,11 +46,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None,
     )?
     .share();
-    let material = velum::try_material! { template: template, bindings: [] }?;
+    let material = velum::try_material! { context: template, bindings: [] }?;
     let cameras = standard::Cameras::new(None, slots.camera)?;
     let mesh =
-        velum::backend::shape::register(None, velum::geometry::create_rect_vertices().0)
-            .share();
+        velum::backend::shape::register(None, velum::geometry::create_rect_vertices().0).share();
     let mut particles = EffectInstance::new(
         Arc::new(EffectDescription {
             emitter: EmitterSettings::once(16),
@@ -74,16 +73,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [0.; 2],
     );
     particles.update(0.016);
-    let source = target::register(None, RenderTargetDescriptor {
-        label: "World",
-        size: TargetSize::Window {
-            width: 320,
-            height: 180,
+    let source = target::register(
+        None,
+        RenderTargetDescriptor {
+            label: "World",
+            size: TargetSize::Window {
+                width: 320,
+                height: 180,
+            },
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            sample_count: 1,
         },
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-        sample_count: 1,
-    });
+    );
     let mut renderer = SceneRenderer::new();
     let mut data = RenderData::new();
     let world = data.insert(RenderPhase::new(PhaseId::OPAQUE, SortPolicy::BackToFront));

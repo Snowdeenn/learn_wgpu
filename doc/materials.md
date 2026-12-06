@@ -3,8 +3,11 @@
 Les modules `backend::geometry`, `backend::material` et `backend::object`
 intègrent les descriptions de Prism au cycle d'image de Velum. Les scènes,
 `RenderData`, les passes, le planning, les
-effets, le texte et les propriétaires restent ceux de Velum. Les fonctions et
-macros historiques restent disponibles avec leurs conventions de slots.
+effets, le texte et les propriétaires restent ceux de Velum. Les helpers de
+dessin direct conservent leurs conventions de slots. Les pipelines graphiques
+utilisent un `PipelineContext` unique, construit par `PipelineDescriptor` et
+partagé par les matériaux. Les anciennes macros de templates et de contextes
+typés sont remplacées par `try_pipeline_context!` / `pipeline_context!`.
 
 L'intégration est indépendante du dépôt Prism. Alpha n'est pas modifié.
 
@@ -29,10 +32,10 @@ use velum::backend::{
     object::RenderObject,
 };
 
-// Après initialisation du contexte GPU et création du template :
+// Après initialisation du contexte GPU et création du contexte de pipeline :
 let geometry = geometry::try_register(Geometry::generated(None, 0..3))?;
 let material = material::try_register(Material {
-    template: template.share(),
+    context: pipeline.share(),
     bindings: vec![],
 })?;
 let object = RenderObject::new(geometry.id(), material.id());
@@ -79,26 +82,25 @@ let parameters = velum::try_binding_set! {
 }?;
 ```
 
-`try_binding_set!`, `try_material_template!`, `try_material!`,
-`try_pipeline_context!(template: id)` et `try_compute_context!` délèguent aux
-fonctions publiques correspondantes. Les variantes sans `try_` utilisent
-`expect`. Le template accepte une description complète ou tous ses champs
-nommés : aucun état de shader, vertex, blending, profondeur ou multisampling
-n'est caché par la macro.
+`try_pipeline_context!` construit et enregistre un `PipelineContext` unique.
+La forme `shader`, `format`, `bindings` accepte ensuite tous les champs de
+`PipelineDescriptor`. Une autre forme accepte `description: descriptor,
+bindings: [...]`, ou seulement le descriptor sans bindings communs.
+Les variantes sans `try_` utilisent `expect`.
 
-`pipeline_context!(template: id)` fournit un contexte compatible avec
-`PipelineContext`, le stockage typé historique et `DrawPipeline`. Les macros
-historiques de définition de contexte et d'opération restent utilisables.
-`pipeline::try_compute` et `pipeline::dispatch` utilisent les mêmes schémas et
-la même résolution ; le contexte satisfait aussi `ComputePipelineContext`.
+`Material { context, bindings }` conserve un propriétaire partagé du contexte.
+Les bindings communs du contexte et ceux du matériau sont validés ensemble.
+Les géométries et streams d'instances sont portés par les objets.
+Voir [les contextes et macros](pipelines.md) pour la construction complète.
 
-La liaison graphique est centralisée dans `pipeline::bind_resolved` : pipeline,
-groupes et offsets dynamiques, slots de vertex buffers et slices bornés, puis
-index buffer et format. `backend::bind` adapte les contextes historiques à cette
-fonction, et les objets préparés l'utilisent directement après validation.
-La signature de `bind` et ses conventions historiques restent inchangées.
+La liaison graphique reste centralisée dans `pipeline::bind_resolved` : pipeline,
+groupes et offsets dynamiques, vertex buffers et slices bornés, index buffer.
+Le dessin direct d'objets et les phases partagent la préparation et la validation.
+`pipeline::bind` retourne maintenant `RenderResult` ; `bind_with` résout tous
+les bindings d'une opération personnalisée.
+`pipeline::try_compute` et `pipeline::dispatch` conservent leurs schémas explicites.
 
-La résolution joint les contributions communes à la phase/contexte, celles
+La résolution joint les bindings par défaut du contexte, les contributions communes de la phase, celles
 du matériau, celles de l'objet, puis le stream d'instances. Deux contributions
 au même `(groupe, binding)` produisent une erreur. Un objet peut demander une
 substitution explicite avec `BindingUse::overriding(id)`. Aucune priorité
@@ -134,7 +136,7 @@ impl velum::backend::GpuInstance for Color {
 
 `InstanceStream::upload` transfère ce format sans conversion en `RenderInstance`.
 La variante `Vertex` décrit le slot, le stride, le step mode et les locations.
-Le template doit porter exactement le même layout. Les plages d'instances sont
+Le contexte de pipeline doit porter exactement le même layout. Les plages d'instances sont
 vérifiées contre la capacité du stream. Comme en wgpu, les offsets des attributs
 et les layouts storage doivent correspondre à la représentation WGSL ; `Pod`
 garantit la validité des copies mémoire, pas la sémantique des champs du shader.
@@ -144,7 +146,7 @@ Pour séparer métadonnées CPU et payload GPU, implémenter `InstanceSource`
 `material`, `sort_key`). `instances::submit` extrait les données et crée les
 objets, en découpant les uploads selon la capacité des pages.
 
-`standard::try_template` fournit le format prêt à l'emploi de Velum. `Slots`
+`standard::try_context` fournit le format prêt à l'emploi de Velum. `Slots`
 rend explicites les emplacements des instances, caméra, texture, sampler et
 vertex buffer ; le shader et le schéma sont construits ensemble. Les groupes
 peuvent être communs à plusieurs catégories si leurs bindings sont distincts.
@@ -183,7 +185,7 @@ abandonner l'encodeur entier. Une phase valide ses objets avant de les encoder.
 Les remplacements valident une nouvelle description avant de remplacer l'entrée.
 
 Les passes Velum vérifient formats couleur/profondeur et multisampling des
-templates. Une intégration avec une passe wgpu externe peut déclarer ses
+contextes de pipeline. Une intégration avec une passe wgpu externe peut déclarer ses
 attachments avec `pipeline::AttachmentScope` pour obtenir le même contrôle.
 Le blending est validé lors de la construction du pipeline. Le comportement
 historique de profondeur par passe (clear à 1) est conservé.
@@ -235,7 +237,7 @@ créé par l'application. Les ressources historiques globales (texte, effets,
 cibles, textures) conservent leur contexte par défaut. Les imports GPU bruts
 doivent provenir du device déclaré.
 
-Les templates sont immuables. Les bindings vers les cibles suivent leur révision.
+Les contextes de pipeline sont immuables. Les bindings vers les cibles suivent leur révision.
 Une suppression explicite invalide l'identifiant pour les prochains dessins,
 même s'il reste un propriétaire partagé. Les snapshots déjà préparés gardent
 leurs dépendances jusqu'à l'encodage et les allocations encodées restent

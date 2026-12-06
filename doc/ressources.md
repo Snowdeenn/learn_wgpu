@@ -22,7 +22,7 @@ et transmettre leurs IDs aux commandes de rendu de Velum.
 
 ## Handle, propriétaire, instantané
 
-Un handle copiable (`RenderTargetId`, `PipelineId<T>`, etc.) est un accès logique.
+Un handle copiable (`RenderTargetId`, `PipelineId`, etc.) est un accès logique.
 `OwnedResource<H>` en est le propriétaire exclusif, non clonable. Son `Drop`
 appelle `ResourceHandle::release` pour retirer la ressource du stockage global.
 

@@ -1,6 +1,6 @@
-use crate::api::scene_renderer::EffectId;
 use super::instance::Dummy;
 use crate::api::scene::{RenderDataId, SceneId};
+use crate::api::scene_renderer::EffectId;
 use crate::backend::buffer::{Buffer, Index, StorageRead, StorageVertex, Uniform};
 use crate::backend::shape::MeshResource;
 use crate::geometry::Vertex;
@@ -69,10 +69,6 @@ impl std::fmt::Display for Fps {
     }
 }
 
-crate::define_pipeline_context!(Mesh);
-crate::define_pipeline_context!(Texture);
-crate::define_pipeline_context!(TextureArray);
-
 pub struct SceneRendering {
     pub scene: SceneId,
     pub mode: RenderDataId<ScenePipeline>,
@@ -84,7 +80,13 @@ pub struct SceneRendering {
 
 #[derive(Clone, Copy)]
 pub struct ScenePipelines {
-    pub mesh: PipelineId<MeshPipelineContext>,
-    pub texture: PipelineId<TexturePipelineContext>,
-    pub texture_array: PipelineId<TextureArrayPipelineContext>,
+    pub mesh: PipelineId,
+    pub texture: PipelineId,
+    pub texture_array: PipelineId,
+}
+
+/// Persistent materials used by the scene's object phase.
+pub struct SceneMaterials {
+    pub mesh: backend::MaterialId,
+    pub sprites: std::collections::HashMap<backend::texture::TextureId, backend::MaterialId>,
 }

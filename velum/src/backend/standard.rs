@@ -1,7 +1,7 @@
 //! Ready-made Velum shape/sprite format, using the same objects as custom materials.
 use super::{
     BindingResource, BindingSchema, BindingSet, BindingSetId, GeometryId, InstanceBinding,
-    InstanceStream, Material, MaterialId, MaterialTemplate, MaterialTemplateId, RenderError,
+    InstanceStream, Material, MaterialId, PipelineDescriptor, PipelineId, RenderError,
     RenderObject, RenderResult, bindings, object::RenderPhase,
 };
 use crate::backend::{
@@ -40,14 +40,14 @@ impl Slots {
         }
     }
 }
-pub fn try_template(
+pub fn try_context(
     context: Option<ContextId>,
     format: wgpu::TextureFormat,
     slots: Slots,
     sprite_array: Option<bool>,
     blend: Option<wgpu::BlendState>,
     depth: Option<wgpu::DepthStencilState>,
-) -> RenderResult<OwnedResource<MaterialTemplateId>> {
+) -> RenderResult<OwnedResource<PipelineId>> {
     let source = match sprite_array {
         None => include_str!("../../assets/shaders/mesh.wgsl"),
         Some(false) => include_str!("../../assets/shaders/texture.wgsl"),
@@ -115,7 +115,7 @@ pub fn try_template(
             });
     }
     let mut template =
-        MaterialTemplate::fullscreen(context, "Velum standard material", shader, format);
+        PipelineDescriptor::fullscreen(context, "Velum standard material", shader, format);
     template.schema = BindingSchema {
         groups: groups
             .into_iter()
@@ -136,10 +136,10 @@ pub fn try_template(
         Some(crate::geometry::Vertex::layout().into());
     template.targets[0].as_mut().unwrap().blend = blend;
     template.depth_stencil = depth;
-    super::material::try_template(template)
+    super::pipeline::try_register(template, vec![])
 }
 pub fn try_sprite_material(
-    template: SharedResource<MaterialTemplateId>,
+    template: SharedResource<PipelineId>,
     texture: SharedResource<crate::backend::texture::TextureId>,
     slots: Slots,
 ) -> RenderResult<OwnedResource<MaterialId>> {
@@ -164,7 +164,7 @@ pub fn try_sprite_material(
         })
         .collect::<RenderResult<Vec<_>>>()?;
     super::material::try_register(Material {
-        template,
+        context: template,
         bindings: sets,
     })
 }
@@ -177,10 +177,10 @@ pub fn submit_shapes<T: ShapeInstance>(
     phase: &mut RenderPhase,
 ) -> RenderResult<()> {
     let context = super::material::get(material)
-        .and_then(|m| super::material::get(m.template.id()))
-        .ok_or_else(|| RenderError::new("shapes", "missing material/template"))?
+        .and_then(|m| super::pipeline::get(m.context.id()))
+        .ok_or_else(|| RenderError::new("shapes", "missing material/pipeline"))?
         .description
-        .context;
+        .gpu_context;
     let mut pending = vec![];
     for chunk in instances.chunks(max_instances()) {
         let data: Vec<_> = chunk.iter().map(ShapeInstance::render_instance).collect();
@@ -253,8 +253,8 @@ fn resolve_sprite<T: SpriteInstance>(instance: &T) -> RenderResult<RenderInstanc
             "standard quad requires indices 0..6; use a custom render object for other geometry",
         ));
     }
-    let texture = texture::get(texture)
-        .ok_or_else(|| RenderError::new("sprites", "missing texture"))?;
+    let texture =
+        texture::get(texture).ok_or_else(|| RenderError::new("sprites", "missing texture"))?;
     match (instance.sprite(), texture.as_ref()) {
         (Sprite::Separate { .. }, TextureResource::Separate(_)) => render.layer = 0,
         (Sprite::Array { layer, .. }, TextureResource::Array(resource))

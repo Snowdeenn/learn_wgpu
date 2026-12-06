@@ -7,9 +7,8 @@ use crate::backend::{
 };
 use crate::core::OwnedResource;
 
-crate::define_pipeline_context!(Present);
 pub struct PresentEffect {
-    pub pipeline: OwnedResource<PipelineId<PresentPipelineContext>>,
+    pub pipeline: OwnedResource<PipelineId>,
     pub source: OwnedResource<TextureBindingSetId>,
 }
 impl PresentEffect {
@@ -45,17 +44,16 @@ impl PresentEffect {
         )
         .unwrap();
 
-        let present_context = crate::pipeline_context! {
-            Present {
-                shader: &present_shader,
-                format: format,
-                fragment: "fs_main",
-                blend: None,
-                bind_group: [(present_layout,)],
-                index_buffer: None,
-            }
+        let present_pipeline = crate::pipeline_context! {
+            shader: present_shader,
+            format: format,
+            bindings: [],
+            schema: backend::BindingSchema { groups: vec![
+                backend::bindings::sampled_texture_group(0, wgpu::TextureViewDimension::D2),
+
+            ] },
+            targets: vec![Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
         };
-        let present_pipeline = backend::pipeline::register(present_context);
 
         Self {
             pipeline: present_pipeline,
@@ -65,7 +63,7 @@ impl PresentEffect {
 }
 crate::define_render_operation! {
     Present {
-        pipeline: PipelineId<PresentPipelineContext>,
+        pipeline: PipelineId,
         source: TextureBindingSetId,
     }
 
@@ -75,7 +73,7 @@ crate::define_render_operation! {
 
         let group = binding_set::group(this.source)?;
 
-        backend::bind(&*context, pass);
+        backend::bind(&*context, pass)?;
         pass.set_bind_group(0, &group, &[]);
         crate::backend::metrics::draw();
         crate::backend::report::record_instances(1);
