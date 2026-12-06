@@ -23,32 +23,36 @@ pub fn snapshot() -> RenderMetrics {
 
 pub(super) fn batch() {
     super::report::record_batch();
-    FRAME.update(|mut m| {
+    FRAME.with(|frame| {
+        let mut m = frame.get();
         m.batches += 1;
-        m
+        frame.set(m);
     });
 }
 
 pub(crate) fn draw() {
     super::report::record_draw();
-    FRAME.update(|mut m| {
+    FRAME.with(|frame| {
+        let mut m = frame.get();
         m.draw_calls += 1;
-        m
+        frame.set(m);
     });
 }
 
 pub(super) fn allocation() {
     super::report::record_allocation();
-    FRAME.update(|mut m| {
+    FRAME.with(|frame| {
+        let mut m = frame.get();
         m.instance_allocations += 1;
-        m
+        frame.set(m);
     });
 }
 
 pub(super) fn upload(bytes: u64) {
-    FRAME.update(|mut m| {
+    FRAME.with(|frame| {
+        let mut m = frame.get();
         m.uploaded_bytes += bytes;
-        m
+        frame.set(m);
     });
 }
 
