@@ -12,6 +12,10 @@ navigation de l'application, ni de notions imposées de monde/VFX/HUD.
 
 ## Parcours conseillé
 
+Pour reprendre le code, commencer par le [guide de maintenance](maintenance.md) :
+il couvre l'environnement, la carte des fichiers, les invariants, les procédures
+de modification, les tests et la livraison de l'application de démonstration.
+
 1. [Architecture et flux](architecture.md) : vocabulaire et responsabilités.
 2. [Démarrage et cycle de frame](demarrage.md) : initialisation et rendu.
 3. [Scènes et SceneRenderer](scene-renderer.md) : stockage, planning, activation.
