@@ -19,8 +19,8 @@ struct TestEffect {
 impl TestEffect {
     fn new() -> Self {
         let mut passes = PassList::new();
-        passes.insert(pass::compute(Noop, true));
-        passes.insert(pass::compute(Noop, true));
+        passes.insert(pass::compute(Some("Effect compute 1"), Noop, true));
+        passes.insert(pass::compute(Some("Effect compute 2"), Noop, true));
         let mut ids = Arena::<(), RenderTarget>::new();
         Self {
             passes,
@@ -58,7 +58,7 @@ impl RenderEffect for TestEffect {
 #[test]
 fn blocks_move_as_a_unit_and_cannot_be_duplicated() {
     let mut renderer = SceneRenderer::new();
-    let local = renderer.add_pass(pass::compute(Noop, true));
+    let local = renderer.add_pass(pass::compute(Some("Local compute"), Noop, true));
     let effect = renderer.add_effect(TestEffect::new());
     let anchor = renderer.append_effect(effect).unwrap();
     assert!(renderer.append_effect(effect).is_err());
@@ -117,6 +117,6 @@ fn changing_internal_passes_is_detected() {
         .effect_mut::<TestEffect>(id)
         .unwrap()
         .passes
-        .insert(pass::compute(Noop, true));
+        .insert(pass::compute(Some("Additional compute"), Noop, true));
     assert!(renderer.validate().is_err());
 }

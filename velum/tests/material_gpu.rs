@@ -109,6 +109,7 @@ fn render(texture: &wgpu::Texture, phase: RenderPhase) -> report::FrameReport {
     let phase = data.insert(phase);
     let mut renderer = velum::scene_renderer::renderer();
     renderer.add_pass(pass::render(
+        Some("Material test"),
         pass::PassTarget::Surface,
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         object::PhaseOperation { phase },
@@ -1128,6 +1129,7 @@ fn compute_storage_texture_and_text_cleanup() {
     let bindings=velum::try_binding_set! {context:None,group:2,entries:[9 => BindingResource::Texture(texture.create_view(&Default::default()))]}.unwrap();
     let mut renderer = velum::SceneRenderer::new();
     renderer.add_pass(pass::compute(
+        Some("Compute test"),
         TextureWriteOperation {
             context: context.id(),
             bindings: bindings.id(),
@@ -1157,10 +1159,13 @@ fn compute_storage_texture_and_text_cleanup() {
         ..Default::default()
     })
     .unwrap();
+    let batch = text::create_batch().unwrap();
+    let second_batch = text::create_batch().unwrap();
     let instance = text::Text::new(label.id(), text::TextSpace::Screen);
     let camera = velum::camera::Camera2D::new();
     let abandoned = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
     text::prepare(
+        batch.id(),
         &[instance],
         &text::TextView {
             resolution: [4, 4],
@@ -1172,10 +1177,33 @@ fn compute_storage_texture_and_text_cleanup() {
     drop(abandoned);
     let mut next = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
     text::prepare(
+        batch.id(),
         &[instance],
         &text::TextView {
             resolution: [4, 4],
             scale_factor: 2.,
+            camera: &camera,
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        text::prepare(
+            batch.id(),
+            &[instance],
+            &text::TextView {
+                resolution: [4, 4],
+                scale_factor: 1.,
+                camera: &camera,
+            }
+        ),
+        Err(text::TextError::FramePending)
+    ));
+    text::prepare(
+        second_batch.id(),
+        &[instance],
+        &text::TextView {
+            resolution: [4, 4],
+            scale_factor: 1.,
             camera: &camera,
         },
     )
@@ -1185,9 +1213,37 @@ fn compute_storage_texture_and_text_cleanup() {
         let mut pass = pass::RenderPassBuilder::new()
             .with_color_attachment(view, |a| a.with_load_op(wgpu::LoadOp::Load))
             .begin(encoder);
-        text::draw_all(&mut pass).unwrap();
+        text::draw(batch.id(), &mut pass).unwrap();
+        assert!(matches!(
+            text::draw(batch.id(), &mut pass),
+            Err(text::TextError::AlreadyDrawn)
+        ));
     }
-    assert_eq!(next.finish().text_draws, 1);
+    {
+        let (encoder, view) = next.render_parts();
+        let mut pass = pass::RenderPassBuilder::new()
+            .with_color_attachment(view, |a| a.with_load_op(wgpu::LoadOp::Load))
+            .begin(encoder);
+        text::draw(second_batch.id(), &mut pass).unwrap();
+    }
+    let stale = second_batch.id();
+    drop(second_batch); // Pending batch remains alive through submission.
+    assert_eq!(next.finish().text_draws, 2);
+    text::prepare(
+        batch.id(),
+        &[instance],
+        &text::TextView {
+            resolution: [4, 4],
+            scale_factor: 1.,
+            camera: &camera,
+        },
+    )
+    .unwrap();
+    text::discard();
+    assert!(matches!(
+        text::remove_batch(stale),
+        Err(text::TextError::InvalidBatch(_))
+    ));
 }
 
 #[test]

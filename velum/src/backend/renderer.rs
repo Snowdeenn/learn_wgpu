@@ -45,6 +45,12 @@ pub struct Renderer {
     pub conf: wgpu::SurfaceConfiguration,
 }
 
+impl Drop for Renderer {
+    fn drop(&mut self) {
+        super::gpu_profiler::clear();
+    }
+}
+
 pub fn select_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
     formats
         .iter()
@@ -149,6 +155,7 @@ impl Renderer {
         });
 
         super::report::begin();
+        super::report::begin_gpu(None);
         Ok(Some(Frame {
             window,
             texture_surface: frame,
@@ -172,6 +179,7 @@ impl Drop for FrameCleanup {
         if super::report::snapshot().outcome == super::report::FrameOutcome::Recording {
             super::report::abandoned();
         }
+        super::gpu_profiler::abandon();
         super::instances::reset_frame();
         super::text::reset_frame();
         super::discard();
@@ -200,6 +208,7 @@ impl OffscreenFrame {
                 label: Some("Velum offscreen frame"),
             });
         super::report::begin();
+        super::report::begin_gpu(context_id);
         Ok(Self {
             context_id,
             context,
@@ -219,7 +228,8 @@ impl OffscreenFrame {
     ) -> Result<(), super::pass::PassError> {
         renderer.execute_into(&mut self.encoder, &self.view, data)
     }
-    pub fn finish(self) -> super::report::FrameReport {
+    pub fn finish(mut self) -> super::report::FrameReport {
+        super::gpu_profiler::resolve(&mut self.encoder);
         self.context.queue.submit([self.encoder.finish()]);
         super::instances::submitted();
         super::text::submitted();
@@ -275,7 +285,8 @@ impl<'a> Frame<'a> {
         draw(&mut pass);
     }
 
-    pub fn finish(self, measure_gpu_wait: bool) -> Option<std::time::Duration> {
+    pub fn finish(mut self, measure_gpu_wait: bool) -> Option<std::time::Duration> {
+        super::gpu_profiler::resolve(&mut self.encoder);
         let submission = context::queue(None).submit([self.encoder.finish()]);
         let gpu_wait = measure_gpu_wait
             .then(|| {

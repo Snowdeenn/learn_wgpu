@@ -46,6 +46,7 @@ pub fn build_scene(
         sample_count: 1,
     });
     renderer.add_pass(pass::render(
+        Some("Scene objects"),
         source.id(),
         wgpu::LoadOp::Clear(wgpu::Color {
             r: 0.1,
@@ -66,6 +67,7 @@ pub fn build_scene(
     )?;
     renderer.append_effect(blur_id)?;
     renderer.add_pass(pass::render(
+        Some("Present"),
         PassTarget::Surface,
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         CompositionOperation {

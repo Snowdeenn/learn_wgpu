@@ -21,6 +21,7 @@ pub struct EffectInstance {
     alive_count: usize,
     render_output: RenderModuleOutput,
     trail_capacity: usize,
+    active: bool,
 }
 
 impl EffectInstance {
@@ -43,7 +44,20 @@ impl EffectInstance {
             alive_count: 0,
             render_output: RenderModuleOutput::default(),
             trail_capacity,
+            active: true,
         }
+    }
+
+    pub(super) fn move_pos(&mut self, position: [f32; 2]) {
+        self.position = position;
+    }
+
+    pub(super) fn set_active(&mut self, active: bool) {
+        self.active = active;
+    }
+
+    pub(super) fn is_active(&self) -> bool {
+        self.active
     }
 
     pub fn update(&mut self, dt: f32) {

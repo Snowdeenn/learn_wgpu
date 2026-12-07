@@ -1,6 +1,6 @@
 use crate::effects::blur::BlurEffect;
 use super::resources::{
-    CircleMesh, Fps, FrameTimings, RectMesh, ScenePipeline, SceneRendering, TriangleMesh,
+    CircleMesh, Fps, FrameTimings, ParticleControls, RectMesh, ScenePipeline, SceneRendering, TriangleMesh,
 };
 use crate::api::Velum;
 use crate::api::scene::Scene;
@@ -25,6 +25,19 @@ fn metrics_panel(dm: &DebugManager, rs: &Resources) {
                 w.metric(label, format!("{:.3} ms", timing.average_ms));
             }
             w.ui.small("Temps CPU lissés (10 % de la nouvelle mesure).");
+            if let Some(gpu) = &timings.gpu {
+                egui::CollapsingHeader::new(format!("Temps GPU — frame {}", gpu.frame_id))
+                    .id_salt("gpu_timings")
+                    .show(w.ui, |ui| {
+                    for (index, pass) in gpu.passes.iter().enumerate() {
+                        ui.label(format!("{} · {} : {:.3} ms", index + 1, pass.label,
+                            pass.duration.as_secs_f64() * 1000.0));
+                    }
+                });
+                w.ui.small("Derniers timestamps reçus, sans attente CPU du GPU.");
+            } else {
+                w.ui.small("Temps GPU : en attente ou indisponibles (debug uniquement).");
+            }
             w.ui.checkbox(&mut timings.measure_gpu_wait, "Mesurer l'attente de fin GPU");
             if timings.measure_gpu_wait {
                 w.metric("Attente CPU de fin GPU", format!("{:.3} ms", timings.gpu_wait.average_ms));
@@ -85,6 +98,22 @@ pub fn run(dm: &DebugManager, rs: &Resources) {
                                 instance.mesh = mesh;
                             }
                         }
+                    }
+                });
+
+            w.create_widget("Effets de particules")
+                .header(true)
+                .show(|w| {
+                    let mut controls = rs.write_resource::<ParticleControls>();
+                    w.metric("État", if controls.paused { "En pause" } else { "En cours" });
+                    let label = if controls.paused { "Reprendre" } else { "Mettre en pause" };
+                    if w.button(label).clicked() {
+                        if controls.paused {
+                            crate::particle::resume_effect(controls.effect);
+                        } else {
+                            crate::particle::pause_effect(controls.effect);
+                        }
+                        controls.paused = !controls.paused;
                     }
                 });
 
@@ -168,5 +197,6 @@ pub fn run(dm: &DebugManager, rs: &Resources) {
                             }
                         });
                 });
+
         });
 }

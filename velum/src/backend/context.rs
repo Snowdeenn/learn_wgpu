@@ -34,9 +34,12 @@ static CONTEXTS: OnceLock<RwLock<Arena<Arc<Context>>>> = OnceLock::new();
 
 impl Context {
     fn init(adapter: &wgpu::Adapter) -> Result<Self, InitError> {
+
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("Main device"),
             required_limits: adapter.limits(),
+            #[cfg(debug_assertions)]
+            required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
             ..Default::default()
         }))
         .map_err(InitError::Device)?;

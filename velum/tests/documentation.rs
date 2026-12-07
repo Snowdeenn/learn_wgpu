@@ -7,6 +7,8 @@ mod effet_custom;
 mod pipeline_custom;
 #[path = "../../doc/examples/scene_minimale.rs"]
 mod scene_minimale;
+#[path = "../../doc/examples/particules.rs"]
+mod particules;
 
 #[test]
 fn custom_effect_satisfies_the_public_trait() {

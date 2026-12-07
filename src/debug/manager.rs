@@ -124,6 +124,7 @@ impl DebugManager {
 
         let renderer = &mut self.renderer;
         {
+            let timestamps = crate::backend::gpu_profiler::reserve("Debug RenderPass");
             let debug_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Debug RenderPass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -136,7 +137,7 @@ impl DebugManager {
                     },
                 })],
                 depth_stencil_attachment: None,
-                timestamp_writes: None,
+                timestamp_writes: timestamps.as_ref().map(|pair| pair.render_writes()),
                 occlusion_query_set: None,
                 multiview_mask: None,
             });

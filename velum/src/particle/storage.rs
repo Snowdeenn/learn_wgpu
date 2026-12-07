@@ -27,14 +27,18 @@ pub fn spawn_effect(
 pub fn update_effects(dt: f32) {
     let mut effects = effect_storage().write().unwrap();
     for effect in effects.iter_mut() {
-        effect.update(dt);
+        if effect.is_active() {
+            effect.update(dt);
+        }
     }
 }
 
 pub fn prepare_registered_effects() {
     let mut effects = effect_storage().write().unwrap();
     for effect in effects.iter_mut() {
-        effect.prepare();
+        if effect.is_active() {
+            effect.prepare();
+        }
     }
 }
 
@@ -57,6 +61,42 @@ pub fn remove_effect(id: Id<EffectInstance>) -> bool {
         effects.remove(id)
     };
     removed.is_some()
+}
+
+pub fn pause_effect(id: Id<EffectInstance>) {
+    let mut effects = effect_storage().write().unwrap();
+    let effect = effects.get_mut(id);
+
+    if effect.is_none() {
+        return;
+    }
+
+    let effect = effect.unwrap();
+    effect.set_active(false);
+}
+
+pub fn resume_effect(id: Id<EffectInstance>) {
+    let mut effects = effect_storage().write().unwrap();
+    let effect = effects.get_mut(id);
+
+    if effect.is_none() {
+        return;
+    }
+
+    let effect = effect.unwrap();
+    effect.set_active(true);
+}
+
+pub fn move_effect(id: Id<EffectInstance>, pos: [f32; 2]) {
+    let mut effects = effect_storage().write().unwrap();
+    let effect = effects.get_mut(id);
+
+    if effect.is_none() {
+        return;
+    }
+
+    let effect = effect.unwrap();
+    effect.move_pos(pos);
 }
 
 impl ResourceHandle for Id<EffectInstance> {

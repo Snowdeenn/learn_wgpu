@@ -256,6 +256,7 @@ impl BlurEffect {
 
         let mut passes = PassList::new();
         passes.insert(pass::render(
+            Some("Blur horizontal"),
             blur_target_b.id(),
             wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
             BlurHorizontalOperation {
@@ -266,6 +267,7 @@ impl BlurEffect {
             true,
         ));
         passes.insert(pass::render(
+            Some("Blur vertical"),
             blur_target_a.id(),
             wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
             BlurVerticalOperation {

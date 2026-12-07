@@ -14,7 +14,9 @@ pub use context::{InitError, init};
     unused_imports,
     reason = "Reexport de l'API du moteur, non utilise par la scene actuelle."
 )]
-pub use draw::{TextView, discard, draw_all, prepare, submitted};
+pub use draw::{
+    TextBatch, TextBatchId, TextView, create_batch, discard, draw, prepare, remove_batch, submitted,
+};
 pub use glyphon::cosmic_text::Align;
 pub use glyphon::{Family, Style, Weight, Wrap};
 #[allow(
@@ -35,6 +37,7 @@ pub enum TextError {
     NotInitialized,
     Poisoned,
     InvalidId(TextId),
+    InvalidBatch(TextBatchId),
     InvalidLayout,
     InvalidView,
     InvalidPlacement,
@@ -50,6 +53,7 @@ impl std::fmt::Display for TextError {
         match self {
             Self::NotInitialized => f.write_str("Text context is not initialized"),
             Self::Poisoned => f.write_str("Text context mutex is poisoned"),
+            Self::InvalidBatch(id) => write!(f, "Unknown text batch: {id:?}"),
             Self::InvalidId(id) => write!(f, "Unknown text: {id}"),
             Self::InvalidLayout => f.write_str(
                 "Text metrics must be finite and positive; width must be finite and nonnegative",
@@ -59,7 +63,7 @@ impl std::fmt::Display for TextError {
                 f.write_str("Invalid text position, scale, anchor, color or clip rectangle")
             }
             Self::FramePending => f.write_str(
-                "Submit or discard the pending text frame before preparing another batch",
+                "Submit or discard the pending text frame before preparing this batch again",
             ),
             Self::NotPrepared => f.write_str("No successfully prepared text batch"),
             Self::AlreadyDrawn => f.write_str("Text batch has already been drawn"),

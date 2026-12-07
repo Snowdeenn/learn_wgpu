@@ -12,12 +12,10 @@ pub(super) struct TextContext {
         dead_code,
         reason = "API du moteur conservee pour les autres scenes et modules."
     )]
-    cache: glyphon::Cache,
-    pub(super) viewport: glyphon::Viewport,
+    pub(super) cache: glyphon::Cache,
     pub(super) atlas: glyphon::TextAtlas,
-    pub(super) renderer: glyphon::TextRenderer,
     pub(super) texts: Arena<TextResource>,
-    pub(super) frame_state: super::draw::FrameState,
+    pub(super) pending: Vec<std::sync::Arc<super::draw::TextBatch>>,
 }
 
 static CONTEXT: OnceLock<Mutex<TextContext>> = OnceLock::new();
@@ -33,9 +31,16 @@ pub(super) fn try_context() -> Result<MutexGuard<'static, TextContext>, super::T
 pub(super) fn reset_frame() {
     if let Some(context) = CONTEXT.get() {
         let mut context = context.lock().expect("Text context mutex is poisoned");
-        if context.frame_state != super::draw::FrameState::Idle {
+        let pending = std::mem::take(&mut context.pending);
+        if !pending.is_empty() {
             context.atlas.trim();
-            context.frame_state = super::draw::FrameState::Idle;
+            for batch in pending {
+                batch
+                    .inner
+                    .lock()
+                    .expect("Text batch mutex is poisoned")
+                    .state = super::draw::FrameState::Idle;
+            }
         }
     }
 }
@@ -46,25 +51,16 @@ impl TextContext {
         let fs = glyphon::FontSystem::new();
         let sc = glyphon::SwashCache::new();
         let cache = glyphon::Cache::new(&ctx.device);
-        let vp = glyphon::Viewport::new(&ctx.device, &cache);
-        let mut atlas = glyphon::TextAtlas::new(&ctx.device, &ctx.queue, &cache, format);
-        let tr = glyphon::TextRenderer::new(
-            &mut atlas,
-            &ctx.device,
-            wgpu::MultisampleState::default(),
-            None,
-        );
+        let atlas = glyphon::TextAtlas::new(&ctx.device, &ctx.queue, &cache, format);
         let texts = Arena::new();
 
         TextContext {
             font_system: fs,
             swash_cache: sc,
             cache,
-            viewport: vp,
             atlas,
-            renderer: tr,
             texts,
-            frame_state: super::draw::FrameState::Idle,
+            pending: Vec::new(),
         }
     }
 
@@ -120,22 +116,6 @@ impl TextContext {
         dead_code,
         reason = "API du moteur conservee pour les autres scenes et modules."
     )]
-    pub(super) fn viewport(&self) -> &glyphon::Viewport {
-        &self.viewport
-    }
-
-    #[allow(
-        dead_code,
-        reason = "API du moteur conservee pour les autres scenes et modules."
-    )]
-    pub(super) fn viewport_mut(&mut self) -> &mut glyphon::Viewport {
-        &mut self.viewport
-    }
-
-    #[allow(
-        dead_code,
-        reason = "API du moteur conservee pour les autres scenes et modules."
-    )]
     pub(super) fn atlas(&self) -> &glyphon::TextAtlas {
         &self.atlas
     }
@@ -146,22 +126,6 @@ impl TextContext {
     )]
     pub(super) fn atlas_mut(&mut self) -> &mut glyphon::TextAtlas {
         &mut self.atlas
-    }
-
-    #[allow(
-        dead_code,
-        reason = "API du moteur conservee pour les autres scenes et modules."
-    )]
-    pub(super) fn renderer(&self) -> &glyphon::TextRenderer {
-        &self.renderer
-    }
-
-    #[allow(
-        dead_code,
-        reason = "API du moteur conservee pour les autres scenes et modules."
-    )]
-    pub(super) fn renderer_mut(&mut self) -> &mut glyphon::TextRenderer {
-        &mut self.renderer
     }
 
     #[allow(

@@ -34,6 +34,7 @@ effacement. Pour créer cette passe :
 
 ```rust
 let id = renderer.add_pass(velum::backend::pass::render(
+    Some("Scene objects"),
     target_id,
     wgpu::LoadOp::Clear(wgpu::Color::BLACK),
     ClearOnly,
@@ -41,10 +42,13 @@ let id = renderer.add_pass(velum::backend::pass::render(
 ));
 ```
 
-Le quatrième argument est l'activation initiale. `LoadOp::Clear` initialise la
+Le cinquième argument est l'activation initiale. `LoadOp::Clear` initialise la
 cible ; `LoadOp::Load` préserve son contenu pour ajouter des dessins. Ne pas lire
 un ancien contenu en supposant qu'il a été produit dans cette frame : l'ordre et
 l'activation des passes sources restent importants.
+
+Le premier argument de `pass::render` et `pass::compute` est un label optionnel
+(`Some("Nom de la passe")` ou `None`), transmis à wgpu et aux mesures GPU.
 
 `pass::render` utilise `StoreOp::Store` par défaut. Les champs publics du
 PassContext permettent une configuration plus fine, avant son insertion.
@@ -96,7 +100,7 @@ types applicatifs, pas des opérations fournies par Velum.
 ## Compute
 
 Implémenter `ComputeOperation::execute` avec un `&mut wgpu::ComputePass` et le même
-RenderData, puis utiliser `pass::compute(operation, true)`. L'opération appelle
+RenderData, puis utiliser `pass::compute(Some("Simulation"), operation, true)`. L'opération appelle
 `pipeline::compute::bind`, lie ses ressources et lance `dispatch_workgroups`.
 Le renderer peut intercaler compute et render via le même planning local.
 
@@ -106,7 +110,7 @@ Le renderer peut intercaler compute et render via le même planning local.
 
 ```rust
 let depth = velum::backend::depth::DepthTarget::new(resolution);
-let pass = velum::backend::pass::render(target_id, load, operation, true)
+let pass = velum::backend::pass::render(Some("Scene objects"), target_id, load, operation, true)
     .with_depth(depth.id());
 data.insert(depth);
 ```

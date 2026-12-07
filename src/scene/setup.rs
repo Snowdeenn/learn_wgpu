@@ -393,6 +393,9 @@ pub fn initialize(
     hud_text.position = [20.0, 20.0];
 
     let texts = data.insert(vec![world_text, hud_text]);
+    let text_batch_owner = backend::text::create_batch().expect("Text batch");
+    let text_batch = text_batch_owner.id();
+    data.insert(text_batch_owner);
 
     let target = target::register(
         None,
@@ -462,6 +465,7 @@ pub fn initialize(
     let mut renderer = scene_renderer::renderer();
     renderer.add_pass(
         pass::render(
+            Some("Scene objects"),
             PassTarget::Offscreen(target),
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             operation,
@@ -470,12 +474,14 @@ pub fn initialize(
         .with_depth(depth.id()),
     );
     renderer.add_pass(pass::render(
+        Some("Scene text"),
         PassTarget::Offscreen(target),
         wgpu::LoadOp::Load,
-        SceneTextOperation {},
+        SceneTextOperation { batch: text_batch },
         true,
     ));
     renderer.add_pass(pass::render(
+        Some("Particles"),
         PassTarget::Offscreen(particle_target),
         wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
         particle_op,
@@ -494,12 +500,14 @@ pub fn initialize(
         .append_effect(blur_id)
         .expect("Valid blur schedule");
     renderer.add_pass(pass::render(
+        Some("Particle composition"),
         PassTarget::Offscreen(target),
         wgpu::LoadOp::Load,
         composition_op,
         true,
     ));
     renderer.add_pass(pass::render(
+        Some("Present"),
         PassTarget::Surface,
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         present_operation,
@@ -518,6 +526,7 @@ pub fn initialize(
         mode,
         instances,
         texts,
+        text_batch,
         blur: blur_id,
         composition,
     });
@@ -591,6 +600,10 @@ pub fn initialize(
         }),
         [30.0, 200.0],
     );
+    resources.insert(super::resources::ParticleControls {
+        effect: effect.id(),
+        paused: false,
+    });
     velum.scene_mut(scene).unwrap().data.insert(effect);
 }
 
@@ -723,6 +736,7 @@ mod tests {
             *scene.data.require_mut(rendering.mode).unwrap() = mode;
             particle::prepare_registered_effects();
             backend::text::prepare(
+                rendering.text_batch,
                 scene.data.require(rendering.texts).unwrap(),
                 &backend::text::TextView {
                     resolution,

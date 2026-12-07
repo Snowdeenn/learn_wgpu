@@ -76,6 +76,7 @@ fn encode_one(
 ) -> Result<(), PassError> {
     match context {
         PassContext::Render {
+            label,
             target,
             load,
             store,
@@ -124,6 +125,10 @@ fn encode_one(
                 attachment.with_load_op(*load).with_store_op(*store)
             });
 
+            if let Some(label) = *label {
+                builder = builder.with_label(label);
+            }
+
             if let Some(depth_target) = &depth_target {
                 builder =
                     builder.with_depth_stencil_descriptor(wgpu::RenderPassDepthStencilAttachment {
@@ -148,14 +153,15 @@ fn encode_one(
             let mut pass = builder.begin(encoder);
             operation.execute(&mut pass, frame)?;
         }
-        PassContext::Compute { operation, active } => {
+        PassContext::Compute { label, operation, active } => {
             if !*active {
                 return Ok(());
             }
 
+            let timestamps = crate::backend::gpu_profiler::reserve(label.unwrap_or("Compute operation"));
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("Compute operation"),
-                timestamp_writes: None,
+                label: *label,
+                timestamp_writes: timestamps.as_ref().map(|pair| pair.compute_writes()),
             });
             crate::backend::report::compute_pass();
             operation.execute(&mut pass, frame)?;

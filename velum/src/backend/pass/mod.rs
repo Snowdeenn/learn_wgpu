@@ -21,6 +21,7 @@ use crate::backend::{binding_set::BindingSetError, target::RenderTargetId, text:
 
 pub enum PassContext {
     Render {
+        label: Option<&'static str>,
         target: PassTarget,
         load: wgpu::LoadOp<wgpu::Color>,
         store: wgpu::StoreOp,
@@ -33,18 +34,21 @@ pub enum PassContext {
         reason = "API du moteur conservee pour les autres scenes et modules."
     )]
     Compute {
+        label: Option<&'static str>,
         operation: Box<dyn ComputeOperation>,
         active: bool,
     },
 }
 
 pub fn render(
+    label: Option<&'static str>,
     target: impl Into<PassTarget>,
     load: wgpu::LoadOp<wgpu::Color>,
     operation: impl RenderOperation + 'static,
     active: bool,
 ) -> PassContext {
     PassContext::Render {
+        label,
         target: target.into(),
         load,
         store: wgpu::StoreOp::Store,
@@ -58,8 +62,13 @@ pub fn render(
     dead_code,
     reason = "API du moteur conservee pour les autres scenes et modules."
 )]
-pub fn compute(operation: impl ComputeOperation + 'static, active: bool) -> PassContext {
+pub fn compute(
+    label: Option<&'static str>,
+    operation: impl ComputeOperation + 'static,
+    active: bool,
+) -> PassContext {
     PassContext::Compute {
+        label,
         operation: Box::new(operation),
         active,
     }

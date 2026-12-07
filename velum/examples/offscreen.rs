@@ -21,13 +21,14 @@ use velum::{
 };
 
 velum::define_render_operation! {
-    Labels {} execute(_this, pass, _data) { text::draw_all(pass)?; Ok(()) }
+    Labels { batch: text::TextBatchId } execute(this, pass, _data) { text::draw(this.batch, pass)?; Ok(()) }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
     context::init(&adapter)?;
+    let text_batch = text::create_batch()?;
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     text::init(format)?;
     let slots = standard::Slots {
@@ -91,6 +92,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let world = data.insert(RenderPhase::new(PhaseId::OPAQUE, SortPolicy::BackToFront));
     let hud = data.insert(RenderPhase::new(PhaseId::OVERLAY, SortPolicy::DrawOrder));
     renderer.add_pass(pass::render(
+        Some("Scene objects"),
         source.id(),
         wgpu::LoadOp::Clear(wgpu::Color {
             r: 0.015,
@@ -107,6 +109,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     renderer.connect(blur, BlurEffect::SOURCE, EffectSource::Target(source.id()))?;
     renderer.append_effect(blur)?;
     renderer.add_pass(pass::render(
+        Some("Present"),
         pass::PassTarget::Surface,
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         RenderSequence::new(vec![
@@ -115,7 +118,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 source: presenter.source.id(),
             }),
             Box::new(object::PhaseOperation { phase: hud }),
-            Box::new(LabelsOperation {}),
+            Box::new(LabelsOperation {
+                batch: text_batch.id(),
+            }),
         ]),
         true,
     ));
@@ -175,6 +180,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }];
         standard::submit_shapes(&panel, material.id(), slots.instance_binding(), phase)?;
         text::prepare(
+            text_batch.id(),
             &[title],
             &text::TextView {
                 resolution: size,

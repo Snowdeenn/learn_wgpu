@@ -18,6 +18,7 @@ pub mod buffer;
 pub mod context;
 pub mod depth;
 pub mod frame_data;
+pub mod gpu_profiler;
 pub mod metrics;
 pub mod pass;
 pub mod pipeline;

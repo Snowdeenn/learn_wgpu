@@ -164,6 +164,13 @@ impl ApplicationHandler for App {
                         let (slots, reserved) = crate::backend::instances::memory_stats();
                         let mut timings = self.resources.write_resource::<FrameTimings>();
                         timings.render = crate::backend::metrics::snapshot();
+                        if let Some(gpu) = crate::backend::report::snapshot().completed_gpu_frames
+                            .into_iter().max_by_key(|frame| frame.frame_id)
+                        {
+                            if timings.gpu.as_ref().is_none_or(|previous| previous.frame_id < gpu.frame_id) {
+                                timings.gpu = Some(gpu);
+                            }
+                        }
                         timings.instance_slots = slots;
                         timings.instance_reserved_bytes = reserved;
                         if let Some(wait) = wait {

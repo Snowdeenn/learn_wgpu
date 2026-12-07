@@ -69,6 +69,7 @@ pub fn build_scene(format: wgpu::TextureFormat) -> Result<Scene, Box<dyn std::er
     let resources = create_resources(format)?;
     let mut renderer = SceneRenderer::new();
     renderer.add_pass(pass::render(
+        Some("Custom pipeline"),
         PassTarget::Surface,
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         SolidOperation {

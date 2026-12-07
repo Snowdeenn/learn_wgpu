@@ -1,6 +1,50 @@
 use super::{TextError, TextId, TextInstance, TextPlacement, TextSpace, context};
 use crate::{backend::context as gpu, camera::Camera2D};
 
+use crate::backend::storage::{self, ResourceId};
+use std::sync::Mutex;
+
+/// Stored GPU batch. Keep its owner alive while using its ID.
+pub struct TextBatch {
+    pub(super) inner: Mutex<BatchState>,
+}
+
+pub(super) struct BatchState {
+    renderer: glyphon::TextRenderer,
+    viewport: glyphon::Viewport,
+    pub(super) state: FrameState,
+}
+
+storage::stored!(TextBatch);
+pub type TextBatchId = ResourceId<TextBatch>;
+
+pub fn create_batch() -> Result<crate::OwnedResource<TextBatchId>, TextError> {
+    let mut context = context::try_context()?;
+    let viewport = glyphon::Viewport::new(&gpu::device(None), &context.cache);
+    let renderer = glyphon::TextRenderer::new(
+        &mut context.atlas,
+        &gpu::device(None),
+        wgpu::MultisampleState::default(),
+        None,
+    );
+    Ok(storage::insert(TextBatch {
+        inner: Mutex::new(BatchState {
+            renderer,
+            viewport,
+            state: FrameState::Idle,
+        }),
+    }))
+}
+
+/// Removes the registry entry; pending GPU data is retained until frame completion.
+pub fn remove_batch(batch: TextBatchId) -> Result<(), TextError> {
+    if storage::remove(batch) {
+        Ok(())
+    } else {
+        Err(TextError::InvalidBatch(batch))
+    }
+}
+
 /// Physical target size, window DPI and the same camera used for the scene.
 pub struct TextView<'a> {
     pub resolution: [u32; 2],
@@ -141,20 +185,24 @@ pub(super) fn ordered_instances<T: TextInstance>(instances: &[T]) -> Vec<(TextId
     ordered
 }
 
-/// Prepare exactly once per frame, including for an empty list.
+/// Prepare this batch once per frame, including for an empty list.
 /// A failed attempt must be followed by submission or discard before retrying.
-pub fn prepare<T: TextInstance>(instances: &[T], view: &TextView<'_>) -> Result<(), TextError> {
+pub fn prepare<T: TextInstance>(
+    batch: TextBatchId,
+    instances: &[T],
+    view: &TextView<'_>,
+) -> Result<(), TextError> {
     let mut context = context::try_context()?;
-    context.frame_state.begin()?;
+    let batch = storage::get(batch).ok_or(TextError::InvalidBatch(batch))?;
+    let mut inner = batch.inner.lock().map_err(|_| TextError::Poisoned)?;
+    inner.state.begin()?;
+    context.pending.push(batch.clone());
     view.validate()?;
     let context::TextContext {
         font_system,
         swash_cache,
-        viewport,
         atlas,
-        renderer,
         texts,
-        frame_state,
         ..
     } = &mut *context;
     let instances = ordered_instances(instances);
@@ -180,6 +228,11 @@ pub fn prepare<T: TextInstance>(instances: &[T], view: &TextView<'_>) -> Result<
             custom_glyphs: &[],
         });
     }
+    let BatchState {
+        renderer,
+        viewport,
+        state,
+    } = &mut *inner;
     viewport.update(
         &gpu::queue(None),
         glyphon::Resolution {
@@ -198,19 +251,21 @@ pub fn prepare<T: TextInstance>(instances: &[T], view: &TextView<'_>) -> Result<
             swash_cache,
         )
         .map_err(TextError::Prepare)?;
-    *frame_state = FrameState::Prepared;
+    *state = FrameState::Prepared;
     Ok(())
 }
 
-pub fn draw_all(pass: &mut wgpu::RenderPass<'_>) -> Result<(), TextError> {
-    let mut context = context::try_context()?;
-    context.frame_state.can_draw()?;
-    context.frame_state = FrameState::Failed;
-    context
+pub fn draw(batch: TextBatchId, pass: &mut wgpu::RenderPass<'_>) -> Result<(), TextError> {
+    let context = context::try_context()?;
+    let batch = storage::get(batch).ok_or(TextError::InvalidBatch(batch))?;
+    let mut inner = batch.inner.lock().map_err(|_| TextError::Poisoned)?;
+    inner.state.can_draw()?;
+    inner.state = FrameState::Failed;
+    inner
         .renderer
-        .render(&context.atlas, &context.viewport, pass)
+        .render(&context.atlas, &inner.viewport, pass)
         .map_err(TextError::Render)?;
-    context.frame_state = FrameState::Drawn;
+    inner.state = FrameState::Drawn;
     crate::backend::report::text_draw();
     Ok(())
 }

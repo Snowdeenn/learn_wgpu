@@ -32,6 +32,7 @@ crate::unique_resource!(Fps, f32);
 /// CPU timings only: these do not measure GPU execution or presentation waits.
 #[derive(Default)]
 pub struct FrameTimings {
+    pub gpu: Option<backend::gpu_profiler::GpuFrameTiming>,
     pub simulation: CpuTiming,
     pub preparation: CpuTiming,
     pub render_encoding: CpuTiming,
@@ -73,9 +74,15 @@ pub struct SceneRendering {
     pub scene: SceneId,
     pub mode: RenderDataId<ScenePipeline>,
     pub instances: RenderDataId<InstanceData>,
+    pub text_batch: backend::text::TextBatchId,
     pub texts: RenderDataId<Vec<backend::text::Text>>,
     pub blur: EffectId,
     pub composition: RenderDataId<crate::effects::composite::CompositeEffect>,
+}
+
+pub struct ParticleControls {
+    pub effect: Id<crate::particle::EffectInstance>,
+    pub paused: bool,
 }
 
 #[derive(Clone, Copy)]

@@ -98,9 +98,11 @@ crate::define_render_operation! {
 }
 
 crate::define_render_operation! {
-    SceneText {}
-    execute(_this, pass, _frame) {
-        text::draw_all(pass)?;
+    SceneText {
+        batch: text::TextBatchId,
+    }
+    execute(this, pass, _frame) {
+        text::draw(this.batch, pass)?;
         Ok(())
     }
 }
@@ -115,6 +117,7 @@ pub fn prepare_text(
     let velum = resources.read_resource::<Velum>();
     let Scene { data, .. } = &*velum.scene(rendering.scene).unwrap();
     text::prepare(
+        rendering.text_batch,
         data.get(rendering.texts)
             .expect("Textes de la scène introuvables"),
         &text::TextView {

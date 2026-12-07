@@ -114,6 +114,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
     let phase = data.insert(phase);
     let mut renderer = velum::SceneRenderer::new();
     renderer.add_pass(pass::render(
+        Some("Custom instances"),
         pass::PassTarget::Surface,
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         object::PhaseOperation { phase },

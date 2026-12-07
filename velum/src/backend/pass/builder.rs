@@ -245,11 +245,15 @@ impl<'a> RenderPassBuilder<'a> {
     pub fn begin(self, encoder: &'a mut wgpu::CommandEncoder) -> wgpu::RenderPass<'a> {
         let label = self.label;
         let (color_attachments, depth_stencil_attachment) = self.into_inner();
+
+        let timestamps = crate::backend::gpu_profiler::reserve(label.unwrap_or("Render pass"));
+        let timestamp_writes = timestamps.as_ref().map(|pair| pair.render_writes());
+
         let descriptor = wgpu::RenderPassDescriptor {
             label,
             color_attachments: &color_attachments,
             depth_stencil_attachment,
-            timestamp_writes: None,
+            timestamp_writes,
             occlusion_query_set: None,
             multiview_mask: None,
         };

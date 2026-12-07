@@ -25,7 +25,7 @@ de modification, les tests et la livraison de l'application de démonstration.
 7. [Effets et connexions](effets.md) : paramètres, relais et validations.
 8. [Créer un effet personnalisé](effet-personnalise.md) : exemple complet.
 9. [Pipelines, shaders et bindings](pipelines.md) : configuration GPU.
-10. [Texte, caméra et particules](texte-camera-particules.md).
+10. [Texte et caméra](texte-camera-particules.md), puis [particules](particules.md).
 11. [Erreurs, diagnostic et limites](diagnostic.md).
 12. [Index de l'API publique](reference.md).
 13. [Géométries, matériaux et objets de rendu](materials.md).
@@ -35,6 +35,7 @@ de modification, les tests et la livraison de l'application de démonstration.
 - [Scène avec une source, un flou et une présentation](examples/scene_minimale.rs).
 - [Effet personnalisé possédant ses ressources et sa passe](examples/effet_custom.rs).
 - [Pipeline et opération avec shader WGSL intégré et uniforme](examples/pipeline_custom.rs).
+- [Description et gestion des instances de particules](examples/particules.rs).
 
 Ces fichiers sont des modules Rust compilés par `velum/tests/documentation.rs`.
 La compilation vérifie les signatures et les imports ; elle ne remplace pas

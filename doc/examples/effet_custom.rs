@@ -40,6 +40,7 @@ impl OverlayEffect {
         let composition = CompositeEffect::new(output.id(), format);
         let mut passes = PassList::new();
         passes.insert(pass::render(
+            Some("Custom effect"),
             output.id(),
             wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
             CompositionOperation {

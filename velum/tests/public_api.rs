@@ -140,6 +140,7 @@ impl RenderOperation for CustomOperation {
 fn renderer_builder_accepts_backend_passes() {
     let mut builder = scene_renderer::renderer();
     let pass = builder.add_pass(velum::backend::pass::render(
+        Some("Public API scene"),
         velum::backend::pass::PassTarget::Surface,
         wgpu::LoadOp::Load,
         CustomOperation,

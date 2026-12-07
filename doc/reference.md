@@ -93,14 +93,14 @@ dans les guides.
 ## Texte, caméra et particules
 
 - `text::{TextDescription, TextLayout, TextResource, TextId, Text, TextInstance,
-  TextPlacement, TextSpace, TextClip, TextView, TextError, InitError}`.
-- `text::{init, register, remove, set_text, set_layout, prepare, draw_all,
+  TextPlacement, TextSpace, TextClip, TextView, TextBatch, TextBatchId, TextError, InitError}`.
+- `text::{init, register, remove, set_text, set_layout, create_batch, remove_batch, prepare, draw,
   submitted, discard}` ; styles de police réexportés selon `text/mod.rs`.
 - `camera::{Camera2D, Camera2DController}`.
 - `particle::{EffectDescription, EffectInstance, EmitterSettings, spawn_effect,
   remove_effect, update_effects, prepare_registered_effects, for_each_prepared_effect}`.
 - `particle::modules` contient les modules d'initialisation, simulation et rendu,
-  les traits correspondants et les sorties préparées. Voir le guide pour les
+  les traits correspondants et les sorties préparées. Voir le [guide des particules](particules.md) pour les
   limites actuelles d'extension depuis une autre crate.
 
 Les guides couvrent les usages et leurs responsabilités ; la référence générée

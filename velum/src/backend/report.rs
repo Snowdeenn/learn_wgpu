@@ -18,6 +18,10 @@ pub struct Diagnostic {
 #[derive(Clone, Debug, Default)]
 pub struct FrameReport {
     pub outcome: FrameOutcome,
+    pub frame_id: u64,
+    /// Completed GPU measurements, each tagged with its original frame ID.
+    /// These may describe older frames; an empty vector does not mean zero GPU time.
+    pub completed_gpu_frames: Vec<super::gpu_profiler::GpuFrameTiming>,
     pub render_passes: u64,
     pub compute_passes: u64,
     pub draw_calls: u64,
@@ -47,6 +51,13 @@ pub(crate) fn reset() {
 /// Begin accounting before preparing resources for an image.
 pub fn begin() {
     reset();
+    let id = super::context::next_id();
+    FRAME.with_borrow_mut(|r| r.frame_id = id);
+}
+pub(crate) fn begin_gpu(context: Option<super::context::ContextId>) {
+    let id = FRAME.with_borrow(|r| r.frame_id);
+    let completed = super::gpu_profiler::begin(context, id);
+    FRAME.with_borrow_mut(|r| r.completed_gpu_frames = completed);
 }
 pub fn snapshot() -> FrameReport {
     snapshot_in(None)

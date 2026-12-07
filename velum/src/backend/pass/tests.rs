@@ -264,6 +264,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
         passes = PassList::new();
         for pass in [
             render(
+                Some("Initial render"),
                 source,
                 wgpu::LoadOp::Clear(color),
                 RenderSequence::new(vec![
@@ -273,6 +274,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                 true,
             ),
             compute(
+                Some("Compute copy"),
                 CopyTargetOperation {
                     pipeline: copy_pipeline,
                     bindings: copy_bindings,
@@ -281,6 +283,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                 true,
             ),
             render(
+                Some("Readback render"),
                 PassTarget::Surface,
                 wgpu::LoadOp::Clear(wgpu::Color::BLACK),
                 ReadbackOperation {
@@ -291,6 +294,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                 true,
             ),
             render(
+                Some("Final render"),
                 PassTarget::Surface,
                 wgpu::LoadOp::Load,
                 RecordOperation { trace, value: 5 },
@@ -368,6 +372,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     let mut failing = PassList::new();
     for pass in [
         render(
+            Some("Depth render"),
             PassTarget::Surface,
             wgpu::LoadOp::Load,
             RenderSequence::new(vec![
@@ -381,6 +386,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             true,
         ),
         render(
+            Some("Depth load"),
             PassTarget::Surface,
             wgpu::LoadOp::Load,
             RecordOperation { trace, value: 4 },
@@ -576,6 +582,7 @@ fn depth_ordering_and_resize() {
     let mut passes = PassList::new();
     passes.insert(
         render(
+            Some("Lifecycle render"),
             color,
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             DrawDepth(pipeline),
