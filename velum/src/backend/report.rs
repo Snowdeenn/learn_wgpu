@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Le Goff Elouan (alias Snowdeen)
+// Licensed under LILRR v1.0
+// SPDX-License-Identifier: LicenseRef-LILRR-1.0
+// See the LICENSE file for details.
+
 //! CPU-thread frame accounting. Counts describe encoded commands, even on discard.
 //! Upload bytes cover typed Velum buffer writes and explicit external declarations.
 //! Glyphon reports text draw invocations; its internal draws/uploads are opaque.

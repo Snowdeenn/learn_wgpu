@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Le Goff Elouan (alias Snowdeen)
+// Licensed under LILRR v1.0
+// SPDX-License-Identifier: LicenseRef-LILRR-1.0
+// See the LICENSE file for details.
+
 use super::{instances::InstanceStorage, text::Text};
 
 /// Persistent CPU instances. GPU resources stay in their dedicated storages.

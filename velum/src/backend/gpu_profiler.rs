@@ -1,3 +1,8 @@
+// Copyright (c) 2026 Le Goff Elouan (alias Snowdeen)
+// Licensed under LILRR v1.0
+// SPDX-License-Identifier: LicenseRef-LILRR-1.0
+// See the LICENSE file for details.
+
 //! Asynchronous, frame-associated GPU timestamps. Enabled in debug builds when supported.
 use super::context::{Context, ContextId};
 use std::sync::{Arc, Mutex, OnceLock};
