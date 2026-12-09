@@ -3,6 +3,11 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+//! Composition d’une texture source vers une destination de passe.
+//!
+//! Conserver le propriétaire de l’effet pendant le dessin. Une opération locale
+//! utilisant sa source doit être actualisée explicitement si la sortie amont change.
+
 use crate::backend::{
     self,
     binding_set::{self, TextureBinding, TextureBindingSetId},
@@ -12,15 +17,18 @@ use crate::backend::{
 };
 use crate::core::OwnedResource;
 
-pub struct CompositeEffect {
+pub struct CompositeEffect
+{
     pub pipeline: OwnedResource<PipelineId>,
-    pub source: OwnedResource<TextureBindingSetId>,
-    input: RenderTargetId,
-    sampler: wgpu::Sampler,
+    pub source:   OwnedResource<TextureBindingSetId>,
+    input:        RenderTargetId,
+    sampler:      wgpu::Sampler,
 }
-impl CompositeEffect {
-    pub fn new(source: RenderTargetId, format: wgpu::TextureFormat) -> Self {
-        let sampler = backend::sampler::filtering(None, "Composition sampler");
+impl CompositeEffect
+{
+    pub fn new(source: RenderTargetId, format: wgpu::TextureFormat) -> Self
+    {
+        let sampler       = backend::sampler::filtering(None, "Composition sampler");
         let source_target = target::get(source).unwrap();
         let present_layout = crate::bind_group_layout! {
             wgpu::ShaderStages::FRAGMENT => source_target.texture(),
@@ -31,7 +39,7 @@ impl CompositeEffect {
             "Composition shader",
             include_str!("../../assets/shaders/composition.wgsl"),
         )
-        .unwrap();
+            .unwrap();
 
         let composition = crate::pipeline_context! {
             shader: composition_shader,
@@ -58,21 +66,22 @@ impl CompositeEffect {
                 },
             ],
         )
-        .unwrap();
+            .unwrap();
 
-        Self {
+        Self
+        {
             pipeline: composition,
-            source: composition_binding,
-            input: source,
-            sampler: sampler.as_raw().clone(),
+            source:   composition_binding,
+            input:    source,
+            sampler:  sampler.as_raw().clone(),
         }
     }
 
-    pub fn set_source(
-        &mut self,
-        input: RenderTargetId,
-    ) -> Result<(), binding_set::BindingSetError> {
-        if input == self.input {
+    pub fn set_source(&mut self, input: RenderTargetId,) -> Result<(), binding_set::BindingSetError>
+    {
+        if input
+            == self.input
+        {
             return Ok(());
         }
         binding_set::update(

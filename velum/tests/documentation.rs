@@ -16,7 +16,19 @@ mod scene_minimale;
 mod particules;
 
 #[test]
-fn custom_effect_satisfies_the_public_trait() {
-    fn accepts_effect<T: velum::effects::RenderEffect>() {}
+fn custom_effect_satisfies_the_public_trait()
+{
+    fn accepts_effect<T: velum::effects::RenderEffect>()
+    {
+    }
     accepts_effect::<effet_custom::OverlayEffect>();
+}
+
+#[path = "../../doc/examples/module_particules.rs"]
+mod module_particules;
+
+#[test]
+fn external_particle_module_satisfies_public_trait() {
+    fn accepts<T: velum::particle::modules::UpdateModule>() {}
+    accepts::<module_particules::Wind>();
 }

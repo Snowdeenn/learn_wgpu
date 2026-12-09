@@ -1,5 +1,19 @@
 # Démarrage et cycle de frame
 
+## Premier lancement sans assets
+
+Depuis la racine du dépôt :
+
+```sh
+cargo run --locked -p velum --example minimal_window
+```
+
+Une fenêtre au fond bleu doit apparaître. Elle gère le redimensionnement et
+se ferme avec le bouton de fermeture. Un bureau graphique et un adaptateur GPU
+compatible sont nécessaires. Le [code complet](../velum/examples/minimal_window.rs)
+montre la boucle winit, la création du renderer, une scène et la clôture des frames.
+Il ne charge aucune texture et n’ajoute ni interface de diagnostic ni simulation.
+
 ## Utiliser la bibliothèque
 
 Depuis un projet voisin, une dépendance locale peut être déclarée ainsi :

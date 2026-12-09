@@ -1,3 +1,10 @@
+//! Cibles de rendu et politique de redimensionnement.
+//!
+//! `register` conserve une cible dans le registre et retourne son propriétaire ;
+//! `create_target` crée une cible non inscrite. Les cibles `TargetSize::Window`
+//! suivent le resize du renderer ; les cibles fixes gardent leurs dimensions.
+//! Un identifiant de cible ne possède pas sa texture.
+
 mod storage;
 
 #[allow(

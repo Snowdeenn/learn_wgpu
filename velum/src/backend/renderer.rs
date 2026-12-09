@@ -3,6 +3,13 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+//! Surface de fenêtre, acquisition et clôture des frames.
+//!
+//! Créer un [`Renderer`] après la fenêtre. Lors d’un redraw, acquérir une frame,
+//! encoder le contenu puis appeler `finish` une seule fois. En cas d’erreur,
+//! abandonner la frame sans soumettre son contenu partiel. [`OffscreenFrame`]
+//! fournit un cycle équivalent pour une vue sans surface de fenêtre.
+
 use crate::api::scene::RenderData;
 use crate::backend::pass::PassList;
 use std::sync::Arc;
@@ -14,49 +21,63 @@ use super::pass::RenderPassBuilder;
 use super::context;
 
 #[derive(Debug)]
-pub enum RendererInitError {
+pub enum RendererInitError
+{
     Surface(wgpu::CreateSurfaceError),
     Adapter(wgpu::RequestAdapterError),
     Context(context::InitError),
     SurfaceConfiguration,
     Text(super::text::InitError),
 }
-impl std::fmt::Display for RendererInitError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Surface(e) => write!(f, "Surface creation failed: {e}"),
-            Self::Adapter(e) => write!(f, "Adapter request failed: {e}"),
-            Self::Context(e) => write!(f, "Context initialization failed: {e}"),
+impl std::fmt::Display for RendererInitError
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result
+    {
+        match self
+        {
+            Self::Surface(e)           => write!(f, "Surface creation failed: {e}"),
+            Self::Adapter(e)           => write!(f, "Adapter request failed: {e}"),
+            Self::Context(e)           => write!(f, "Context initialization failed: {e}"),
             Self::SurfaceConfiguration => f.write_str("No compatible surface configuration"),
-            Self::Text(e) => write!(f, "Text initialization failed: {e}"),
+            Self::Text(e)              => write!(f, "Text initialization failed: {e}"),
         }
     }
 }
-impl std::error::Error for RendererInitError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
+impl std::error::Error for RendererInitError
+{
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)>
+    {
+        match self
+        {
             Self::Surface(e) => Some(e),
             Self::Adapter(e) => Some(e),
             Self::Context(e) => Some(e),
-            Self::Text(e) => Some(e),
-            _ => None,
+            Self::Text(e)    => Some(e),
+            _                => None,
         }
     }
 }
 
-pub struct Renderer {
-    instance: wgpu::Instance,
+/// Surface et configuration GPU d’une fenêtre.
+///
+/// L’application conserve la fenêtre et traite les événements de redimensionnement.
+pub struct Renderer
+{
+    instance:    wgpu::Instance,
     pub surface: wgpu::Surface<'static>,
-    pub conf: wgpu::SurfaceConfiguration,
+    pub conf:    wgpu::SurfaceConfiguration,
 }
 
-impl Drop for Renderer {
-    fn drop(&mut self) {
+impl Drop for Renderer
+{
+    fn drop(&mut self)
+    {
         super::gpu_profiler::clear();
     }
 }
 
-pub fn select_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
+pub fn select_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat>
+{
     formats
         .iter()
         .copied()
@@ -64,30 +85,39 @@ pub fn select_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::Te
         .or_else(|| formats.first().copied())
 }
 
-impl Renderer {
-    pub fn new(window: Arc<Window>) -> Result<Self, RendererInitError> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::all(),
-            flags: wgpu::InstanceFlags::debugging() | wgpu::InstanceFlags::VALIDATION,
-            memory_budget_thresholds: Default::default(),
-            backend_options: Default::default(),
-            display: None,
-        });
+impl Renderer
+{
+    /// Crée le renderer et initialise le contexte par défaut et le texte.
+    ///
+    /// # Errors
+    /// Retourne une erreur de surface, d’adaptateur, de contexte, de configuration
+    /// ou de texte. Le contexte par défaut ne doit pas être initialisé deux fois.
+    pub fn new(window: Arc<Window>) -> Result<Self, RendererInitError>
+    {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor
+            {
+                backends:                 wgpu::Backends::all(),
+                flags:                    wgpu::InstanceFlags::debugging() | wgpu::InstanceFlags::VALIDATION,
+                memory_budget_thresholds: Default::default(),
+                backend_options:          Default::default(),
+                display:                  None,
+            });
 
         // La surface possede un clone de l'Arc : sa duree de vie peut etre 'static.
         let surface = instance
             .create_surface(window.clone())
             .map_err(RendererInitError::Surface)?;
 
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            force_fallback_adapter: false,
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        }))
-        .map_err(RendererInitError::Adapter)?;
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions
+                {
+                    power_preference:       wgpu::PowerPreference::HighPerformance,
+                    force_fallback_adapter: false,
+                    compatible_surface:     Some(&surface),
+                    ..Default::default()
+                }))
+            .map_err(RendererInitError::Adapter)?;
 
-        let size = window.inner_size();
+        let size         = window.inner_size();
         let capabilities = surface.get_capabilities(&adapter);
         let format = select_surface_format(&capabilities.formats)
             .ok_or(RendererInitError::SurfaceConfiguration)?;
@@ -97,91 +127,124 @@ impl Renderer {
             .ok_or(RendererInitError::SurfaceConfiguration)?;
 
         conf.present_mode = wgpu::PresentMode::Fifo;
-        conf.format = format;
+        conf.format       = format;
 
         context::init(&adapter).map_err(RendererInitError::Context)?;
         surface.configure(&context::device(None), &conf);
 
         super::text::init(conf.format).map_err(RendererInitError::Text)?;
 
-        Ok(Self {
-            instance,
-            surface,
-            conf,
-        })
+        Ok(Self
+            {
+                instance,
+                surface,
+                conf,
+            })
     }
 
-    pub fn instance(&self) -> &wgpu::Instance {
+    pub fn instance(&self) -> &wgpu::Instance
+    {
         &self.instance
     }
 
-    pub fn resize(&mut self, size: winit::dpi::PhysicalSize<u32>) {
-        if size.width == 0 || size.height == 0 {
+    /// Reconfigure la surface et les cibles liées à la taille de fenêtre.
+    ///
+    /// Une taille nulle est ignorée. L’hôte actualise séparément ses caméras.
+    pub fn resize(&mut self, size: winit::dpi::PhysicalSize<u32>)
+    {
+        if size.width      == 0
+            || size.height == 0
+        {
             return;
         }
-        self.conf.width = size.width;
+        self.conf.width  = size.width;
         self.conf.height = size.height;
         self.surface.configure(&context::device(None), &self.conf);
         super::target::resize_window_targets(None, [size.width, size.height]);
     }
 
-    pub fn begin_frame<'a>(&'a self, window: &'a Window) -> Result<Option<Frame<'a>>, &'a str> {
+    /// Acquiert une image et commence l’encodage.
+    ///
+    /// `Ok(None)` signifie que cette image doit être sautée. Éviter cet appel pour
+    /// une fenêtre de taille nulle. Terminer une frame réussie avec `finish`.
+    ///
+    /// # Errors
+    /// Retourne une erreur lorsque l’acquisition ne peut pas être récupérée.
+    pub fn begin_frame<'a>(&'a self, window: &'a Window) -> Result<Option<Frame<'a>>, &'a str>
+    {
         let encoder =
-            context::device(None).create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            context::device(None)
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor
+            {
                 label: Some("Main encoder"),
             });
 
         let surface = &self.surface;
-        let conf = &self.conf;
+        let conf    = &self.conf;
 
-        let frame = match surface.get_current_texture() {
+        let frame = match surface.get_current_texture()
+        {
             wgpu::CurrentSurfaceTexture::Success(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+            wgpu::CurrentSurfaceTexture::Suboptimal(frame) =>
+            {
                 // Libérer la texture acquise avant de reconfigurer la surface.
                 drop(frame);
                 surface.configure(&context::device(None), conf);
                 return Ok(None);
             }
-            wgpu::CurrentSurfaceTexture::Outdated => {
+            wgpu::CurrentSurfaceTexture::Outdated =>
+            {
                 surface.configure(&context::device(None), conf);
                 return Ok(None);
             }
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded =>
+            {
                 return Ok(None);
             }
-            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Validation => {
+            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Validation =>
+            {
                 return Err("Surface perdue ou erreur de validation wgpu");
             }
         };
 
-        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
-            label: Some("Frame view"),
-            ..Default::default()
-        });
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor
+            {
+                label: Some("Frame view"),
+                ..Default::default()
+            });
 
         super::report::begin();
         super::report::begin_gpu(None);
-        Ok(Some(Frame {
-            window,
-            texture_surface: frame,
-            view,
-            encoder,
-            _cleanup: FrameCleanup::new(),
-        }))
+        Ok(Some(Frame
+                {
+                    window,
+                    texture_surface: frame,
+                    view,
+                    encoder,
+                    _cleanup: FrameCleanup::new(),
+                }))
     }
 }
 
 /// Runs after the frame's encoder is discarded or submitted.
 struct FrameCleanup;
-impl FrameCleanup {
-    fn new() -> Self {
+impl FrameCleanup
+{
+    fn new() -> Self
+    {
         Self
     }
 }
 
-impl Drop for FrameCleanup {
-    fn drop(&mut self) {
-        if super::report::snapshot().outcome == super::report::FrameOutcome::Recording {
+impl Drop for FrameCleanup
+{
+    fn drop(&mut self)
+    {
+        if super::report::snapshot().outcome
+            == super::report::FrameOutcome::Recording
+        {
             super::report::abandoned();
         }
         super::gpu_profiler::abandon();
@@ -193,47 +256,52 @@ impl Drop for FrameCleanup {
 
 /// Velum's same immediate-upload lifecycle for an application-owned output view.
 /// Resources are recycled only after submission or after the encoder is dropped.
-pub struct OffscreenFrame {
+pub struct OffscreenFrame
+{
     context_id: Option<context::ContextId>,
-    context: Arc<context::Context>,
-    encoder: wgpu::CommandEncoder,
-    view: wgpu::TextureView,
-    _cleanup: FrameCleanup,
-    _thread: std::marker::PhantomData<std::rc::Rc<()>>,
+    context:    Arc<context::Context>,
+    encoder:    wgpu::CommandEncoder,
+    view:       wgpu::TextureView,
+    _cleanup:   FrameCleanup,
+    _thread:    std::marker::PhantomData<std::rc::Rc<()>>,
 }
-impl OffscreenFrame {
-    pub fn new(
-        context_id: Option<context::ContextId>,
-        view: wgpu::TextureView,
-    ) -> Result<Self, super::RenderError> {
+impl OffscreenFrame
+{
+    pub fn new(context_id: Option<context::ContextId>, view: wgpu::TextureView,) -> Result<Self, super::RenderError>
+    {
         let context = super::gpu(context_id)?;
         let encoder = context
             .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor
+            {
                 label: Some("Velum offscreen frame"),
             });
         super::report::begin();
         super::report::begin_gpu(context_id);
-        Ok(Self {
-            context_id,
-            context,
-            encoder,
-            view,
-            _cleanup: FrameCleanup::new(),
-            _thread: std::marker::PhantomData,
-        })
+        Ok(Self
+            {
+                context_id,
+                context,
+                encoder,
+                view,
+                _cleanup: FrameCleanup::new(),
+                _thread:  std::marker::PhantomData,
+            })
     }
-    pub fn render_parts(&mut self) -> (&mut wgpu::CommandEncoder, &wgpu::TextureView) {
+    pub fn render_parts(&mut self) -> (&mut wgpu::CommandEncoder, &wgpu::TextureView)
+    {
         (&mut self.encoder, &self.view)
     }
     pub fn execute(
         &mut self,
         renderer: &mut crate::SceneRenderer,
         data: &mut RenderData,
-    ) -> Result<(), super::pass::PassError> {
+    ) -> Result<(), super::pass::PassError>
+    {
         renderer.execute_into(&mut self.encoder, &self.view, data)
     }
-    pub fn finish(mut self) -> super::report::FrameReport {
+    pub fn finish(mut self) -> super::report::FrameReport
+    {
         super::gpu_profiler::resolve(&mut self.encoder);
         self.context.queue.submit([self.encoder.finish()]);
         super::instances::submitted();
@@ -243,31 +311,33 @@ impl OffscreenFrame {
     }
 }
 
-pub struct Frame<'a> {
-    window: &'a Window,
-    texture_surface: wgpu::SurfaceTexture,
-    pub(crate) view: wgpu::TextureView,
+pub struct Frame<'a>
+{
+    window:             &'a Window,
+    texture_surface:    wgpu::SurfaceTexture,
+    pub(crate) view:    wgpu::TextureView,
     pub(crate) encoder: wgpu::CommandEncoder,
     // Keep this after the encoder: discard its commands before reusing frame resources.
     _cleanup: FrameCleanup,
 }
 
-impl<'a> Frame<'a> {
-    pub fn execute(
-        &mut self,
-        passes: &mut PassList,
-        data: &mut RenderData,
-    ) -> Result<(), super::pass::PassError> {
+impl<'a> Frame<'a>
+{
+    pub fn execute(&mut self, passes: &mut PassList, data: &mut RenderData,) -> Result<(), super::pass::PassError>
+    {
         super::pass::execute(passes, &mut self.encoder, &self.view, data)
     }
 
-    pub fn size_in_pixels(&self) -> [u32; 2] {
+    pub fn size_in_pixels(&self) -> [u32; 2]
+    {
         let size = self.texture_surface.texture.size();
         [size.width, size.height]
     }
 
     /// Accesses the encoder and output view for custom rendering integrations.
-    pub fn render_parts(&mut self) -> (&mut wgpu::CommandEncoder, &wgpu::TextureView) {
+
+    pub fn render_parts(&mut self) -> (&mut wgpu::CommandEncoder, &wgpu::TextureView)
+    {
         (&mut self.encoder, &self.view)
     }
 
@@ -290,16 +360,24 @@ impl<'a> Frame<'a> {
         draw(&mut pass);
     }
 
-    pub fn finish(mut self, measure_gpu_wait: bool) -> Option<std::time::Duration> {
+    /// Soumet les commandes et présente l’image une seule fois.
+    ///
+    /// Si `measure_gpu_wait` vaut `true`, attend aussi le GPU et retourne une durée
+    /// d’attente CPU ; cette mesure ne remplace pas un profilage GPU par timestamps.
+    /// Ne pas appeler cette méthode après un échec d’encodage.
+    pub fn finish(mut self, measure_gpu_wait: bool) -> Option<std::time::Duration>
+    {
         super::gpu_profiler::resolve(&mut self.encoder);
         let submission = context::queue(None).submit([self.encoder.finish()]);
         let gpu_wait = measure_gpu_wait
-            .then(|| {
+            .then(||
+            {
                 let start = std::time::Instant::now();
                 context::device(None)
-                    .poll(wgpu::PollType::Wait {
+                    .poll(wgpu::PollType::Wait
+                    {
                         submission_index: Some(submission),
-                        timeout: Some(std::time::Duration::from_secs(10)),
+                        timeout:          Some(std::time::Duration::from_secs(10)),
                     })
                     .map(|_| start.elapsed())
             })
@@ -314,12 +392,14 @@ impl<'a> Frame<'a> {
 }
 
 #[cfg(test)]
-mod tests {
+mod tests
+{
     use super::select_surface_format;
     use wgpu::TextureFormat::*;
 
     #[test]
-    fn surface_format_prefers_an_advertised_srgb_format() {
+    fn surface_format_prefers_an_advertised_srgb_format()
+    {
         assert_eq!(
             select_surface_format(&[Rgba8Unorm, Rgba8UnormSrgb, Bgra8UnormSrgb]),
             Some(Rgba8UnormSrgb)
@@ -327,7 +407,8 @@ mod tests {
     }
 
     #[test]
-    fn surface_format_falls_back_to_the_first_advertised_format() {
+    fn surface_format_falls_back_to_the_first_advertised_format()
+    {
         assert_eq!(
             select_surface_format(&[Rgba8Unorm, Bgra8Unorm]),
             Some(Rgba8Unorm)
@@ -335,7 +416,8 @@ mod tests {
     }
 
     #[test]
-    fn empty_surface_formats_have_no_configuration() {
+    fn empty_surface_formats_have_no_configuration()
+    {
         assert_eq!(select_surface_format(&[]), None);
     }
 }

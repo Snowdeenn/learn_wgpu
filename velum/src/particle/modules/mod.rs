@@ -3,6 +3,17 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+//! Modules d’initialisation, simulation et extraction des particules.
+//!
+//! Les listes s’exécutent dans l’ordre d’insertion. Déclarer les canaux lus et
+//! écrits avec [`ParticleMask`] ; seuls ces canaux sont présents dans la vue.
+//! Les modules sont partagés entre les instances d’une description et exigent
+//! `Send + Sync`. Les temps sont en secondes et les angles en radians.
+//!
+//! Les traits init/update sont extensibles depuis une autre crate. Les sorties
+//! de rendu exposent des slices mais ne permettent pas d’ajouter des instances
+//! depuis l’extérieur : les extracteurs intégrés restent nécessaires.
+
 use crate::backend::instances::Instance;
 use crate::particle::data::ParticleView;
 use new_collection::Id;
@@ -70,23 +81,29 @@ pub use scale::*;
 )]
 pub use velocity::InitVelocity;
 
-pub trait InitModule: Send + Sync {
-    fn read_mask(&self) -> u32 {
+pub trait InitModule: Send + Sync
+{
+    fn read_mask(&self) -> u32
+    {
         0
     }
     fn write_mask(&self) -> u32;
     fn init(&self, view: ParticleView<'_>);
 }
 
-pub trait UpdateModule: Send + Sync {
+pub trait UpdateModule: Send + Sync
+{
     fn read_mask(&self) -> u32;
     fn write_mask(&self) -> u32;
     fn update(&self, view: ParticleView<'_>, dt: f32);
 }
 
-pub trait RenderModule: Send + Sync {
+pub trait RenderModule: Send + Sync
+{
     /// Number of positions retained per particle by the effect, including its head.
-    fn trail_capacity(&self) -> usize {
+
+    fn trail_capacity(&self) -> usize
+    {
         0
     }
     fn read_mask(&self) -> u32;
@@ -94,117 +111,148 @@ pub trait RenderModule: Send + Sync {
 }
 
 /// Attach persistent mesh/texture owners without changing historical module structs.
-pub struct RetainedRenderModule<M, H: crate::ResourceHandle> {
+pub struct RetainedRenderModule<M, H: crate::ResourceHandle>
+{
     module: M,
     _owner: crate::SharedResource<H>,
 }
-pub trait RenderModuleExt: RenderModule + Sized {
+pub trait RenderModuleExt: RenderModule + Sized
+{
     fn with_resource<H: crate::ResourceHandle + Send + Sync>(
         self,
         owner: crate::SharedResource<H>,
-    ) -> RetainedRenderModule<Self, H> {
-        RetainedRenderModule {
+    ) -> RetainedRenderModule<Self, H>
+    {
+        RetainedRenderModule
+        {
             module: self,
             _owner: owner,
         }
     }
 }
-impl<M: RenderModule> RenderModuleExt for M {}
+impl<M: RenderModule> RenderModuleExt for M
+{
+}
 impl<M: RenderModule, H: crate::ResourceHandle + Send + Sync> RenderModule
     for RetainedRenderModule<M, H>
 {
-    fn trail_capacity(&self) -> usize {
+    fn trail_capacity(&self) -> usize
+    {
         self.module.trail_capacity()
     }
-    fn read_mask(&self) -> u32 {
+    fn read_mask(&self) -> u32
+    {
         self.module.read_mask()
     }
-    fn prepare(&self, view: ParticleView<'_>, output: &mut RenderModuleOutput) {
+    fn prepare(&self, view: ParticleView<'_>, output: &mut RenderModuleOutput)
+    {
         self.module.prepare(view, output);
     }
 }
 
-pub struct ParticleSpriteInstance {
+pub struct ParticleSpriteInstance
+{
     pub render: RenderInstance,
     pub sprite: Sprite,
 }
 
-impl Instance for ParticleSpriteInstance {}
+impl Instance for ParticleSpriteInstance
+{
+}
 
-impl SpriteInstance for ParticleSpriteInstance {
-    fn render_instance(&self) -> RenderInstance {
+impl SpriteInstance for ParticleSpriteInstance
+{
+    fn render_instance(&self) -> RenderInstance
+    {
         self.render
     }
 
-    fn sprite(&self) -> &Sprite {
+    fn sprite(&self) -> &Sprite
+    {
         &self.sprite
     }
 
-    fn sprite_mut(&mut self) -> &mut Sprite {
+    fn sprite_mut(&mut self) -> &mut Sprite
+    {
         &mut self.sprite
     }
 }
 
-pub struct ParticleShapeInstance {
-    pub mesh: Id<MeshResource>,
+pub struct ParticleShapeInstance
+{
+    pub mesh:   Id<MeshResource>,
     pub render: RenderInstance,
 }
 
-impl Instance for ParticleShapeInstance {}
+impl Instance for ParticleShapeInstance
+{
+}
 
-impl ShapeInstance for ParticleShapeInstance {
-    fn mesh(&self) -> Id<MeshResource> {
+impl ShapeInstance for ParticleShapeInstance
+{
+    fn mesh(&self) -> Id<MeshResource>
+    {
         self.mesh
     }
 
-    fn render_instance(&self) -> RenderInstance {
+    fn render_instance(&self) -> RenderInstance
+    {
         self.render
     }
 }
 
 #[derive(Default)]
-pub struct RenderModuleOutput {
+pub struct RenderModuleOutput
+{
     sprite: Vec<ParticleSpriteInstance>,
-    shape: Vec<ParticleShapeInstance>,
+    shape:  Vec<ParticleShapeInstance>,
 }
 
-impl RenderModuleOutput {
-    pub fn sprites(&self) -> &[ParticleSpriteInstance] {
+impl RenderModuleOutput
+{
+    pub fn sprites(&self) -> &[ParticleSpriteInstance]
+    {
         &self.sprite
     }
-    pub fn shapes(&self) -> &[ParticleShapeInstance] {
+    pub fn shapes(&self) -> &[ParticleShapeInstance]
+    {
         &self.shape
     }
-    pub fn clear(&mut self) {
+    pub fn clear(&mut self)
+    {
         self.shape.clear();
         self.sprite.clear();
     }
 
-    pub fn sprite(&mut self) -> &mut [ParticleSpriteInstance] {
+    pub fn sprite(&mut self) -> &mut [ParticleSpriteInstance]
+    {
         &mut self.sprite
     }
 
-    pub fn shape(&mut self) -> &mut [ParticleShapeInstance] {
+    pub fn shape(&mut self) -> &mut [ParticleShapeInstance]
+    {
         &mut self.shape
     }
 }
 
 pub struct ParticleMask;
 
-impl ParticleMask {
-    pub const POSITION: u32 = 1 << 0;
-    pub const SCALE: u32 = 1 << 1;
-    pub const VELOCITY: u32 = 1 << 2;
-    pub const ACCEL: u32 = 1 << 3;
-    pub const LIFETIME: u32 = 1 << 4;
-    pub const CURR_LIFETIME: u32 = 1 << 5;
-    pub const COLOR: u32 = 1 << 6;
-    pub const ROTATION: u32 = 1 << 7;
+impl ParticleMask
+{
+    pub const POSITION:         u32 = 1 << 0;
+    pub const SCALE:            u32 = 1 << 1;
+    pub const VELOCITY:         u32 = 1 << 2;
+    pub const ACCEL:            u32 = 1 << 3;
+    pub const LIFETIME:         u32 = 1 << 4;
+    pub const CURR_LIFETIME:    u32 = 1 << 5;
+    pub const COLOR:            u32 = 1 << 6;
+    pub const ROTATION:         u32 = 1 << 7;
     pub const ANGULAR_VELOCITY: u32 = 1 << 8;
-    pub const TRAIL: u32 = 1 << 9;
+    pub const TRAIL:            u32 = 1 << 9;
 }
 
-pub(super) fn sample_uniform(min: f32, max: f32) -> f32 {
+pub(super) fn sample_uniform(min: f32, max: f32) -> f32
+{
     let mut rng = rand::rng();
     rand::distr::Uniform::new_inclusive(min, max)
         .unwrap()

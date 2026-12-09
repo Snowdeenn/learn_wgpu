@@ -221,15 +221,14 @@ permet aussi de suspendre sa simulation en omettant ses updates.
 
 ## Ajouter un module personnalisé
 
-Les traits `InitModule`, `UpdateModule` et `RenderModule` sont publics, mais leurs
-signatures utilisent `ParticleView`, défini dans le module privé `particle::data`.
-**Dans l'API actuelle, une application externe ne peut donc pas implémenter
-normalement ces traits.** L'exemple suivant s'ajoute dans le crate Velum lui-même,
-par exemple dans `velum/src/particle/modules/wind.rs`.
+Les traits `InitModule`, `UpdateModule` et `RenderModule` sont publics.
+`Access` et `ParticleView` sont réexportés par `velum::particle` : une
+application externe peut donc implémenter ses propres modules d’initialisation
+et de simulation sans modifier Velum. Exemple de force personnalisée :
 
 ```rust
-use crate::particle::data::{Access, ParticleView};
-use super::{ParticleMask, UpdateModule};
+use velum::particle::{Access, ParticleView};
+use velum::particle::modules::{ParticleMask, UpdateModule};
 
 pub struct Wind {
     pub acceleration: [f32; 2],
@@ -251,10 +250,10 @@ impl UpdateModule for Wind {
 }
 ```
 
-Ajouter ensuite `mod wind;` et `pub use wind::Wind;` dans
-`velum/src/particle/modules/mod.rs`. L'application peut alors insérer
-`Box::new(Wind { acceleration: [15.0, 0.0] })` dans `update_modules`, avant
-`IntegratePosition`. Aucun registre de modules n'est nécessaire.
+L’application peut insérer `Box::new(Wind { acceleration: [15.0, 0.0] })`
+dans `update_modules`, avant `IntegratePosition`. Aucun registre de modules
+n’est nécessaire. Un exemple compilé figure dans
+[`examples/module_particules.rs`](examples/module_particules.rs).
 
 Les masques sont combinables avec `|` : `POSITION`, `SCALE`, `VELOCITY`, `ACCEL`,
 `LIFETIME`, `CURR_LIFETIME`, `COLOR`, `ROTATION`, `ANGULAR_VELOCITY`, `TRAIL`.
@@ -269,7 +268,9 @@ Pour un module d'initialisation, implémenter `write_mask` et `init(view)` ;
 `read_mask` et `prepare(view, output)` ; les canaux sont fournis en lecture.
 L'ajout de nouvelles instances dans `RenderModuleOutput` utilise aujourd'hui
 ses champs privés `shape` et `sprite`, accessibles depuis les sous-modules de
-`modules`. Un rendu qui demande un historique doit aussi définir
+`modules`. Les accesseurs publics exposent des slices, sans permettre d’ajouter
+des instances : un nouvel extracteur de rendu nécessite donc encore une
+modification interne. Cette limite ne concerne pas les modules init/update. Un rendu qui demande un historique doit aussi définir
 `trail_capacity()` ; sans cela le moteur n'enregistre pas de positions.
 
 Les traits exigent `Send + Sync` et reçoivent `&self`. Conserver les paramètres

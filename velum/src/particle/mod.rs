@@ -3,6 +3,16 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+//! Simulation CPU de particules et préparation des instances de rendu.
+//!
+//! Construire une [`EffectDescription`], puis conserver le propriétaire retourné
+//! par [`spawn_effect`]. Appeler [`update_effects`] avec un temps en secondes, puis
+//! [`prepare_registered_effects`] avant le dessin. La préparation ne dessine pas.
+//! Le stockage global ne suit pas l’activation des scènes.
+//!
+//! Les types [`Access`] et [`ParticleView`] permettent d’implémenter des modules
+//! d’initialisation et de simulation depuis une application externe.
+
 mod data;
 mod effect;
 mod emitter;

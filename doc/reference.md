@@ -62,7 +62,8 @@ dans les guides.
   batch_into, draw, draw_all}`.
 - `sprite::{RenderInstance, Sprite, SpriteInstance, Batch, batch, batch_into,
   draw, draw_all, run_animated}`.
-- `geometry::mesh::{Mesh, Vertex}` et `geometry::primitives` pour les primitives.
+- `geometry::{Mesh, Vertex}` et les fonctions de primitives réexportées dans
+  `geometry` (les sous-modules d’implémentation sont privés).
 
 ## Passes, pipelines et phases
 

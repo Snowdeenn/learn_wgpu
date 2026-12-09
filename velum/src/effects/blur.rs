@@ -3,6 +3,11 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+//! Flou séparable horizontal puis vertical.
+//!
+//! Connecter l’entrée source, planifier l’effet et conserver ses ressources.
+//! Le planning doit exécuter les deux directions dans l’ordre prévu.
+
 use super::{EffectError, EffectInputDesc, EffectInputKind, RenderEffect};
 use crate::backend::{
     self,
@@ -24,60 +29,83 @@ mod gpu_tests;
 pub(crate) use gpu_tests::gpu_regression;
 
 #[derive(Clone, Copy, PartialEq)]
-pub struct BlurSettings {
-    pub spacing: f32,
-    pub radius: u32,
-    pub sigma: f32,
-    pub manual: bool,
+pub struct BlurSettings
+{
+    pub spacing:   f32,
+    pub radius:    u32,
+    pub sigma:     f32,
+    pub manual:    bool,
     pub normalize: bool,
-    pub weights: [f32; MAX_BLUR_RADIUS + 1],
+    pub weights:   [f32; MAX_BLUR_RADIUS + 1],
 }
 
-impl Default for BlurSettings {
-    fn default() -> Self {
-        let mut settings = Self {
-            spacing: 1.0,
-            radius: 2,
-            sigma: 1.0,
-            manual: false,
+impl Default for BlurSettings
+{
+    fn default() -> Self
+    {
+        let mut settings = Self
+        {
+            spacing:   1.0,
+            radius:    2,
+            sigma:     1.0,
+            manual:    false,
             normalize: true,
-            weights: [0.0; MAX_BLUR_RADIUS + 1],
+            weights:   [0.0; MAX_BLUR_RADIUS + 1],
         };
         settings.generate_gaussian();
         settings
     }
 }
 
-impl BlurSettings {
-    pub fn generate_gaussian(&mut self) {
+impl BlurSettings
+{
+    pub fn generate_gaussian(&mut self)
+    {
         let sigma = self.sigma.max(0.05);
-        for (distance, weight) in self.weights.iter_mut().enumerate() {
+        for (distance, weight) in self.weights.iter_mut().enumerate()
+        {
             *weight = (-(distance as f32).powi(2) / (2.0 * sigma * sigma)).exp();
         }
     }
 
-    pub fn params(&self, direction: [f32; 2]) -> BlurParams {
-        let radius = (self.radius as usize).min(MAX_BLUR_RADIUS);
+    pub fn params(&self, direction: [f32; 2]) -> BlurParams
+    {
+        let radius      = (self.radius as usize).min(MAX_BLUR_RADIUS);
         let mut weights = [[0.0; 4]; MAX_BLUR_RADIUS + 1];
-        for (distance, weight) in weights.iter_mut().enumerate().take(radius + 1) {
-            weight[0] = if self.manual {
+        for (distance, weight) in weights.iter_mut().enumerate().take(radius + 1)
+        {
+            weight[0] = if self.manual
+            {
                 self.weights[distance].max(0.0)
-            } else {
+            }
+            else
+            {
                 (-(distance as f32).powi(2) / (2.0 * self.sigma.max(0.05).powi(2))).exp()
             };
         }
-        let sum = weights[0][0] + 2.0 * weights[1..=radius].iter().map(|w| w[0]).sum::<f32>();
-        if sum <= f32::EPSILON {
+        let sum = weights[0][0]
+                  + 2.0
+                  * weights[1..=radius]
+                      .iter()
+                      .map(|w| w[0])
+                      .sum::<f32>();
+        if sum
+            <= f32::EPSILON
+        {
             weights[0][0] = 1.0;
-        } else if self.normalize {
-            for weight in &mut weights {
+        }
+        else if self.normalize
+        {
+            for weight in &mut weights
+            {
                 weight[0] /= sum;
             }
         }
-        BlurParams {
+        BlurParams
+        {
             direction,
             spacing: self.spacing,
-            radius: radius as u32,
+            radius:  radius as u32,
             weights,
         }
     }
@@ -94,31 +122,37 @@ pub struct BlurParams {
 }
 
 #[cfg(test)]
-mod tests {
+mod tests
+{
     use super::*;
 
     #[test]
-    fn normalized_kernel_preserves_constant_colors_for_every_radius() {
-        for radius in 0..=MAX_BLUR_RADIUS as u32 {
-            let settings = BlurSettings {
+    fn normalized_kernel_preserves_constant_colors_for_every_radius()
+    {
+        for radius in 0..=MAX_BLUR_RADIUS as u32
+        {
+            let settings = BlurSettings
+            {
                 radius,
                 ..Default::default()
             };
             let params = settings.params([1.0, 0.0]);
             let sum = params.weights[0][0]
-                + 2.0
-                    * params.weights[1..=radius as usize]
-                        .iter()
-                        .map(|w| w[0])
-                        .sum::<f32>();
+                      + 2.0
+                      * params.weights[1..=radius as usize]
+                          .iter()
+                          .map(|w| w[0])
+                          .sum::<f32>();
             assert!((sum - 1.0).abs() < 0.00001);
         }
     }
 
     #[test]
-    fn zero_manual_weights_fall_back_to_identity() {
-        let settings = BlurSettings {
-            manual: true,
+    fn zero_manual_weights_fall_back_to_identity()
+    {
+        let settings = BlurSettings
+        {
+            manual:  true,
             weights: [0.0; MAX_BLUR_RADIUS + 1],
             ..Default::default()
         };
@@ -128,60 +162,70 @@ mod tests {
     }
 }
 
-pub struct BlurEffect {
-    pub target_a: OwnedResource<RenderTargetId>,
-    pub target_b: OwnedResource<RenderTargetId>,
-    pub pipeline: OwnedResource<PipelineId>,
-    pub source_a: OwnedResource<TextureBindingSetId>,
-    pub source_b: OwnedResource<TextureBindingSetId>,
-    pub vertical_group: wgpu::BindGroup,
+pub struct BlurEffect
+{
+    pub target_a:         OwnedResource<RenderTargetId>,
+    pub target_b:         OwnedResource<RenderTargetId>,
+    pub pipeline:         OwnedResource<PipelineId>,
+    pub source_a:         OwnedResource<TextureBindingSetId>,
+    pub source_b:         OwnedResource<TextureBindingSetId>,
+    pub vertical_group:   wgpu::BindGroup,
     pub horizontal_group: wgpu::BindGroup,
-    pub settings: BlurSettings,
-    prev_settings: BlurSettings,
-    vertical_params: OwnedResource<Buffer<BlurParams, Uniform>>,
-    horizontal_params: OwnedResource<Buffer<BlurParams, Uniform>>,
-    passes: PassList,
-    input: Option<RenderTargetId>,
-    input_dirty: bool,
-    sampler: wgpu::Sampler,
+    pub settings:         BlurSettings,
+    prev_settings:        BlurSettings,
+    vertical_params:      OwnedResource<Buffer<BlurParams, Uniform>>,
+    horizontal_params:    OwnedResource<Buffer<BlurParams, Uniform>>,
+    passes:               PassList,
+    input:                Option<RenderTargetId>,
+    input_dirty:          bool,
+    sampler:              wgpu::Sampler,
 }
-impl BlurEffect {
+impl BlurEffect
+{
     pub const SOURCE: &'static str = "source";
-    const INPUTS: [EffectInputDesc; 1] = [EffectInputDesc {
-        name: Self::SOURCE,
+    const INPUTS: [EffectInputDesc; 1] = [EffectInputDesc
+    {
+        name:     Self::SOURCE,
         required: true,
-        kind: EffectInputKind::Color,
+        kind:     EffectInputKind::Color,
     }];
-    pub fn new(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Self {
+    pub fn new(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Self
+    {
         let blur_target_a = target::register(
             None,
-            RenderTargetDescriptor {
+            RenderTargetDescriptor
+            {
                 label: "Blur A",
-                size: TargetSize::Window {
-                    width: resolution[0],
+                size: TargetSize::Window
+                {
+                    width:  resolution[0],
                     height: resolution[1],
                 },
                 format,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::COPY_SRC,
-                sample_count: 1, // jsp combien et ce que ça modifie
+                       | wgpu::TextureUsages::RENDER_ATTACHMENT
+                       | wgpu::TextureUsages::COPY_SRC,
+                sample_count: 1,
+                // jsp combien et ce que ça modifie
             },
         );
 
         let blur_target_b = target::register(
             None,
-            RenderTargetDescriptor {
+            RenderTargetDescriptor
+            {
                 label: "Blur B",
-                size: TargetSize::Window {
-                    width: resolution[0],
+                size: TargetSize::Window
+                {
+                    width:  resolution[0],
                     height: resolution[1],
                 },
                 format,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::COPY_SRC,
-                sample_count: 1, // jsp combien et ce que ça modifie
+                       | wgpu::TextureUsages::RENDER_ATTACHMENT
+                       | wgpu::TextureUsages::COPY_SRC,
+                sample_count: 1,
+                // jsp combien et ce que ça modifie
             },
         );
 
@@ -194,7 +238,7 @@ impl BlurEffect {
             wgpu::ShaderStages::FRAGMENT => blur_sampler,
         };
 
-        let vertical_unif = buffer::uniform::<BlurParams>(None, 1).unwrap();
+        let vertical_unif   = buffer::uniform::<BlurParams>(None, 1).unwrap();
         let horizontal_unif = buffer::uniform::<BlurParams>(None, 1).unwrap();
 
         let blur_settings = BlurSettings::default();
@@ -214,7 +258,7 @@ impl BlurEffect {
             "Blur shader",
             include_str!("../../assets/shaders/blur.wgsl"),
         )
-        .unwrap();
+            .unwrap();
 
         let blur_pipeline = crate::pipeline_context! {
             shader: blur_shader,
@@ -241,7 +285,7 @@ impl BlurEffect {
                 },
             ],
         )
-        .unwrap();
+            .unwrap();
 
         let blur_binding_b = binding_set::register(
             None,
@@ -257,33 +301,36 @@ impl BlurEffect {
                 },
             ],
         )
-        .unwrap();
+            .unwrap();
 
         let mut passes = PassList::new();
         passes.insert(pass::render(
-            Some("Blur horizontal"),
-            blur_target_b.id(),
-            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-            BlurHorizontalOperation {
-                pipeline: blur_pipeline.id(),
-                source: blur_binding_a.id(),
-                direction: horizontal_group.clone(),
-            },
-            true,
-        ));
+                Some("Blur horizontal"),
+                blur_target_b.id(),
+                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                BlurHorizontalOperation
+                {
+                    pipeline:  blur_pipeline.id(),
+                    source:    blur_binding_a.id(),
+                    direction: horizontal_group.clone(),
+                },
+                true,
+            ));
         passes.insert(pass::render(
-            Some("Blur vertical"),
-            blur_target_a.id(),
-            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-            BlurVerticalOperation {
-                pipeline: blur_pipeline.id(),
-                source: blur_binding_b.id(),
-                direction: vertical_group.clone(),
-            },
-            true,
-        ));
+                Some("Blur vertical"),
+                blur_target_a.id(),
+                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                BlurVerticalOperation
+                {
+                    pipeline:  blur_pipeline.id(),
+                    source:    blur_binding_b.id(),
+                    direction: vertical_group.clone(),
+                },
+                true,
+            ));
 
-        Self {
+        Self
+        {
             target_a: blur_target_a,
             target_b: blur_target_b,
             pipeline: blur_pipeline,
@@ -291,23 +338,27 @@ impl BlurEffect {
             source_b: blur_binding_b,
             vertical_group,
             horizontal_group,
-            settings: blur_settings,
-            prev_settings: blur_settings,
-            vertical_params: vertical_unif,
+            settings:          blur_settings,
+            prev_settings:     blur_settings,
+            vertical_params:   vertical_unif,
             horizontal_params: horizontal_unif,
             passes,
-            input: None,
+            input:       None,
             input_dirty: false,
-            sampler: blur_sampler.as_raw().clone(),
+            sampler:     blur_sampler.as_raw().clone(),
         }
     }
-    fn prepare_settings(&mut self) {
-        if self.settings == self.prev_settings {
+    fn prepare_settings(&mut self)
+    {
+        if self.settings
+            == self.prev_settings
+        {
             return;
         }
 
         let vertical = self.settings.params([0.0, 1.0]);
-        let horizontal = BlurParams {
+        let horizontal = BlurParams
+        {
             direction: [1.0, 0.0],
             ..vertical
         };
@@ -319,29 +370,38 @@ impl BlurEffect {
     }
 }
 
-impl RenderEffect for BlurEffect {
-    fn inputs(&self) -> &[EffectInputDesc] {
+impl RenderEffect for BlurEffect
+{
+    fn inputs(&self) -> &[EffectInputDesc]
+    {
         &Self::INPUTS
     }
 
-    fn set_input(&mut self, name: &str, target: RenderTargetId) -> Result<(), EffectError> {
-        if name != Self::SOURCE {
+    fn set_input(&mut self, name: &str, target: RenderTargetId) -> Result<(), EffectError>
+    {
+        if name
+            != Self::SOURCE
+        {
             return Err(EffectError::UnknownInput(name.to_owned()));
         }
         self.validate_input(target)?;
-        if self.input != Some(target) {
-            self.input = Some(target);
+        if self.input
+            != Some(target)
+        {
+            self.input       = Some(target);
             self.input_dirty = true;
         }
         Ok(())
     }
 
-    fn prepare(&mut self) -> Result<(), EffectError> {
+    fn prepare(&mut self) -> Result<(), EffectError>
+    {
         let input = self
             .input
             .ok_or_else(|| EffectError::MissingInput(Self::SOURCE.to_owned()))?;
         self.validate_input(input)?;
-        if self.input_dirty {
+        if self.input_dirty
+        {
             binding_set::update(
                 self.source_a.id(),
                 vec![
@@ -355,62 +415,78 @@ impl RenderEffect for BlurEffect {
                     },
                 ],
             )
-            .map_err(|error| EffectError::IncompatibleInput {
-                name: Self::SOURCE.to_owned(),
-                reason: error.to_string(),
-            })?;
+                .map_err(|error| EffectError::IncompatibleInput
+                {
+                    name:   Self::SOURCE.to_owned(),
+                    reason: error.to_string(),
+                })?;
             self.input_dirty = false;
         }
         self.prepare_settings();
         Ok(())
     }
 
-    fn output(&self) -> RenderTargetId {
+    fn output(&self) -> RenderTargetId
+    {
         self.target_a.id()
     }
-    fn bypass_input(&self) -> Option<&str> {
+    fn bypass_input(&self) -> Option<&str>
+    {
         Some(Self::SOURCE)
     }
-    fn passes(&self) -> &PassList {
+    fn passes(&self) -> &PassList
+    {
         &self.passes
     }
-    fn passes_mut(&mut self) -> &mut PassList {
+    fn passes_mut(&mut self) -> &mut PassList
+    {
         &mut self.passes
     }
 }
 
-impl BlurEffect {
-    fn validate_input(&self, input: RenderTargetId) -> Result<(), EffectError> {
-        let incompatible = |reason: &str| EffectError::IncompatibleInput {
-            name: Self::SOURCE.to_owned(),
+impl BlurEffect
+{
+    fn validate_input(&self, input: RenderTargetId) -> Result<(), EffectError>
+    {
+        let incompatible = |reason: &str| EffectError::IncompatibleInput
+        {
+            name:   Self::SOURCE.to_owned(),
             reason: reason.to_owned(),
         };
-        if input == self.target_a.id() || input == self.target_b.id() {
+        if input     == self.target_a.id()
+            || input == self.target_b.id()
+        {
             return Err(incompatible(
-                "Source must be distinct from both private blur targets",
-            ));
+                    "Source must be distinct from both private blur targets",
+                ));
         }
-        let source = target::get(input).ok_or(EffectError::MissingTarget(input))?;
+        let source  = target::get(input).ok_or(EffectError::MissingTarget(input))?;
         let texture = source.texture().as_raw();
-        if texture.dimension() != wgpu::TextureDimension::D2
+        if texture.dimension()                 != wgpu::TextureDimension::D2
             || texture.depth_or_array_layers() != 1
-            || texture.sample_count() != 1
+            || texture.sample_count()          != 1
             || !texture
                 .usage()
                 .contains(wgpu::TextureUsages::TEXTURE_BINDING)
             || texture.format().sample_type(None, None)
-                != Some(wgpu::TextureSampleType::Float { filterable: true })
+                != Some(wgpu::TextureSampleType::Float
+            {
+                filterable: true
+            })
         {
             return Err(incompatible(
-                "Source must be a filterable, single-sample 2D color texture with TEXTURE_BINDING usage",
-            ));
-        }
-        for id in [self.target_a.id(), self.target_b.id()] {
-            let output = target::get(id).ok_or(EffectError::MissingTarget(id))?;
-            if source.size() != output.size() {
-                return Err(incompatible(
-                    "Source and blur targets must have matching dimensions",
+                    "Source must be a filterable, single-sample 2D color texture with TEXTURE_BINDING usage",
                 ));
+        }
+        for id in [self.target_a.id(), self.target_b.id()]
+        {
+            let output = target::get(id).ok_or(EffectError::MissingTarget(id))?;
+            if source.size()
+                != output.size()
+            {
+                return Err(incompatible(
+                        "Source and blur targets must have matching dimensions",
+                    ));
             }
         }
         Ok(())

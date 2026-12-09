@@ -30,12 +30,20 @@ de modification, les tests et la livraison de l'application de démonstration.
 12. [Index de l'API publique](reference.md).
 13. [Géométries, matériaux et objets de rendu](materials.md).
 
-## Exemples complets
+## Exemples exécutables
+
+- [Première fenêtre](../velum/examples/minimal_window.rs) :
+  `cargo run --locked -p velum --example minimal_window` ; fond bleu sans assets.
+- [Rendu hors écran](../velum/examples/offscreen.rs) :
+  `cargo run --locked -p velum --example offscreen -- /tmp/velum-offscreen.png`.
+
+## Exemples de construction compilés
 
 - [Scène avec une source, un flou et une présentation](examples/scene_minimale.rs).
 - [Effet personnalisé possédant ses ressources et sa passe](examples/effet_custom.rs).
 - [Pipeline et opération avec shader WGSL intégré et uniforme](examples/pipeline_custom.rs).
 - [Description et gestion des instances de particules](examples/particules.rs).
+- [Module de simulation externe](examples/module_particules.rs).
 
 Ces fichiers sont des modules Rust compilés par `velum/tests/documentation.rs`.
 La compilation vérifie les signatures et les imports ; elle ne remplace pas
@@ -68,3 +76,27 @@ textures de démonstration restent dans `assets/textures/` à la racine.
 `cargo run -p velum --example offscreen -- /tmp/velum-offscreen.png` lance
 l'exemple sans fenêtre. Voir le guide de démarrage pour utiliser le crate
 depuis un autre projet.
+
+## Documentation des modules et fichiers
+
+La carte des fichiers et leurs responsabilités se trouve dans la
+[section 3 du guide de maintenance](maintenance.md#3-carte-du-dépôt).
+Les pages rustdoc des modules publics présentent leur rôle et leur cycle
+d’utilisation ; les fichiers privés restent des détails d’implémentation.
+
+Pour maintenir la documentation avec le code :
+
+- Ajouter une introduction `//!` à tout nouveau module public : rôle, point
+  d’entrée, dépendances et contraintes de cycle de vie.
+- Documenter avec `///` les types et fonctions publics, leurs unités, valeurs
+  par défaut significatives, préconditions, erreurs et panics éventuels.
+- Donner les chemins publics réexportés, plutôt que les chemins internes privés.
+- Placer les exemples d’intégration autonomes dans `velum/examples/` et les
+  exemples de construction dans `doc/examples/`, avec un module correspondant
+  dans `velum/tests/documentation.rs` pour vérifier l’API externe.
+- Corriger les guides lorsqu’une limitation est levée ; distinguer les fonctions
+  utilisables des propositions de conception.
+
+La référence générée expose toutes les signatures publiques. La couverture des
+commentaires par symbole reste progressive : les introductions de modules ne
+remplacent pas encore une description détaillée de toutes les options de builders.

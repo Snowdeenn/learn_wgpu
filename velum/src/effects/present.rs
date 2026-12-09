@@ -3,6 +3,11 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+//! Présentation d’une texture par une passe de rendu.
+//!
+//! La destination et le format du pipeline doivent correspondre. La soumission
+//! et la présentation de la surface restent gérées par la frame.
+
 use crate::backend::{
     self,
     binding_set::{self, TextureBinding, TextureBindingSetId},
@@ -12,13 +17,16 @@ use crate::backend::{
 };
 use crate::core::OwnedResource;
 
-pub struct PresentEffect {
+pub struct PresentEffect
+{
     pub pipeline: OwnedResource<PipelineId>,
-    pub source: OwnedResource<TextureBindingSetId>,
+    pub source:   OwnedResource<TextureBindingSetId>,
 }
-impl PresentEffect {
-    pub fn new(source: RenderTargetId, format: wgpu::TextureFormat) -> Self {
-        let sampler = backend::sampler::filtering(None, "Scene sampler");
+impl PresentEffect
+{
+    pub fn new(source: RenderTargetId, format: wgpu::TextureFormat) -> Self
+    {
+        let sampler      = backend::sampler::filtering(None, "Scene sampler");
         let scene_target = target::get(source).expect("Cible de scène introuvable");
 
         let present_layout = crate::bind_group_layout! {
@@ -40,14 +48,14 @@ impl PresentEffect {
                 },
             ],
         )
-        .expect("Impossible de créer les bindings de la scène");
+            .expect("Impossible de créer les bindings de la scène");
 
         let present_shader = backend::try_shader(
             None,
             "Present",
             include_str!("../../assets/shaders/present.wgsl"),
         )
-        .unwrap();
+            .unwrap();
 
         let present_pipeline = crate::pipeline_context! {
             shader: present_shader,
@@ -60,9 +68,10 @@ impl PresentEffect {
             targets: vec![Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
         };
 
-        Self {
+        Self
+        {
             pipeline: present_pipeline,
-            source: scene_bindings,
+            source:   scene_bindings,
         }
     }
 }
