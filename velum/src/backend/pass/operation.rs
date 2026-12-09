@@ -7,20 +7,14 @@ use crate::api::scene::RenderData;
 
 use super::PassError;
 
-pub trait RenderOperation {
-    fn execute(
-        &mut self,
-        pass: &mut wgpu::RenderPass<'_>,
-        frame: &mut RenderData,
-    ) -> Result<(), PassError>;
+pub trait RenderOperation
+{
+    fn execute(&mut self, pass: &mut wgpu::RenderPass<'_>, frame: &mut RenderData,) -> Result<(), PassError>;
 }
 
-pub trait ComputeOperation {
-    fn execute(
-        &mut self,
-        pass: &mut wgpu::ComputePass<'_>,
-        frame: &mut RenderData,
-    ) -> Result<(), PassError>;
+pub trait ComputeOperation
+{
+    fn execute(&mut self, pass: &mut wgpu::ComputePass<'_>, frame: &mut RenderData,) -> Result<(), PassError>;
 }
 
 /// Each operation binds its own state before drawing into the same attachment.
@@ -29,35 +23,41 @@ pub trait ComputeOperation {
     dead_code,
     reason = "API du moteur conservee pour les autres scenes et modules."
 )]
-pub struct RenderSequence {
+pub struct RenderSequence
+{
     pub operations: Vec<Box<dyn RenderOperation>>,
 }
 
-impl RenderSequence {
+impl RenderSequence
+{
     #[allow(
         dead_code,
         reason = "API du moteur conservee pour les autres scenes et modules."
     )]
-    pub fn new(operations: Vec<Box<dyn RenderOperation>>) -> Self {
-        Self { operations }
+    pub fn new(operations: Vec<Box<dyn RenderOperation>>) -> Self
+    {
+        Self
+        {
+            operations
+        }
     }
 
     #[allow(
         dead_code,
         reason = "API du moteur conservee pour les autres scenes et modules."
     )]
-    pub fn push(&mut self, operation: impl RenderOperation + 'static) {
+    pub fn push(&mut self, operation: impl RenderOperation + 'static)
+    {
         self.operations.push(Box::new(operation));
     }
 }
 
-impl RenderOperation for RenderSequence {
-    fn execute(
-        &mut self,
-        pass: &mut wgpu::RenderPass<'_>,
-        frame: &mut RenderData,
-    ) -> Result<(), PassError> {
-        for operation in &mut self.operations {
+impl RenderOperation for RenderSequence
+{
+    fn execute(&mut self, pass: &mut wgpu::RenderPass<'_>, frame: &mut RenderData,) -> Result<(), PassError>
+    {
+        for operation in &mut self.operations
+        {
             operation.execute(pass, frame)?;
         }
         Ok(())

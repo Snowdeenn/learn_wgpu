@@ -1,0 +1,91 @@
+[general]
+edition = "2024"
+max_width = 120
+tab_spaces = 4
+hard_tabs = false
+newline_style = "Preserve"
+preset = "systems"
+
+[backend]
+rustfmt = true
+toolchain = "stable"
+fallback = "Error"
+
+[alignment]
+enabled = true
+local_variables = true
+local_variable_types = true
+constants = true
+statics = true
+assignments = true
+compound_assignments = true
+assignment_operator_anchor = "Equals"
+function_parameters = false
+struct_fields = true
+struct_initializers = true
+enum_discriminants = true
+match_arms = true
+binary_operators = true
+binary_operands = true
+multiline_conditions = false
+trailing_comments = true
+mixed_local_types = "Separate"
+
+[alignment.groups]
+consecutive_only = true
+same_scope_only = true
+break_on_blank_line = true
+break_on_comment = true
+break_on_attribute = true
+break_on_multiline = true
+max_padding = 32
+respect_max_width = true
+minimum_group_size = 2
+
+[braces]
+default = "Allman"
+
+[expressions]
+binary_operator_position = "Leading"
+binary_operator_indent = "Aligned"
+condition_layout = "Auto"
+chain_layout = "Auto"
+if_spacing = 1
+preserve_parentheses = true
+
+[functions]
+parameters_layout = "Auto"
+arguments_layout = "Preserve"
+
+[numeric]
+hex_literal_case = "Upper"
+hex_grouping = true
+hex_group_size = 4
+binary_grouping = true
+binary_group_size = 4
+decimal_grouping = false
+decimal_group_size = 3
+preserve_suffixes = true
+
+[comments]
+wrap = false
+max_width = 100
+align_trailing = false
+preserve_documentation = true
+format_doc_code = false
+preserve_ascii_art = true
+
+[performance]
+parallel = true
+threads = 0
+
+[safety]
+preserve_macros = true
+preserve_strings = true
+preserve_comments = true
+preserve_attributes = true
+validate_syntax = true
+validate_tokens = true
+validate_idempotence = true
+reject_invalid_input = true
+fail_on_validation_error = true

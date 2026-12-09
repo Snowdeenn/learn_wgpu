@@ -15,7 +15,9 @@ use crate::backend::{
 };
 
 pub struct Step(u32);
-impl Instance for Step {}
+impl Instance for Step
+{
+}
 
 crate::define_compute_pipeline_context!(CopyTarget);
 
@@ -61,28 +63,33 @@ crate::define_render_operation! {
     }
 }
 
-fn descriptor(size: TargetSize) -> target::RenderTargetDescriptor {
-    target::RenderTargetDescriptor {
+fn descriptor(size: TargetSize) -> target::RenderTargetDescriptor
+{
+    target::RenderTargetDescriptor
+    {
         label: "Framebuffer test",
         size,
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::STORAGE_BINDING
-            | wgpu::TextureUsages::COPY_SRC,
+               | wgpu::TextureUsages::TEXTURE_BINDING
+               | wgpu::TextureUsages::STORAGE_BINDING
+               | wgpu::TextureUsages::COPY_SRC,
         sample_count: 1,
     }
 }
 
-fn read_pixels(buffer: &wgpu::Buffer) -> Vec<u8> {
+fn read_pixels(buffer: &wgpu::Buffer) -> Vec<u8>
+{
     let (send, receive) = std::sync::mpsc::channel();
-    buffer.map_async(wgpu::MapMode::Read, .., move |result| {
-        send.send(result).unwrap()
-    });
+    buffer.map_async(wgpu::MapMode::Read, .., move |result|
+        {
+            send.send(result).unwrap()
+        });
     context::device(None)
-        .poll(wgpu::PollType::Wait {
+        .poll(wgpu::PollType::Wait
+        {
             submission_index: None,
-            timeout: Some(std::time::Duration::from_secs(10)),
+            timeout:          Some(std::time::Duration::from_secs(10)),
         })
         .unwrap();
     receive.recv().unwrap().unwrap();
@@ -475,8 +482,9 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     assert!(target::remove(replacement));
 }
 
-fn owned_resource_lifecycle() {
-    let owner = crate::backend::buffer::storage::<u32>(None, 4).unwrap();
+fn owned_resource_lifecycle()
+{
+    let owner  = crate::backend::buffer::storage::<u32>(None, 4).unwrap();
     let handle = owner.id();
     assert!(handle.resolve_binding().is_ok());
     drop(owner);
@@ -491,33 +499,37 @@ fn owned_resource_lifecycle() {
 
     let owned = target::register(
         None,
-        descriptor(TargetSize::Fixed {
-            width: 4,
-            height: 4,
-        }),
+        descriptor(TargetSize::Fixed
+            {
+                width:  4,
+                height: 4,
+            }),
     );
-    let id = owned.id();
+    let id     = owned.id();
     let shared = owned.share();
-    let other = shared.clone();
+    let other  = shared.clone();
     drop(shared);
     assert!(target::get(id).is_some());
     drop(other);
     assert!(target::get(id).is_none());
 
-    let raw = context::device(None).create_texture(&wgpu::TextureDescriptor {
-        label: Some("Owned texture test"),
-        size: wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
-    });
+    let raw = context::device(None)
+        .create_texture(&wgpu::TextureDescriptor
+        {
+            label: Some("Owned texture test"),
+            size: wgpu::Extent3d
+            {
+                width:                 1,
+                height:                1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count:    1,
+            dimension:       wgpu::TextureDimension::D2,
+            format:          wgpu::TextureFormat::Rgba8Unorm,
+            usage:           wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats:    &[],
+        });
     let (owner, _) = crate::backend::texture::register_texture(None, raw);
     let texture_id = owner.id();
     assert!(crate::backend::texture::get(texture_id).is_some());
@@ -525,21 +537,20 @@ fn owned_resource_lifecycle() {
     assert!(crate::backend::texture::get(texture_id).is_none());
 
     let (mesh, _) = crate::geometry::create_rect_vertices();
-    let owner = crate::backend::shape::register(None, mesh);
-    let mesh_id = owner.id();
+    let owner     = crate::backend::shape::register(None, mesh);
+    let mesh_id   = owner.id();
     drop(owner);
     assert!(!crate::backend::shape::remove(mesh_id));
 }
 
-fn depth_ordering_and_resize() {
+fn depth_ordering_and_resize()
+{
     use crate::backend::depth;
     struct DrawDepth(wgpu::RenderPipeline);
-    impl RenderOperation for DrawDepth {
-        fn execute(
-            &mut self,
-            pass: &mut wgpu::RenderPass<'_>,
-            _: &mut RenderData,
-        ) -> Result<(), PassError> {
+    impl RenderOperation for DrawDepth
+    {
+        fn execute(&mut self, pass: &mut wgpu::RenderPass<'_>, _: &mut RenderData,) -> Result<(), PassError>
+        {
             pass.set_pipeline(&self.0);
             // Near green first, far red second: depth must keep green visible.
             pass.draw(0..3, 0..2);
@@ -547,9 +558,10 @@ fn depth_ordering_and_resize() {
         }
     }
     let device = context::device(None);
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("Depth regression"),
-        source: wgpu::ShaderSource::Wgsl(r#"
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor
+        {
+            label: Some("Depth regression"),
+            source: wgpu::ShaderSource::Wgsl(r#"
             struct Out { @builtin(position) pos: vec4f, @location(0) color: vec4f }
             @vertex fn vs_main(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Out {
                 let positions = array<vec2f, 3>(vec2f(-1., -1.), vec2f(3., -1.), vec2f(-1., 3.));
@@ -559,13 +571,15 @@ fn depth_ordering_and_resize() {
                 return o;
             }
             @fragment fn fs_main(o: Out) -> @location(0) vec4f { return o.color; }
-        "#.into()),
-    });
-    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: None,
-        bind_group_layouts: &[],
-        immediate_size: 0,
-    });
+        "#
+                .into()),
+        });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor
+        {
+            label:              None,
+            bind_group_layouts: &[],
+            immediate_size:     0,
+        });
     let pipeline = pipeline::RenderPipelineBuilder::from_layout(&layout, &shader)
         .with_vertex_entry_point("vs_main")
         .with_fragment_shader(&shader)
@@ -576,15 +590,16 @@ fn depth_ordering_and_resize() {
         .build();
     let color = target::register(
         None,
-        descriptor(TargetSize::Window {
-            width: 4,
-            height: 4,
-        }),
+        descriptor(TargetSize::Window
+            {
+                width:  4,
+                height: 4,
+            }),
     );
     let color_owner = color;
-    let color = color_owner.id();
-    let depth = depth::DepthTarget::new([4, 4]);
-    let mut passes = PassList::new();
+    let color       = color_owner.id();
+    let depth       = depth::DepthTarget::new([4, 4]);
+    let mut passes  = PassList::new();
     passes.insert(
         render(
             Some("Lifecycle render"),
@@ -593,46 +608,53 @@ fn depth_ordering_and_resize() {
             DrawDepth(pipeline),
             true,
         )
-        .with_depth(depth.id()),
+            .with_depth(depth.id()),
     );
-    let staging = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 8 * 256,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    for size in [4, 8] {
+    let staging = device.create_buffer(&wgpu::BufferDescriptor
+        {
+            label:              None,
+            size:               8 * 256,
+            usage:              wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+    for size in [4, 8]
+    {
         target::resize_window_targets(None, [size, size]);
         assert_eq!(target::get(depth.id()).unwrap().size(), [size, size]);
         let color_target = target::get(color).unwrap();
-        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut encoder  = device.create_command_encoder(&Default::default());
         execute(
             &mut passes,
             &mut encoder,
             color_target.texture().view(),
             &mut RenderData::new(),
         )
-        .unwrap();
+            .unwrap();
         encoder.copy_texture_to_buffer(
             color_target.texture().as_raw().as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
+            wgpu::TexelCopyBufferInfo
+            {
                 buffer: &staging,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(256),
+                layout: wgpu::TexelCopyBufferLayout
+                {
+                    offset:         0,
+                    bytes_per_row:  Some(256),
                     rows_per_image: None,
                 },
             },
-            wgpu::Extent3d {
-                width: size,
-                height: size,
+            wgpu::Extent3d
+            {
+                width:                 size,
+                height:                size,
                 depth_or_array_layers: 1,
             },
         );
         context::queue(None).submit([encoder.finish()]);
         let pixels = read_pixels(&staging);
-        for y in 0..size as usize {
-            for x in 0..size as usize {
+        for y in 0..size as usize
+        {
+            for x in 0..size as usize
+            {
                 assert_eq!(
                     &pixels[y * 256 + x * 4..y * 256 + x * 4 + 4],
                     &[0, 255, 0, 255]

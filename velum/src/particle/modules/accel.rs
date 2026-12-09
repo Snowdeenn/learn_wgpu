@@ -10,22 +10,28 @@ use crate::particle::data::{Access, ParticleView};
     dead_code,
     reason = "API du moteur conservee pour les autres scenes et modules."
 )]
-pub struct InitAccel {
+pub struct InitAccel
+{
     pub min: f32,
     pub max: f32,
 }
 
-impl InitModule for InitAccel {
-    fn write_mask(&self) -> u32 {
+impl InitModule for InitAccel
+{
+    fn write_mask(&self) -> u32
+    {
         ParticleMask::ACCEL
     }
 
-    fn init(&self, view: ParticleView<'_>) {
-        let Some(Access::Write(values)) = view.accel else {
+    fn init(&self, view: ParticleView<'_>)
+    {
+        let Some(Access::Write(values)) = view.accel else
+        {
             unreachable!("Le moteur doit fournir le tableau accel en écriture");
         };
 
-        for value in values {
+        for value in values
+        {
             *value = sample_uniform(self.min, self.max);
         }
     }

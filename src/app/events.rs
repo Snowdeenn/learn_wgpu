@@ -18,10 +18,13 @@ use winit::{
     window::{WindowAttributes, WindowId},
 };
 
-impl ApplicationHandler for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+impl ApplicationHandler for App
+{
+    fn resumed(&mut self, event_loop: &ActiveEventLoop)
+    {
         self.last_frame = None;
-        if self.window.is_some() {
+        if self.window.is_some()
+        {
             return;
         }
 
@@ -33,15 +36,17 @@ impl ApplicationHandler for App {
                 .create_window(attributes)
                 .expect("Impossible de creer la fenetre"),
         );
-        let renderer = match Renderer::new(window.clone()) {
+        let renderer = match Renderer::new(window.clone())
+        {
             Ok(renderer) => renderer,
-            Err(error) => {
+            Err(error) =>
+            {
                 tracing::error!("Renderer initialization failed: {error}");
                 event_loop.exit();
                 return;
             }
         };
-        let debug = DebugManager::init(&window, renderer.conf.format);
+        let debug     = DebugManager::init(&window, renderer.conf.format);
         let mut velum = Velum::new();
 
         scene::setup::initialize(
@@ -50,9 +55,9 @@ impl ApplicationHandler for App {
             renderer.conf.format,
             [renderer.conf.width, renderer.conf.height],
         );
-        self.window = Some(window);
-        self.renderer = Some(renderer);
-        self.debug = Some(debug);
+        self.window         = Some(window);
+        self.renderer       = Some(renderer);
+        self.debug          = Some(debug);
         self.cam_controller = Some(Camera2DController::new(250.0));
 
         self.resources.insert(velum);
@@ -60,76 +65,100 @@ impl ApplicationHandler for App {
         self.resources.insert(FrameTimings::default());
     }
 
-    fn window_event(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        window_id: WindowId,
-        event: WindowEvent,
-    ) {
-        let Some(window) = self.window.as_ref() else {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, window_id: WindowId, event: WindowEvent,)
+    {
+        let Some(window) = self.window.as_ref() else
+        {
             return;
         };
-        if window.id() != window_id {
+        if window.id()
+            != window_id
+        {
             return;
         }
-        let Some(debug) = self.debug.as_mut() else {
+        let Some(debug) = self.debug.as_mut() else
+        {
             return;
         };
         debug.handle_event(window, &event);
-        let Some(controller) = self.cam_controller.as_mut() else {
+        let Some(controller) = self.cam_controller.as_mut() else
+        {
             return;
         };
 
-        match event {
+        match event
+        {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(size) => {
-                if size.width == 0 || size.height == 0 {
+            WindowEvent::Resized(size) =>
+            {
+                if size.width      == 0
+                    || size.height == 0
+                {
                     return;
                 }
-                let Some(renderer) = self.renderer.as_mut() else {
+                let Some(renderer) = self.renderer.as_mut() else
+                {
                     return;
                 };
                 renderer.resize(size);
             }
-            WindowEvent::KeyboardInput { event, .. } => {
-                if let PhysicalKey::Code(key) = event.physical_key {
-                    if event.state.is_pressed() {
+            WindowEvent::KeyboardInput { event, .. } =>
+            {
+                if let PhysicalKey::Code(key) = event.physical_key
+                {
+                    if event.state.is_pressed()
+                    {
                         controller.pressed(key);
-                    } else {
+                    }
+                    else
+                    {
                         controller.released(key);
                     }
                 }
             }
-            WindowEvent::MouseInput { state, button, .. } => {
+            WindowEvent::MouseInput { state, button, .. } =>
+            {
                 if matches!(
                     button,
                     winit::event::MouseButton::Left | winit::event::MouseButton::Right
-                ) {
-                    if state.is_pressed() {
+                )
+                {
+                    if state.is_pressed()
+                    {
                         controller.mouse_pressed(button);
-                    } else {
+                    }
+                    else
+                    {
                         controller.mouse_release(button);
                     }
                 }
             }
-            WindowEvent::CursorMoved { position, .. } => {
+            WindowEvent::CursorMoved { position, .. } =>
+            {
                 controller.set_mouse_position(position.x as f32, position.y as f32);
             }
-            WindowEvent::RedrawRequested => {
+            WindowEvent::RedrawRequested =>
+            {
                 let size = window.inner_size();
-                if size.width == 0 || size.height == 0 {
+                if size.width      == 0
+                    || size.height == 0
+                {
                     return;
                 }
-                let Some(renderer) = self.renderer.as_ref() else {
+                let Some(renderer) = self.renderer.as_ref() else
+                {
                     return;
                 };
 
-                let acquire_start = std::time::Instant::now();
-                let acquired = renderer.begin_frame(window);
+                let acquire_start   = std::time::Instant::now();
+                let acquired        = renderer.begin_frame(window);
                 let acquire_elapsed = acquire_start.elapsed();
-                match acquired {
-                    Ok(Some(mut frame)) => {
-                        self.resources
+                match acquired
+                {
+                    Ok(Some(mut frame)) =>
+                    {
+                        self
+                            .resources
                             .write_resource::<FrameTimings>()
                             .surface_acquire
                             .record(acquire_elapsed);
@@ -142,12 +171,14 @@ impl ApplicationHandler for App {
                             &self.resources,
                             size_in_pixels,
                             window.scale_factor() as f32,
-                        ) {
+                        )
+                        {
                             eprintln!("{error}");
                             event_loop.exit();
                             return;
                         }
-                        if let Err(error) = scene::render::render(&self.resources, &mut frame) {
+                        if let Err(error) = scene::render::render(&self.resources, &mut frame)
+                        {
                             eprintln!("{error}");
                             event_loop.exit();
                             return;
@@ -160,38 +191,53 @@ impl ApplicationHandler for App {
                             .resources
                             .read_resource::<FrameTimings>()
                             .measure_gpu_wait;
-                        let wait = frame.finish(measure_wait);
+                        let wait              = frame.finish(measure_wait);
                         let (slots, reserved) = crate::backend::instances::memory_stats();
-                        let mut timings = self.resources.write_resource::<FrameTimings>();
+                        let mut timings       = self.resources.write_resource::<FrameTimings>();
                         timings.render = crate::backend::metrics::snapshot();
-                        if let Some(gpu) = crate::backend::report::snapshot().completed_gpu_frames
-                            .into_iter().max_by_key(|frame| frame.frame_id)
+                        if let Some(gpu) = crate::backend::report::snapshot()
+                            .completed_gpu_frames
+                            .into_iter()
+                            .max_by_key(|frame| frame.frame_id)
                         {
-                            if timings.gpu.as_ref().is_none_or(|previous| previous.frame_id < gpu.frame_id) {
+                            if timings
+                                .gpu
+                                .as_ref()
+                                .is_none_or(|previous| previous.frame_id < gpu.frame_id)
+                            {
                                 timings.gpu = Some(gpu);
                             }
                         }
-                        timings.instance_slots = slots;
+                        timings.instance_slots          = slots;
                         timings.instance_reserved_bytes = reserved;
-                        if let Some(wait) = wait {
+                        if let Some(wait) = wait
+                        {
                             timings.gpu_wait.record(wait);
-                        } else if measure_wait {
+                        }
+                        else if measure_wait
+                        {
                             timings.measure_gpu_wait = false;
                             eprintln!("Mesure d'attente GPU indisponible : poll a échoué");
                         }
                     }
-                    Ok(None) => {}
-                    Err(error) => {
+                    Ok(None) =>
+                    {
+                    }
+                    Err(error) =>
+                    {
                         eprintln!("{error}");
                         event_loop.exit();
                     }
                 }
             }
-            _ => {}
+            _ =>
+            {
+            }
         }
     }
 
-    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop)
+    {
         self.update();
     }
 }

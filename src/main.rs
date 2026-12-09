@@ -7,14 +7,17 @@ pub use velum::{create_marker, define_compute_operation, define_render_operation
 mod debug;
 mod scene;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>>
+{
     env_logger::init();
 
     // Packaged builds keep their assets beside the executable. Cargo runs
     // continue to use the assets in the working directory.
     let executable = std::env::current_exe()?;
-    if let Some(directory) = executable.parent() {
-        if directory.join("assets").is_dir() {
+    if let Some(directory) = executable.parent()
+    {
+        if directory.join("assets").is_dir()
+        {
             std::env::set_current_dir(directory)?;
         }
     }

@@ -11,77 +11,107 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-pub struct Registry<T> {
+pub struct Registry<T>
+{
     entries: RwLock<Arena<Arc<T>>>,
 }
-impl<T> Default for Registry<T> {
-    fn default() -> Self {
-        Self {
+impl<T> Default for Registry<T>
+{
+    fn default() -> Self
+    {
+        Self
+        {
             entries: RwLock::new(Arena::new()),
         }
     }
 }
-pub trait Stored: Sized + Send + Sync + 'static {
+pub trait Stored: Sized + Send + Sync + 'static
+{
     fn registry() -> &'static Registry<Self>;
 }
 
 /// Generational access identifier; copying an ID does not retain its resource.
-pub struct ResourceId<T: Stored> {
-    raw: Id<Arc<T>>,
+pub struct ResourceId<T: Stored>
+{
+    raw:    Id<Arc<T>>,
     marker: PhantomData<fn() -> T>,
 }
-impl<T: Stored> Copy for ResourceId<T> {}
-impl<T: Stored> Clone for ResourceId<T> {
-    fn clone(&self) -> Self {
+impl<T: Stored> Copy for ResourceId<T>
+{
+}
+impl<T: Stored> Clone for ResourceId<T>
+{
+    fn clone(&self) -> Self
+    {
         *self
     }
 }
-impl<T: Stored> PartialEq for ResourceId<T> {
-    fn eq(&self, rhs: &Self) -> bool {
+impl<T: Stored> PartialEq for ResourceId<T>
+{
+    fn eq(&self, rhs: &Self) -> bool
+    {
         self.raw == rhs.raw
     }
 }
-impl<T: Stored> Eq for ResourceId<T> {}
-impl<T: Stored> Hash for ResourceId<T> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
+impl<T: Stored> Eq for ResourceId<T>
+{
+}
+impl<T: Stored> Hash for ResourceId<T>
+{
+    fn hash<H: Hasher>(&self, state: &mut H)
+    {
         self.raw.hash(state);
     }
 }
-impl<T: Stored> PartialOrd for ResourceId<T> {
-    fn partial_cmp(&self, rhs: &Self) -> Option<std::cmp::Ordering> {
+impl<T: Stored> PartialOrd for ResourceId<T>
+{
+    fn partial_cmp(&self, rhs: &Self) -> Option<std::cmp::Ordering>
+    {
         Some(self.cmp(rhs))
     }
 }
-impl<T: Stored> Ord for ResourceId<T> {
-    fn cmp(&self, rhs: &Self) -> std::cmp::Ordering {
+impl<T: Stored> Ord for ResourceId<T>
+{
+    fn cmp(&self, rhs: &Self) -> std::cmp::Ordering
+    {
         self.raw.cmp(&rhs.raw)
     }
 }
 #[cfg(test)]
-impl<T: Stored> ResourceId<T> {
-    pub(crate) fn from_raw(raw: Id<Arc<T>>) -> Self {
-        Self {
+impl<T: Stored> ResourceId<T>
+{
+    pub(crate) fn from_raw(raw: Id<Arc<T>>) -> Self
+    {
+        Self
+        {
             raw,
             marker: PhantomData,
         }
     }
 }
-impl<T: Stored> std::fmt::Debug for ResourceId<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<T: Stored> std::fmt::Debug for ResourceId<T>
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result
+    {
         write!(f, "{}({})", std::any::type_name::<T>(), self.raw)
     }
 }
-impl<T: Stored> ResourceHandle for ResourceId<T> {
-    fn release(self) {
+impl<T: Stored> ResourceHandle for ResourceId<T>
+{
+    fn release(self)
+    {
         remove(self);
     }
 }
-pub fn insert<T: Stored>(value: T) -> OwnedResource<ResourceId<T>> {
+pub fn insert<T: Stored>(value: T) -> OwnedResource<ResourceId<T>>
+{
     OwnedResource::new(insert_id(value))
 }
 
-pub(super) fn insert_id<T: Stored>(value: T) -> ResourceId<T> {
-    ResourceId {
+pub(super) fn insert_id<T: Stored>(value: T) -> ResourceId<T>
+{
+    ResourceId
+    {
         raw: T::registry()
             .entries
             .write()
@@ -90,13 +120,17 @@ pub(super) fn insert_id<T: Stored>(value: T) -> ResourceId<T> {
         marker: PhantomData,
     }
 }
-pub fn get<T: Stored>(id: ResourceId<T>) -> Option<Arc<T>> {
+pub fn get<T: Stored>(id: ResourceId<T>) -> Option<Arc<T>>
+{
     T::registry().entries.read().unwrap().get(id.raw).cloned()
 }
-pub fn replace<T: Stored>(id: ResourceId<T>, value: T) -> bool {
-    let old = {
+pub fn replace<T: Stored>(id: ResourceId<T>, value: T) -> bool
+{
+    let old =
+    {
         let mut entries = T::registry().entries.write().unwrap();
-        let Some(entry) = entries.get_mut(id.raw) else {
+        let Some(entry) = entries.get_mut(id.raw) else
+        {
             return false;
         };
         std::mem::replace(entry, Arc::new(value))
@@ -105,10 +139,13 @@ pub fn replace<T: Stored>(id: ResourceId<T>, value: T) -> bool {
     drop(old);
     true
 }
-pub fn remove<T: Stored>(id: ResourceId<T>) -> bool {
-    let old = {
+pub fn remove<T: Stored>(id: ResourceId<T>) -> bool
+{
+    let old =
+    {
         let mut entries = T::registry().entries.write().unwrap();
-        if entries.get(id.raw).is_none() {
+        if entries.get(id.raw).is_none()
+        {
             return false;
         }
         entries.remove(id.raw)

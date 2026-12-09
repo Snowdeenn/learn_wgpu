@@ -26,8 +26,10 @@ pub struct RenderInstance {
 }
 
 #[derive(Debug, Clone)]
-pub enum Sprite {
-    Separate {
+pub enum Sprite
+{
+    Separate
+    {
         texture: TextureId,
         indices: std::ops::Range<u32>,
     },
@@ -35,40 +37,49 @@ pub enum Sprite {
         dead_code,
         reason = "API du moteur conservee pour les autres scenes et modules."
     )]
-    Array {
+    Array
+    {
         texture: TextureId,
-        layer: u32,
+        layer:   u32,
         indices: std::ops::Range<u32>,
     },
-    Atlas {
+    Atlas
+    {
         texture: TextureId,
-        region: Id<AtlasRegion>,
+        region:  Id<AtlasRegion>,
         indices: std::ops::Range<u32>,
     },
-    Animated {
-        texture: TextureId,
-        layers: std::ops::Range<u32>,
+    Animated
+    {
+        texture:       TextureId,
+        layers:        std::ops::Range<u32>,
         current_layer: u32,
-        elapsed: f32,
-        indices: std::ops::Range<u32>,
+        elapsed:       f32,
+        indices:       std::ops::Range<u32>,
     },
 }
 
-pub trait SpriteInstance: Instance {
+pub trait SpriteInstance: Instance
+{
     fn render_instance(&self) -> RenderInstance;
     /// Override to supply an explicit order or avoid constructing a render instance.
-    fn sort_key(&self) -> DrawSortKey {
-        DrawSortKey {
+
+    fn sort_key(&self) -> DrawSortKey
+    {
+        DrawSortKey
+        {
             draw_order: 0,
-            depth: self.render_instance().depth,
+            depth:      self.render_instance().depth,
         }
     }
     fn sprite(&self) -> &Sprite;
     fn sprite_mut(&mut self) -> &mut Sprite;
 }
 
-pub fn run_animated<T: SpriteInstance>(instances: &mut InstanceData<T>, dt: f32) {
-    for inst in &mut **instances {
+pub fn run_animated<T: SpriteInstance>(instances: &mut InstanceData<T>, dt: f32)
+{
+    for inst in &mut **instances
+    {
         if let Sprite::Animated {
             layers,
             current_layer,
@@ -77,9 +88,11 @@ pub fn run_animated<T: SpriteInstance>(instances: &mut InstanceData<T>, dt: f32)
         } = inst.sprite_mut()
         {
             let frame_count = layers.end.saturating_sub(layers.start);
-            if frame_count > 0 {
+            if frame_count
+                > 0
+            {
                 let animation_fps = frame_count as f32;
-                let duration = frame_count as f32 / animation_fps;
+                let duration      = frame_count as f32 / animation_fps;
 
                 *elapsed = (*elapsed + dt) % duration;
                 let frame = (*elapsed * animation_fps) as u32;

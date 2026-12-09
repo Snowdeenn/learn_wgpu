@@ -7,7 +7,8 @@ use velum::backend::pass::{PassError, RenderOperation};
 use velum::{RenderData, Scene, SceneError, Velum, scene_renderer};
 
 #[test]
-fn draw_sort_metadata_supports_default_depth_and_custom_order() {
+fn draw_sort_metadata_supports_default_depth_and_custom_order()
+{
     use new_collection::Id;
     use velum::backend::{
         DrawSortKey, RenderInstance,
@@ -16,13 +17,19 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order() {
     };
 
     struct DefaultObject;
-    impl Instance for DefaultObject {}
-    impl ShapeInstance for DefaultObject {
-        fn mesh(&self) -> Id<MeshResource> {
+    impl Instance for DefaultObject
+    {
+    }
+    impl ShapeInstance for DefaultObject
+    {
+        fn mesh(&self) -> Id<MeshResource>
+        {
             panic!("Sorting does not resolve the mesh")
         }
-        fn render_instance(&self) -> RenderInstance {
-            RenderInstance {
+        fn render_instance(&self) -> RenderInstance
+        {
+            RenderInstance
+            {
                 depth: 0.25,
                 ..bytemuck::Zeroable::zeroed()
             }
@@ -37,18 +44,25 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order() {
     );
 
     struct OrderedObject;
-    impl Instance for OrderedObject {}
-    impl ShapeInstance for OrderedObject {
-        fn mesh(&self) -> Id<MeshResource> {
+    impl Instance for OrderedObject
+    {
+    }
+    impl ShapeInstance for OrderedObject
+    {
+        fn mesh(&self) -> Id<MeshResource>
+        {
             panic!("Not needed")
         }
-        fn render_instance(&self) -> RenderInstance {
+        fn render_instance(&self) -> RenderInstance
+        {
             panic!("Custom keys bypass GPU conversion")
         }
-        fn sort_key(&self) -> DrawSortKey {
-            DrawSortKey {
+        fn sort_key(&self) -> DrawSortKey
+        {
+            DrawSortKey
+            {
                 draw_order: 10,
-                depth: 0.75,
+                depth:      0.75,
             }
         }
     }
@@ -62,10 +76,13 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order() {
 }
 
 #[test]
-fn global_resource_handles_support_ownership() {
+fn global_resource_handles_support_ownership()
+{
     use velum::backend::{binding_set, buffer, pipeline, shape, target, text, texture};
     use velum::core::ResourceHandle;
-    fn supports<H: ResourceHandle>() {}
+    fn supports<H: ResourceHandle>()
+    {
+    }
     supports::<texture::TextureId>();
     supports::<new_collection::Id<shape::MeshResource>>();
     supports::<target::RenderTargetId>();
@@ -75,18 +92,21 @@ fn global_resource_handles_support_ownership() {
     supports::<buffer::Buffer<[f32; 4], buffer::Uniform>>();
 }
 
-fn empty_scene() -> Scene {
-    Scene {
+fn empty_scene() -> Scene
+{
+    Scene
+    {
         renderer: scene_renderer::renderer().build(),
-        data: RenderData::new(),
+        data:     RenderData::new(),
     }
 }
 
 #[test]
-fn scene_selection_is_validated_and_preserves_state() {
+fn scene_selection_is_validated_and_preserves_state()
+{
     let mut velum = Velum::new();
-    let world = velum.add_scene(empty_scene());
-    let menu = velum.add_scene(empty_scene());
+    let world     = velum.add_scene(empty_scene());
+    let menu      = velum.add_scene(empty_scene());
     let value = velum
         .scene_mut(world)
         .unwrap()
@@ -112,16 +132,17 @@ fn scene_selection_is_validated_and_preserves_state() {
 }
 
 #[test]
-fn typed_inputs_are_independent_and_missing_inputs_are_diagnostic() {
+fn typed_inputs_are_independent_and_missing_inputs_are_diagnostic()
+{
     let mut data = RenderData::new();
-    let first = data.insert(String::from("first"));
-    let second = data.insert(String::from("second"));
+    let first    = data.insert(String::from("first"));
+    let second   = data.insert(String::from("second"));
     data.require_mut(first).unwrap().push('!');
     assert_eq!(data.require(second).unwrap(), "second");
     assert_eq!(data.remove(first).unwrap(), "first!");
     assert!(data.remove(first).is_none());
     let replacement = data.insert(String::from("replacement"));
-    let error = data.require(first).unwrap_err();
+    let error       = data.require(first).unwrap_err();
     assert!(error.expected_type.contains("String"));
     assert!(!error.handle.is_empty());
     let error: PassError = error.into();
@@ -131,26 +152,25 @@ fn typed_inputs_are_independent_and_missing_inputs_are_diagnostic() {
 
 // Compile the custom-operation and pass API as an external consumer.
 struct CustomOperation;
-impl RenderOperation for CustomOperation {
-    fn execute(
-        &mut self,
-        _: &mut wgpu::RenderPass<'_>,
-        _: &mut RenderData,
-    ) -> Result<(), PassError> {
+impl RenderOperation for CustomOperation
+{
+    fn execute(&mut self, _: &mut wgpu::RenderPass<'_>, _: &mut RenderData,) -> Result<(), PassError>
+    {
         Ok(())
     }
 }
 
 #[test]
-fn renderer_builder_accepts_backend_passes() {
+fn renderer_builder_accepts_backend_passes()
+{
     let mut builder = scene_renderer::renderer();
     let pass = builder.add_pass(velum::backend::pass::render(
-        Some("Public API scene"),
-        velum::backend::pass::PassTarget::Surface,
-        wgpu::LoadOp::Load,
-        CustomOperation,
-        true,
-    ));
+            Some("Public API scene"),
+            velum::backend::pass::PassTarget::Surface,
+            wgpu::LoadOp::Load,
+            CustomOperation,
+            true,
+        ));
     let mut renderer = builder.build();
     renderer.deactivate_pass(pass);
     renderer.activate_pass(pass);

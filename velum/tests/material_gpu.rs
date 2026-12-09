@@ -23,11 +23,16 @@ velum::define_compute_operation! {
         Ok(())
     }
 }
-impl velum::backend::instances::Instance for Tint {}
-impl GpuInstance for Tint {
-    fn binding() -> InstanceBinding {
-        InstanceBinding::Storage {
-            group: 3,
+impl velum::backend::instances::Instance for Tint
+{
+}
+impl GpuInstance for Tint
+{
+    fn binding() -> InstanceBinding
+    {
+        InstanceBinding::Storage
+        {
+            group:   3,
             binding: 7,
         }
     }
@@ -42,7 +47,8 @@ struct Out { @builtin(position) position: vec4f, @location(0) color: vec4f }
 }
 @fragment fn fs_main(i: Out) -> @location(0) vec4f { return i.color; }
 "#;
-fn template() -> OwnedResource<PipelineId> {
+fn template() -> OwnedResource<PipelineId>
+{
     let shader = velum::backend::try_shader(None, "custom GPU data", SHADER).unwrap();
     let mut template = PipelineDescriptor::fullscreen(
         None,
@@ -56,40 +62,48 @@ fn template() -> OwnedResource<PipelineId> {
     };
     velum::try_pipeline_context!(template).unwrap()
 }
-fn output(width: u32, height: u32) -> wgpu::Texture {
-    context::device(None).create_texture(&wgpu::TextureDescriptor {
-        label: Some("Material pixels"),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::COPY_SRC
-            | wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
-    })
+fn output(width: u32, height: u32) -> wgpu::Texture
+{
+    context::device(None)
+        .create_texture(&wgpu::TextureDescriptor
+        {
+            label: Some("Material pixels"),
+            size: wgpu::Extent3d
+            {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count:    1,
+            dimension:       wgpu::TextureDimension::D2,
+            format:          wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                   | wgpu::TextureUsages::COPY_SRC
+                   | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
 }
-fn pixel(texture: &wgpu::Texture) -> [u8; 4] {
+fn pixel(texture: &wgpu::Texture) -> [u8; 4]
+{
     let device = context::device(None);
-    let read = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: 256 * texture.height() as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
+    let read = device.create_buffer(&wgpu::BufferDescriptor
+        {
+            label:              None,
+            size:               256 * texture.height() as u64,
+            usage:              wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
     let mut encoder = device.create_command_encoder(&Default::default());
     encoder.copy_texture_to_buffer(
         texture.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
+        wgpu::TexelCopyBufferInfo
+        {
             buffer: &read,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(256),
+            layout: wgpu::TexelCopyBufferLayout
+            {
+                offset:         0,
+                bytes_per_row:  Some(256),
                 rows_per_image: None,
             },
         },
@@ -99,9 +113,10 @@ fn pixel(texture: &wgpu::Texture) -> [u8; 4] {
     let (tx, rx) = std::sync::mpsc::channel();
     read.map_async(wgpu::MapMode::Read, .., move |r| tx.send(r).unwrap());
     device
-        .poll(wgpu::PollType::Wait {
+        .poll(wgpu::PollType::Wait
+        {
             submission_index: None,
-            timeout: Some(std::time::Duration::from_secs(10)),
+            timeout:          Some(std::time::Duration::from_secs(10)),
         })
         .unwrap();
     rx.recv().unwrap().unwrap();
@@ -109,17 +124,21 @@ fn pixel(texture: &wgpu::Texture) -> [u8; 4] {
     read.unmap();
     result
 }
-fn render(texture: &wgpu::Texture, phase: RenderPhase) -> report::FrameReport {
-    let mut data = RenderData::new();
-    let phase = data.insert(phase);
+fn render(texture: &wgpu::Texture, phase: RenderPhase) -> report::FrameReport
+{
+    let mut data     = RenderData::new();
+    let phase        = data.insert(phase);
     let mut renderer = velum::scene_renderer::renderer();
     renderer.add_pass(pass::render(
-        Some("Material test"),
-        pass::PassTarget::Surface,
-        wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-        object::PhaseOperation { phase },
-        true,
-    ));
+            Some("Material test"),
+            pass::PassTarget::Surface,
+            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+            object::PhaseOperation
+            {
+                phase
+            },
+            true,
+        ));
     let mut frame = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
     frame.execute(&mut renderer.build(), &mut data).unwrap();
     frame.finish()
@@ -145,30 +164,31 @@ fn described_rendering_resources_ranges_phases_resize_compute_and_reporting() {
     compute_and_abandon();
     compute_storage_texture_and_text_cleanup();
 }
-fn unified_context_defaults_materials_and_direct_drawing() {
+fn unified_context_defaults_materials_and_direct_drawing()
+{
     let default = velum::try_binding_set! {
         context: None, group: 0,
         entries: [5 => BindingResource::uniform(None, &[0.25_f32, 0.5, 1., 1.]).unwrap()],
     }
-    .unwrap()
-    .share();
+        .unwrap()
+        .share();
     let appearance = velum::try_binding_set! {
         context: None, group: 0,
         entries: [6 => BindingResource::uniform(None, &[1.0_f32; 4]).unwrap()],
     }
-    .unwrap()
-    .share();
+        .unwrap()
+        .share();
     let shader = try_shader(
         None,
         "unified pipeline",
         &SHADER
             .replace(
-                "struct Out",
-                "@group(0) @binding(6) var<uniform> tint: vec4f;\nstruct Out",
-            )
+            "struct Out",
+            "@group(0) @binding(6) var<uniform> tint: vec4f;\nstruct Out",
+        )
             .replace("colors[i] * multiplier", "colors[i] * multiplier * tint"),
     )
-    .unwrap();
+        .unwrap();
     let evaluations = std::cell::Cell::new(0);
     let schema = velum::binding_schema! {
         0 => [
@@ -184,11 +204,11 @@ fn unified_context_defaults_materials_and_direct_drawing() {
         label: "unified defaults".into(),
         schema: { evaluations.set(evaluations.get() + 1); schema },
     }
-    .unwrap()
-    .share();
+        .unwrap()
+        .share();
     assert_eq!(evaluations.get(), 1);
     let pipeline_id = pipeline_owner.id();
-    let context = pipeline::get(pipeline_id).unwrap();
+    let context     = pipeline::get(pipeline_id).unwrap();
     assert_eq!(context.bindings()[0].id(), default.id());
     assert!(
         pipeline::try_register(
@@ -204,7 +224,7 @@ fn unified_context_defaults_materials_and_direct_drawing() {
         })
         .is_err()
     );
-    let foreign = context::register(context::device(None), context::queue(None));
+    let foreign          = context::register(context::device(None), context::queue(None));
     let mut wrong_device = context.description().clone();
     wrong_device.gpu_context = Some(foreign.id());
     assert!(pipeline::try_register(wrong_device, vec![default.clone()]).is_err());
@@ -212,16 +232,16 @@ fn unified_context_defaults_materials_and_direct_drawing() {
     let material = velum::try_material! {
         context: pipeline_owner.clone(), bindings: [appearance.clone()],
     }
-    .unwrap();
+        .unwrap();
     drop(pipeline_owner);
     drop(default);
     assert!(pipeline::get(pipeline_id).is_some());
     let geometry = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
-    let stream = InstanceStream::upload(None, &[Tint([1.; 4])]).unwrap();
+    let stream   = InstanceStream::upload(None, &[Tint([1.; 4])]).unwrap();
     let object =
         RenderObject::new(geometry.id(), material.id()).with_instances(stream.clone(), 0..1);
-    let output = output(4, 4);
-    let expected = [64, 128, 255, 255];
+    let output    = output(4, 4);
+    let expected  = [64, 128, 255, 255];
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     phase.push(object.clone());
     assert_eq!(render(&output, phase).draw_calls, 1);
@@ -231,23 +251,26 @@ fn unified_context_defaults_materials_and_direct_drawing() {
         context: None, group: 3,
         entries: [7 => BindingResource::buffer(stream.region().clone())],
     }
-    .unwrap();
+        .unwrap();
     let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
     {
         let (encoder, view) = frame.render_parts();
-        let attachments = [Some(wgpu::RenderPassColorAttachment {
-            view,
-            resolve_target: None,
-            depth_slice: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                store: wgpu::StoreOp::Store,
-            },
-        })];
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &attachments,
-            ..Default::default()
-        });
+        let attachments = [Some(wgpu::RenderPassColorAttachment
+            {
+                view,
+                resolve_target: None,
+                depth_slice:    None,
+                ops: wgpu::Operations
+                {
+                    load:  wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })];
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor
+            {
+                color_attachments: &attachments,
+                ..Default::default()
+            });
         // Defaults may be partial at registration; direct binding must complete the group.
         assert!(pipeline::bind(&context, &mut pass).is_err());
         pipeline::bind_with(
@@ -255,7 +278,7 @@ fn unified_context_defaults_materials_and_direct_drawing() {
             &[appearance.id().into(), stream_binding.id().into()],
             &mut pass,
         )
-        .unwrap();
+            .unwrap();
         pass.draw(0..3, 0..1);
     }
     frame.finish();
@@ -265,30 +288,33 @@ fn unified_context_defaults_materials_and_direct_drawing() {
         context: None, group: 0,
         entries: [5 => BindingResource::uniform(None, &[1.0_f32, 0., 0., 1.]).unwrap()],
     }
-    .unwrap();
+        .unwrap();
     let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
     {
         let (encoder, view) = frame.render_parts();
-        let attachments = [Some(wgpu::RenderPassColorAttachment {
-            view,
-            resolve_target: None,
-            depth_slice: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                store: wgpu::StoreOp::Store,
-            },
-        })];
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &attachments,
-            ..Default::default()
-        });
+        let attachments = [Some(wgpu::RenderPassColorAttachment
+            {
+                view,
+                resolve_target: None,
+                depth_slice:    None,
+                ops: wgpu::Operations
+                {
+                    load:  wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })];
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor
+            {
+                color_attachments: &attachments,
+                ..Default::default()
+            });
         assert!(object::draw(&object, &[replacement.id().into()], &mut pass).is_err());
         object::draw(
             &object,
             &[BindingUse::overriding(replacement.id())],
             &mut pass,
         )
-        .unwrap();
+            .unwrap();
     }
     assert_eq!(frame.finish().draw_calls, 1);
     assert_eq!(pixel(&output), [255, 0, 0, 255]);
@@ -296,9 +322,12 @@ fn unified_context_defaults_materials_and_direct_drawing() {
     drop(context);
     assert!(pipeline::get(pipeline_id).is_none());
 }
-fn custom_instances_and_ownership() {
+fn custom_instances_and_ownership()
+{
     let template = template().share();
-    let multiplier = velum::try_binding_set! { context: None, group: 0, entries: [5 => BindingResource::uniform(None, &[1.0_f32; 4]).unwrap()] }.unwrap().share();
+    let multiplier = velum::try_binding_set! { context: None, group: 0, entries: [5 => BindingResource::uniform(None, &[1.0_f32; 4]).unwrap()] }
+        .unwrap()
+        .share();
     let material =
         velum::try_material! { context: template.clone(), bindings: [multiplier.clone()] }
             .unwrap()
@@ -308,14 +337,14 @@ fn custom_instances_and_ownership() {
         .share();
     let stream =
         InstanceStream::upload(None, &[Tint([1., 0., 0., 1.]), Tint([0., 1., 0., 1.])]).unwrap();
-    let object = RenderObject::new(geometry.id(), material.id()).with_instances(stream, 1..2);
+    let object      = RenderObject::new(geometry.id(), material.id()).with_instances(stream, 1..2);
     let mut invalid = object.clone();
     invalid.instances = 0..3;
     assert!(object::prepare(&invalid, &[]).is_err());
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::DrawOrder);
     phase.push(object.clone());
     let texture = output(4, 4);
-    let report = render(&texture, phase);
+    let report  = render(&texture, phase);
     assert_eq!(pixel(&texture), [0, 255, 0, 255]);
     assert_eq!(
         (
@@ -334,30 +363,35 @@ fn custom_instances_and_ownership() {
             .unwrap_err_string()
             .contains("conflicting")
     );
-    assert!(object::prepare(&object, &[BindingUse::overriding(multiplier.id())]).is_err()); // common precedes material; substitution is per object
+    assert!(object::prepare(&object, &[BindingUse::overriding(multiplier.id())]).is_err());
+    // common precedes material; substitution is per object
     let mut overridden = object.clone();
     overridden
         .bindings
         .push(BindingUse::overriding(multiplier.id()));
     assert!(object::prepare(&overridden, &[]).is_ok());
     // Scene owners, without any external owner, survive removal in either order.
-    for reverse in [false, true] {
-        let owned_material = material::try_register(Material {
-            context: template.clone(),
-            bindings: vec![multiplier.clone()],
-        })
-        .unwrap()
-        .share();
+    for reverse in [false, true]
+    {
+        let owned_material = material::try_register(Material
+            {
+                context:  template.clone(),
+                bindings: vec![multiplier.clone()],
+            })
+            .unwrap()
+            .share();
         let owned_geometry = geometry::try_register(Geometry::generated(None, 0..3))
             .unwrap()
             .share();
-        let mid = owned_material.id();
-        let gid = owned_geometry.id();
+        let mid       = owned_material.id();
+        let gid       = owned_geometry.id();
         let mut velum = Velum::new();
-        let scene = || {
+        let scene = ||
+        {
             let mut data = RenderData::new();
             data.insert((owned_material.clone(), owned_geometry.clone()));
-            Scene {
+            Scene
+            {
                 renderer: velum::scene_renderer::renderer().build(),
                 data,
             }
@@ -366,7 +400,14 @@ fn custom_instances_and_ownership() {
         let b = velum.add_scene(scene());
         drop(owned_material);
         drop(owned_geometry);
-        let (first, last) = if reverse { (b, a) } else { (a, b) };
+        let (first, last) = if reverse
+        {
+            (b, a)
+        }
+        else
+        {
+            (a, b)
+        };
         velum.remove_scene(first).unwrap();
         assert!(material::get(mid).is_some());
         assert!(geometry::get(gid).is_some());
@@ -383,96 +424,128 @@ fn custom_instances_and_ownership() {
     drop(geometry);
 }
 
-fn sprite_kinds_and_stable_blending() {
+fn sprite_kinds_and_stable_blending()
+{
     use velum::backend::{RenderInstance, Sprite, texture};
     use velum::particle::modules::ParticleSpriteInstance;
-    let slots = standard::Slots {
+    let slots = standard::Slots
+    {
         instances: (3, 6),
-        camera: (0, 5),
-        texture: (1, 9),
-        sampler: (2, 4),
-        vertices: 0,
+        camera:    (0, 5),
+        texture:   (1, 9),
+        sampler:   (2, 4),
+        vertices:  0,
     };
     let cameras = standard::Cameras::new(None, slots.camera).unwrap();
     cameras
         .update(&velum::camera::Camera2D::new(), [4, 4], 1.)
         .unwrap();
     let geometry = geometry::try_mesh(None, &velum::geometry::create_rect_vertices().0).unwrap();
-    let output = output(4, 4);
-    for kind in 0..3 {
+    let output   = output(4, 4);
+    for kind in 0..3
+    {
         // Atlas case puts every category in one group, with distinct bindings.
-        let slots = if kind == 2 {
-            standard::Slots {
+        let slots = if kind
+            == 2
+        {
+            standard::Slots
+            {
                 instances: (0, 6),
-                texture: (0, 9),
-                sampler: (0, 4),
+                texture:   (0, 9),
+                sampler:   (0, 4),
                 ..slots
             }
-        } else {
+        }
+        else
+        {
             slots
         };
-        let raw = context::device(None).create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: wgpu::Extent3d {
-                width: 2,
-                height: 1,
-                depth_or_array_layers: if kind == 1 { 2 } else { 1 },
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let bytes = if kind == 1 {
+        let raw = context::device(None)
+            .create_texture(&wgpu::TextureDescriptor
+            {
+                label: None,
+                size: wgpu::Extent3d
+                {
+                    width:  2,
+                    height: 1,
+                    depth_or_array_layers: if kind
+                        == 1
+                    {
+                        2
+                    }
+                    else
+                    {
+                        1
+                    },
+                },
+                mip_level_count: 1,
+                sample_count:    1,
+                dimension:       wgpu::TextureDimension::D2,
+                format:          wgpu::TextureFormat::Rgba8Unorm,
+                usage:           wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats:    &[],
+            });
+        let bytes = if kind
+            == 1
+        {
             vec![
                 255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255,
             ]
-        } else {
+        }
+        else
+        {
             vec![255, 0, 0, 255, 0, 0, 255, 255]
         };
-        context::queue(None).write_texture(
+        context::queue(None)
+            .write_texture(
             raw.as_image_copy(),
             &bytes,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(8),
+            wgpu::TexelCopyBufferLayout
+            {
+                offset:         0,
+                bytes_per_row:  Some(8),
                 rows_per_image: Some(1),
             },
             raw.size(),
         );
-        let (owner, sprite) = match kind {
-            0 => {
+        let (owner, sprite) = match kind
+        {
+            0 =>
+            {
                 let (owner, _) = texture::register_texture(None, raw);
-                let sprite = Sprite::Separate {
+                let sprite = Sprite::Separate
+                {
                     texture: owner.id(),
                     indices: 0..6,
                 };
                 (owner, sprite)
             }
-            1 => {
+            1 =>
+            {
                 let (owner, _) = texture::register_texture_array(
                     None,
                     texture::Texture::with_view(
                         raw,
-                        &wgpu::TextureViewDescriptor {
+                        &wgpu::TextureViewDescriptor
+                        {
                             dimension: Some(wgpu::TextureViewDimension::D2Array),
                             ..Default::default()
                         },
                     ),
                 )
-                .unwrap();
-                let sprite = Sprite::Animated {
-                    texture: owner.id(),
-                    layers: 0..2,
+                    .unwrap();
+                let sprite = Sprite::Animated
+                {
+                    texture:       owner.id(),
+                    layers:        0..2,
                     current_layer: 1,
-                    elapsed: 0.,
-                    indices: 0..6,
+                    elapsed:       0.,
+                    indices:       0..6,
                 };
                 (owner, sprite)
             }
-            _ => {
+            _ =>
+            {
                 let (owner, regions) = texture::register_atlas(
                     None,
                     raw,
@@ -481,9 +554,10 @@ fn sprite_kinds_and_stable_blending() {
                         uv_max: [1., 1.],
                     }],
                 );
-                let sprite = Sprite::Atlas {
+                let sprite = Sprite::Atlas
+                {
                     texture: owner.id(),
-                    region: regions[0],
+                    region:  regions[0],
                     indices: 0..6,
                 };
                 (owner, sprite)
@@ -497,14 +571,16 @@ fn sprite_kinds_and_stable_blending() {
             None,
             None,
         )
-        .unwrap()
-        .share();
+            .unwrap()
+            .share();
         let material = standard::try_sprite_material(template, owner.share(), slots).unwrap();
-        let instances = [ParticleSpriteInstance {
+        let instances = [ParticleSpriteInstance
+        {
             sprite,
-            render: RenderInstance {
-                color: [1.; 4],
-                scale: [100.; 2],
+            render: RenderInstance
+            {
+                color:  [1.; 4],
+                scale:  [100.; 2],
                 uv_max: [1.; 2],
                 ..bytemuck::Zeroable::zeroed()
             },
@@ -518,14 +594,21 @@ fn sprite_kinds_and_stable_blending() {
             &mut phase,
             |_| Ok(material.id()),
         )
-        .unwrap();
+            .unwrap();
         render(&output, phase);
         let color = pixel(&output);
-        if kind == 1 {
+        if kind
+            == 1
+        {
             assert_eq!(color, [0, 255, 0, 255]);
-        } else if kind == 2 {
+        }
+        else if kind
+            == 2
+        {
             assert_eq!(color, [0, 0, 255, 255]);
-        } else {
+        }
+        else
+        {
             assert_eq!(color[3], 255);
         }
     }
@@ -536,18 +619,20 @@ fn sprite_kinds_and_stable_blending() {
         .clone();
     desc.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
     let template = pipeline::try_register(desc, vec![]).unwrap().share();
-    let set = bindings::try_register(BindingSet {
-        context: None,
-        group: 0,
-        entries: vec![(5, BindingResource::uniform(None, &[1.0_f32; 4]).unwrap())],
-    })
-    .unwrap()
-    .share();
-    let material = material::try_register(Material {
-        context: template,
-        bindings: vec![set],
-    })
-    .unwrap();
+    let set = bindings::try_register(BindingSet
+        {
+            context: None,
+            group:   0,
+            entries: vec![(5, BindingResource::uniform(None, &[1.0_f32; 4]).unwrap())],
+        })
+        .unwrap()
+        .share();
+    let material = material::try_register(Material
+        {
+            context:  template,
+            bindings: vec![set],
+        })
+        .unwrap();
     let geometry = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
     let stream = InstanceStream::upload(
         None,
@@ -557,20 +642,39 @@ fn sprite_kinds_and_stable_blending() {
             Tint([0., 0., 1., 0.5]),
         ],
     )
-    .unwrap();
+        .unwrap();
     for (policy, expected, draws) in [
         (SortPolicy::PreserveOrder, [32, 64, 128, 255], 1),
         (SortPolicy::DrawOrder, [64, 32, 128, 255], 3),
         (SortPolicy::BackToFront, [32, 128, 64, 255], 3),
         (SortPolicy::FrontToBack, [64, 32, 128, 255], 3),
-    ] {
+    ]
+    {
         let mut phase = RenderPhase::new(PhaseId::OPAQUE, policy);
-        for i in 0..3 {
+        for i in 0..3
+        {
             let mut object = RenderObject::new(geometry.id(), material.id())
                 .with_instances(stream.clone(), i..i + 1);
-            object.sort_key = DrawSortKey {
-                draw_order: if i == 1 { 1 } else { 2 },
-                depth: if i == 1 { 0.1 } else { 0.9 },
+            object.sort_key = DrawSortKey
+            {
+                draw_order: if i
+                    == 1
+                {
+                    1
+                }
+                else
+                {
+                    2
+                },
+                depth: if i
+                    == 1
+                {
+                    0.1
+                }
+                else
+                {
+                    0.9
+                },
             };
             phase.push(object);
         }
@@ -587,50 +691,62 @@ fn sprite_kinds_and_stable_blending() {
     }
 }
 
-fn frame_leases_and_contexts() {
+fn frame_leases_and_contexts()
+{
     let mut desc = pipeline::get(template().id())
         .unwrap()
         .description()
         .clone();
     desc.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
     let template = pipeline::try_register(desc, vec![]).unwrap().share();
-    let set = bindings::try_register(BindingSet {
-        context: None,
-        group: 0,
-        entries: vec![(5, BindingResource::uniform(None, &[1.0_f32; 4]).unwrap())],
-    })
-    .unwrap()
-    .share();
-    let material = material::try_register(Material {
-        context: template,
-        bindings: vec![set],
-    })
-    .unwrap();
-    let geometry = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
-    let output = output(4, 4);
+    let set = bindings::try_register(BindingSet
+        {
+            context: None,
+            group:   0,
+            entries: vec![(5, BindingResource::uniform(None, &[1.0_f32; 4]).unwrap())],
+        })
+        .unwrap()
+        .share();
+    let material = material::try_register(Material
+        {
+            context:  template,
+            bindings: vec![set],
+        })
+        .unwrap();
+    let geometry  = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
+    let output    = output(4, 4);
     let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
     let mut first = None;
-    for color in [[1., 0., 0., 0.5], [0., 1., 0., 0.5]] {
+    for color in [[1., 0., 0., 0.5], [0., 1., 0., 0.5]]
+    {
         let stream = InstanceStream::upload(None, &[Tint(color)]).unwrap();
         let region = stream.region().raw_region().1;
-        if let Some(ref previous) = first {
+        if let Some(ref previous) = first
+        {
             assert_ne!(
                 previous, &region,
                 "previous pass must retain its allocation"
             );
-        } else {
+        }
+        else
+        {
             first = Some(region);
         }
         let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
         phase.push(RenderObject::new(geometry.id(), material.id()).with_instances(stream, 0..1));
         let (encoder, view) = frame.render_parts();
         let mut pass = pass::RenderPassBuilder::new()
-            .with_color_attachment(view, |a| {
-                a.with_load_op(if color[0] == 1. {
-                    wgpu::LoadOp::Clear(wgpu::Color::BLACK)
-                } else {
-                    wgpu::LoadOp::Load
-                })
+            .with_color_attachment(view, |a|
+            {
+                a.with_load_op(if color[0]
+                    == 1.
+                    {
+                        wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                    }
+                    else
+                    {
+                        wgpu::LoadOp::Load
+                    })
             })
             .begin(encoder);
         phase.execute(&mut pass).unwrap();
@@ -647,7 +763,8 @@ fn frame_leases_and_contexts() {
     let shader=velum::backend::try_shader(Some(ctx.id()),"explicit context",r#"
 @vertex fn vs_main(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {var p=array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));return vec4f(p[i],0.,1.);}
 @fragment fn fs_main()->@location(0) vec4f {return vec4f(0.,0.,1.,1.);}
-"#).unwrap();
+"#)
+        .unwrap();
     let template = pipeline::try_register(
         PipelineDescriptor::fullscreen(
             Some(ctx.id()),
@@ -657,20 +774,22 @@ fn frame_leases_and_contexts() {
         ),
         vec![],
     )
-    .unwrap()
-    .share();
-    let material = material::try_register(Material {
-        context: template,
-        bindings: vec![],
-    })
-    .unwrap();
+        .unwrap()
+        .share();
+    let material = material::try_register(Material
+        {
+            context:  template,
+            bindings: vec![],
+        })
+        .unwrap();
     let geometry = geometry::try_register(Geometry::generated(Some(ctx.id()), 0..3)).unwrap();
     let mut frame =
         OffscreenFrame::new(Some(ctx.id()), output.create_view(&Default::default())).unwrap();
     {
         let (encoder, view) = frame.render_parts();
         let mut pass = pass::RenderPassBuilder::new()
-            .with_color_attachment(view, |a| {
+            .with_color_attachment(view, |a|
+            {
                 a.with_load_op(wgpu::LoadOp::Clear(wgpu::Color::BLACK))
             })
             .begin(encoder);
@@ -679,33 +798,35 @@ fn frame_leases_and_contexts() {
             &[],
             &mut pass,
         )
-        .unwrap();
+            .unwrap();
     }
     frame.finish();
     assert_eq!(pixel(&output), [0, 0, 255, 255]);
     let context_id = Some(ctx.id());
-    let buffer = buffer::storage::<u32>(context_id, 4).unwrap();
+    let buffer     = buffer::storage::<u32>(context_id, 4).unwrap();
     assert_eq!(buffer.context_id(), context_id);
-    let descriptor = target::RenderTargetDescriptor {
+    let descriptor = target::RenderTargetDescriptor
+    {
         label: "context-scoped target",
-        size: target::TargetSize::Window {
-            width: 4,
+        size: target::TargetSize::Window
+        {
+            width:  4,
             height: 4,
         },
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        format:       wgpu::TextureFormat::Rgba8Unorm,
+        usage:        wgpu::TextureUsages::TEXTURE_BINDING,
         sample_count: 1,
     };
-    let default_target = target::register(None, descriptor);
+    let default_target  = target::register(None, descriptor);
     let explicit_target = target::register(context_id, descriptor);
     target::resize_window_targets(context_id, [8, 8]);
     assert_eq!(target::get(default_target.id()).unwrap().size(), [4, 4]);
     let resized = target::get(explicit_target.id()).unwrap();
     assert_eq!(resized.size(), [8, 8]);
     assert_eq!(resized.context_id(), context_id);
-    let raw = texture::TextureBuilder::new().build_in(context_id);
+    let raw        = texture::TextureBuilder::new().build_in(context_id);
     let (image, _) = texture::register_texture(context_id, raw);
-    let image_id = image.id();
+    let image_id   = image.id();
     assert_eq!(image_id.context_id(), context_id);
     assert!(texture::get(image_id).is_some());
     let image = image.share();
@@ -746,33 +867,40 @@ fn frame_leases_and_contexts() {
     let replacement = context::register(context::device(None), context::queue(None));
     assert!(context::try_context(Some(replacement.id())).is_some());
 }
-trait ErrorText {
+trait ErrorText
+{
     fn unwrap_err_string(self) -> String;
 }
-impl<T> ErrorText for RenderResult<T> {
-    fn unwrap_err_string(self) -> String {
+impl<T> ErrorText for RenderResult<T>
+{
+    fn unwrap_err_string(self) -> String
+    {
         self.err().expect("expected error").to_string()
     }
 }
 
-fn dynamic_bindings_and_transactional_updates() {
+fn dynamic_bindings_and_transactional_updates()
+{
     let buffer = buffer::uniform::<[f32; 4]>(None, 64).unwrap().share();
     let region = BufferRegion::from_shared(buffer).unwrap();
-    let set = bindings::try_register(BindingSet {
-        context: None,
-        group: 0,
-        entries: vec![(
+    let set = bindings::try_register(BindingSet
+        {
+            context: None,
+            group:   0,
+            entries: vec![(
             4,
             BindingResource::Buffer {
                 region: region.clone(),
                 size: 16,
             },
         )],
-    })
-    .unwrap();
+        })
+        .unwrap();
     let schema = velum::binding_schema! { 0 => [bindings::buffer_entry(4, wgpu::ShaderStages::COMPUTE, wgpu::BufferBindingType::Uniform, 16, true)] };
-    let shader = velum::backend::try_shader(None, "dynamic", "@group(0) @binding(4) var<uniform> x:vec4f; @compute @workgroup_size(1) fn cs_main() { let y=x; }").unwrap();
-    let ctx = velum::try_compute_context! { context: None, shader: ShaderEntry::new(shader, "cs_main"), schema: schema }.unwrap();
+    let shader = velum::backend::try_shader(None, "dynamic", "@group(0) @binding(4) var<uniform> x:vec4f; @compute @workgroup_size(1) fn cs_main() { let y=x; }")
+        .unwrap();
+    let ctx = velum::try_compute_context! { context: None, shader: ShaderEntry::new(shader, "cs_main"), schema: schema }
+        .unwrap();
     let mut encoder = context::device(None).create_command_encoder(&Default::default());
     {
         let mut pass = encoder.begin_compute_pass(&Default::default());
@@ -800,15 +928,16 @@ fn dynamic_bindings_and_transactional_updates() {
             [1; 3],
             &mut pass,
         )
-        .unwrap();
+            .unwrap();
     }
     context::queue(None).submit([encoder.finish()]);
     velum::backend::submitted();
     let result = bindings::try_update(
         set.id(),
-        BindingSet {
+        BindingSet
+        {
             context: None,
-            group: 0,
+            group:   0,
             entries: vec![
                 (4, BindingResource::buffer(region.clone())),
                 (4, BindingResource::buffer(region)),
@@ -818,22 +947,24 @@ fn dynamic_bindings_and_transactional_updates() {
     assert!(result.is_err());
     assert_eq!(bindings::get(set.id()).unwrap().entries.len(), 1);
 }
-fn graphics_dynamic_offsets() {
+fn graphics_dynamic_offsets()
+{
     let alignment = context::device(None)
         .limits()
         .min_uniform_buffer_offset_alignment as u64;
     let _prefix = buffer::uniform::<[f32; 4]>(None, 1).unwrap();
-    let buffer = buffer::uniform::<[f32; 4]>(None, (alignment + 16).div_ceil(16)).unwrap();
+    let buffer  = buffer::uniform::<[f32; 4]>(None, (alignment + 16).div_ceil(16)).unwrap();
     buffer::write_buffer(&buffer, 0, &[[1., 0., 0., 1.]]);
     buffer::write_buffer(&buffer, alignment, &[[0., 1., 0., 1.]]);
     let region = BufferRegion::from_shared(buffer.share()).unwrap();
     assert!(region.raw_region().1.start > 0);
-    let set = bindings::try_register(BindingSet {
-        context: None,
-        group: 2,
-        entries: vec![(7, BindingResource::Buffer { region, size: 16 })],
-    })
-    .unwrap();
+    let set = bindings::try_register(BindingSet
+        {
+            context: None,
+            group:   2,
+            entries: vec![(7, BindingResource::Buffer { region, size: 16 })],
+        })
+        .unwrap();
     let shader = velum::backend::try_shader(
         None,
         "graphics dynamic offsets",
@@ -846,7 +977,7 @@ fn graphics_dynamic_offsets() {
 @fragment fn fs_main()->@location(0) vec4f {return color;}
 "#,
     )
-    .unwrap();
+        .unwrap();
     let mut description = PipelineDescriptor::fullscreen(
         None,
         "graphics dynamic offsets",
@@ -855,12 +986,13 @@ fn graphics_dynamic_offsets() {
     );
     description.schema = velum::binding_schema! { 2 => [bindings::buffer_entry(7, wgpu::ShaderStages::FRAGMENT, wgpu::BufferBindingType::Uniform, 16, true)] };
     let template = pipeline::try_register(description, vec![]).unwrap().share();
-    let material = material::try_register(Material {
-        context: template,
-        bindings: vec![],
-    })
-    .unwrap();
-    let geometry = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
+    let material = material::try_register(Material
+        {
+            context:  template,
+            bindings: vec![],
+        })
+        .unwrap();
+    let geometry   = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
     let mut object = RenderObject::new(geometry.id(), material.id());
     object
         .bindings
@@ -872,7 +1004,8 @@ fn graphics_dynamic_offsets() {
     assert_eq!(pixel(&texture), [0, 255, 0, 255]);
 }
 
-fn geometry_regions_and_vertex_instances() {
+fn geometry_regions_and_vertex_instances()
+{
     let poison = buffer::vertex::<[f32; 2]>(None, 3).unwrap();
     buffer::write_buffer(&poison, 0, &[[100.; 2]; 3]);
     let vertices = buffer::vertex::<[f32; 2]>(None, 3).unwrap();
@@ -882,25 +1015,29 @@ fn geometry_regions_and_vertex_instances() {
     let region = BufferRegion::from_shared(vertices.share()).unwrap();
     assert!(region.raw_region().1.start > 0);
     assert!(region.subregion(0..region.len() + 1).is_err());
-    let geometry = geometry::try_register(Geometry {
-        context: None,
-        vertices: vec![VertexBuffer { slot: 2, region }],
-        indices: Some(IndexBuffer {
-            region: BufferRegion::from_shared(indices.share()).unwrap(),
-            format: wgpu::IndexFormat::Uint16,
-        }),
-        elements: 3..6,
-        base_vertex: 0,
-    })
-    .unwrap();
+    let geometry = geometry::try_register(Geometry
+        {
+            context:  None,
+            vertices: vec![VertexBuffer { slot: 2, region }],
+            indices: Some(IndexBuffer
+                {
+                    region: BufferRegion::from_shared(indices.share()).unwrap(),
+                    format: wgpu::IndexFormat::Uint16,
+                }),
+            elements:    3..6,
+            base_vertex: 0,
+        })
+        .unwrap();
     let shader = velum::backend::try_shader(None, "vertex instances", r#"
 struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
 @vertex fn vs_main(@location(4) p:vec2f, @location(8) color:vec4f)->Out {return Out(vec4f(p,0.,1.),color);}
 @fragment fn fs_main(o:Out)->@location(0) vec4f {return o.color;}
-"#).unwrap();
-    let layout = VertexLayout {
-        stride: 16,
-        step_mode: wgpu::VertexStepMode::Instance,
+"#)
+        .unwrap();
+    let layout = VertexLayout
+    {
+        stride:     16,
+        step_mode:  wgpu::VertexStepMode::Instance,
         attributes: wgpu::vertex_attr_array![8 => Float32x4].to_vec(),
     };
     let mut desc = PipelineDescriptor::fullscreen(
@@ -920,18 +1057,23 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         Some(layout.clone()),
     ];
     let template = pipeline::try_register(desc, vec![]).unwrap().share();
-    let material = material::try_register(Material {
-        context: template,
-        bindings: vec![],
-    })
-    .unwrap();
+    let material = material::try_register(Material
+        {
+            context:  template,
+            bindings: vec![],
+        })
+        .unwrap();
     let stream = InstanceStream::upload_as(
         None,
         &[[0.0_f32, 0., 1., 1.]],
-        InstanceBinding::Vertex { slot: 3, layout },
+        InstanceBinding::Vertex
+        {
+            slot: 3,
+            layout
+        },
     )
-    .unwrap();
-    let object = RenderObject::new(geometry.id(), material.id()).with_instances(stream, 0..1);
+        .unwrap();
+    let object    = RenderObject::new(geometry.id(), material.id()).with_instances(stream, 0..1);
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     phase.push(object);
     let texture = output(4, 4);
@@ -943,13 +1085,15 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
     assert_eq!(geometry::get(geometry.id()).unwrap().elements, 3..6);
 }
 
-fn standard_materials_particles_and_cameras() {
-    let slots = standard::Slots {
+fn standard_materials_particles_and_cameras()
+{
+    let slots = standard::Slots
+    {
         instances: (3, 6),
-        camera: (0, 5),
-        texture: (1, 9),
-        sampler: (2, 4),
-        vertices: 0,
+        camera:    (0, 5),
+        texture:   (1, 9),
+        sampler:   (2, 4),
+        vertices:  0,
     };
     let shape = standard::try_context(
         None,
@@ -959,8 +1103,8 @@ fn standard_materials_particles_and_cameras() {
         Some(wgpu::BlendState::ALPHA_BLENDING),
         None,
     )
-    .unwrap()
-    .share();
+        .unwrap()
+        .share();
     let _sprite = standard::try_context(
         None,
         wgpu::TextureFormat::Rgba8Unorm,
@@ -969,7 +1113,7 @@ fn standard_materials_particles_and_cameras() {
         Some(wgpu::BlendState::ALPHA_BLENDING),
         None,
     )
-    .unwrap();
+        .unwrap();
     let _array = standard::try_context(
         None,
         wgpu::TextureFormat::Rgba8Unorm,
@@ -978,12 +1122,13 @@ fn standard_materials_particles_and_cameras() {
         Some(wgpu::BlendState::ALPHA_BLENDING),
         None,
     )
-    .unwrap();
-    let material = material::try_register(Material {
-        context: shape,
-        bindings: vec![],
-    })
-    .unwrap();
+        .unwrap();
+    let material = material::try_register(Material
+        {
+            context:  shape,
+            bindings: vec![],
+        })
+        .unwrap();
     let cameras = standard::Cameras::new(None, slots.camera).unwrap();
     cameras
         .update(&velum::camera::Camera2D::new(), [4, 4], 2.0)
@@ -991,12 +1136,14 @@ fn standard_materials_particles_and_cameras() {
     let mesh =
         velum::backend::shape::register(None, velum::geometry::create_rect_vertices().0).share();
     let geometry = velum::backend::shape::geometry(mesh.id()).unwrap();
-    let particles = [velum::particle::modules::ParticleShapeInstance {
+    let particles = [velum::particle::modules::ParticleShapeInstance
+    {
         mesh: mesh.id(),
-        render: velum::backend::RenderInstance {
-            color: [1., 0., 0., 1.],
+        render: velum::backend::RenderInstance
+        {
+            color:  [1., 0., 0., 1.],
             offset: [0.; 2],
-            scale: [100.; 2],
+            scale:  [100.; 2],
             ..bytemuck::Zeroable::zeroed()
         },
     }];
@@ -1008,34 +1155,39 @@ fn standard_materials_particles_and_cameras() {
         slots.instance_binding(),
         &mut phase,
     )
-    .unwrap();
-    drop(mesh); // The explicitly shared geometry retains its allocations.
+        .unwrap();
+    drop(mesh);
+    // The explicitly shared geometry retains its allocations.
     let texture = output(4, 4);
     render(&texture, phase);
     assert_eq!(pixel(&texture), [255, 0, 0, 255]);
     drop(geometry);
 }
-fn target_revisions() {
+fn target_revisions()
+{
     use velum::backend::target;
     let target = target::register(
         None,
-        target::RenderTargetDescriptor {
+        target::RenderTargetDescriptor
+        {
             label: "resize",
-            size: target::TargetSize::Window {
-                width: 2,
+            size: target::TargetSize::Window
+            {
+                width:  2,
                 height: 2,
             },
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            format:       wgpu::TextureFormat::Rgba8Unorm,
+            usage:        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             sample_count: 1,
         },
     )
-    .share();
+        .share();
     let shader = velum::backend::try_shader(None, "resize sampling", r#"
 @group(3) @binding(11) var t:texture_2d<f32>;
 @vertex fn vs_main(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {var p=array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));return vec4f(p[i],0.,1.);}
 @fragment fn fs_main()->@location(0) vec4f {return textureLoad(t,vec2i(0),0);}
-"#).unwrap();
+"#)
+        .unwrap();
     let mut desc = PipelineDescriptor::fullscreen(
         None,
         "resize sampling",
@@ -1044,29 +1196,34 @@ fn target_revisions() {
     );
     desc.schema = velum::binding_schema! {3 => [BindingEntry {binding:11, visibility:wgpu::ShaderStages::FRAGMENT,ty:wgpu::BindingType::Texture {sample_type:wgpu::TextureSampleType::Float {filterable:true}, view_dimension:wgpu::TextureViewDimension::D2,multisampled:false},count:None}]};
     let template = pipeline::try_register(desc, vec![]).unwrap().share();
-    let set = bindings::try_register(BindingSet {
-        context: None,
-        group: 3,
-        entries: vec![(11, BindingResource::Target(target.clone()))],
-    })
-    .unwrap()
-    .share();
-    let material = material::try_register(Material {
-        context: template,
-        bindings: vec![set],
-    })
-    .unwrap();
+    let set = bindings::try_register(BindingSet
+        {
+            context: None,
+            group:   3,
+            entries: vec![(11, BindingResource::Target(target.clone()))],
+        })
+        .unwrap()
+        .share();
+    let material = material::try_register(Material
+        {
+            context:  template,
+            bindings: vec![set],
+        })
+        .unwrap();
     let geometry = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
-    let texture = output(4, 4);
-    for (size, color) in [(2, [255, 0, 0, 255]), (4, [0, 255, 0, 255])] {
+    let texture  = output(4, 4);
+    for (size, color) in [(2, [255, 0, 0, 255]), (4, [0, 255, 0, 255])]
+    {
         target::resize_window_targets(None, [size, size]);
         let raw = target::get(target.id()).unwrap();
-        context::queue(None).write_texture(
+        context::queue(None)
+            .write_texture(
             raw.texture().as_raw().as_image_copy(),
             &color.repeat((size * size) as usize),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(size * 4),
+            wgpu::TexelCopyBufferLayout
+            {
+                offset:         0,
+                bytes_per_row:  Some(size * 4),
                 rows_per_image: None,
             },
             raw.texture().as_raw().size(),
@@ -1078,25 +1235,28 @@ fn target_revisions() {
     }
     assert_eq!(target::get(target.id()).unwrap().revision(), 1);
 }
-fn compute_and_abandon() {
-    let shader = velum::backend::try_shader(None, "compute", "@group(2) @binding(9) var<storage,read_write> x:array<u32>; @compute @workgroup_size(1) fn cs_main(){x[0]=42u;}").unwrap();
+fn compute_and_abandon()
+{
+    let shader = velum::backend::try_shader(None, "compute", "@group(2) @binding(9) var<storage,read_write> x:array<u32>; @compute @workgroup_size(1) fn cs_main(){x[0]=42u;}")
+        .unwrap();
     let schema = velum::binding_schema! {2 => [bindings::buffer_entry(9,wgpu::ShaderStages::COMPUTE,wgpu::BufferBindingType::Storage {read_only:false},4,false)]};
     let ctx = velum::compute_context! {context:None,shader:ShaderEntry::new(shader,"cs_main"),schema:schema};
     let buffer = buffer::storage_rw::<u32>(None, 1).unwrap().share();
-    let set = bindings::try_register(BindingSet {
-        context: None,
-        group: 2,
-        entries: vec![(
+    let set = bindings::try_register(BindingSet
+        {
+            context: None,
+            group:   2,
+            entries: vec![(
             9,
             BindingResource::buffer(BufferRegion::from_shared(buffer).unwrap()),
         )],
-    })
-    .unwrap();
-    let texture = output(4, 4);
+        })
+        .unwrap();
+    let texture   = output(4, 4);
     let mut frame = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
     {
         let (encoder, _) = frame.render_parts();
-        let mut pass = encoder.begin_compute_pass(&Default::default());
+        let mut pass     = encoder.begin_compute_pass(&Default::default());
         pipeline::dispatch(&ctx, &[set.id().into()], [1; 3], &mut pass).unwrap();
     }
     drop(frame);
@@ -1107,41 +1267,49 @@ fn compute_and_abandon() {
     drop(frame);
 }
 
-fn compute_storage_texture_and_text_cleanup() {
-    let texture = context::device(None).create_texture(&wgpu::TextureDescriptor {
-        label: None,
-        size: wgpu::Extent3d {
-            width: 4,
-            height: 4,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::STORAGE_BINDING
-            | wgpu::TextureUsages::COPY_SRC
-            | wgpu::TextureUsages::RENDER_ATTACHMENT,
-        view_formats: &[],
-    });
+fn compute_storage_texture_and_text_cleanup()
+{
+    let texture = context::device(None)
+        .create_texture(&wgpu::TextureDescriptor
+        {
+            label: None,
+            size: wgpu::Extent3d
+            {
+                width:                 4,
+                height:                4,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count:    1,
+            dimension:       wgpu::TextureDimension::D2,
+            format:          wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::STORAGE_BINDING
+                   | wgpu::TextureUsages::COPY_SRC
+                   | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
     let shader=velum::backend::try_shader(None,"storage texture",r#"
 @group(2) @binding(9) var image:texture_storage_2d<rgba8unorm,write>;
 @compute @workgroup_size(1) fn cs_main(@builtin(global_invocation_id) id:vec3u) {textureStore(image,vec2i(id.xy),vec4f(1.,0.,1.,1.));}
-"#).unwrap();
+"#)
+        .unwrap();
     let schema = velum::binding_schema! {2 => [BindingEntry {binding:9,visibility:wgpu::ShaderStages::COMPUTE,ty:wgpu::BindingType::StorageTexture {access:wgpu::StorageTextureAccess::WriteOnly,format:wgpu::TextureFormat::Rgba8Unorm,view_dimension:wgpu::TextureViewDimension::D2},count:None}]};
-    let context=velum::try_compute_context! {context:None,shader:ShaderEntry::new(shader,"cs_main"),schema:schema}.unwrap();
+    let context=velum::try_compute_context! {context:None,shader:ShaderEntry::new(shader,"cs_main"),schema:schema}
+        .unwrap();
     let context = velum::backend::pipeline::compute::register(context);
-    let bindings=velum::try_binding_set! {context:None,group:2,entries:[9 => BindingResource::Texture(texture.create_view(&Default::default()))]}.unwrap();
+    let bindings=velum::try_binding_set! {context:None,group:2,entries:[9 => BindingResource::Texture(texture.create_view(&Default::default()))]}
+        .unwrap();
     let mut renderer = velum::SceneRenderer::new();
     renderer.add_pass(pass::compute(
-        Some("Compute test"),
-        TextureWriteOperation {
-            context: context.id(),
-            bindings: bindings.id(),
-        },
-        true,
-    ));
-    let mut data = RenderData::new();
+            Some("Compute test"),
+            TextureWriteOperation
+            {
+                context:  context.id(),
+                bindings: bindings.id(),
+            },
+            true,
+        ));
+    let mut data  = RenderData::new();
     let mut frame = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
     frame.execute(&mut renderer, &mut data).unwrap();
     let report = frame.finish();
@@ -1157,40 +1325,43 @@ fn compute_storage_texture_and_text_cleanup() {
 
     use velum::backend::text;
     text::init(wgpu::TextureFormat::Rgba8Unorm).unwrap();
-    let label = text::register(text::TextDescription {
-        content: "Velum",
-        font_size: 12.,
-        line_height: 16.,
-        ..Default::default()
-    })
-    .unwrap();
-    let batch = text::create_batch().unwrap();
+    let label = text::register(text::TextDescription
+        {
+            content:     "Velum",
+            font_size:   12.,
+            line_height: 16.,
+            ..Default::default()
+        })
+        .unwrap();
+    let batch        = text::create_batch().unwrap();
     let second_batch = text::create_batch().unwrap();
-    let instance = text::Text::new(label.id(), text::TextSpace::Screen);
-    let camera = velum::camera::Camera2D::new();
-    let abandoned = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
+    let instance     = text::Text::new(label.id(), text::TextSpace::Screen);
+    let camera       = velum::camera::Camera2D::new();
+    let abandoned    = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
     text::prepare(
         batch.id(),
         &[instance],
-        &text::TextView {
-            resolution: [4, 4],
+        &text::TextView
+        {
+            resolution:   [4, 4],
             scale_factor: 2.,
-            camera: &camera,
+            camera:       &camera,
         },
     )
-    .unwrap();
+        .unwrap();
     drop(abandoned);
     let mut next = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
     text::prepare(
         batch.id(),
         &[instance],
-        &text::TextView {
-            resolution: [4, 4],
+        &text::TextView
+        {
+            resolution:   [4, 4],
             scale_factor: 2.,
-            camera: &camera,
+            camera:       &camera,
         },
     )
-    .unwrap();
+        .unwrap();
     assert!(matches!(
         text::prepare(
             batch.id(),
@@ -1206,13 +1377,14 @@ fn compute_storage_texture_and_text_cleanup() {
     text::prepare(
         second_batch.id(),
         &[instance],
-        &text::TextView {
-            resolution: [4, 4],
+        &text::TextView
+        {
+            resolution:   [4, 4],
             scale_factor: 1.,
-            camera: &camera,
+            camera:       &camera,
         },
     )
-    .unwrap();
+        .unwrap();
     {
         let (encoder, view) = next.render_parts();
         let mut pass = pass::RenderPassBuilder::new()
@@ -1232,18 +1404,20 @@ fn compute_storage_texture_and_text_cleanup() {
         text::draw(second_batch.id(), &mut pass).unwrap();
     }
     let stale = second_batch.id();
-    drop(second_batch); // Pending batch remains alive through submission.
+    drop(second_batch);
+    // Pending batch remains alive through submission.
     assert_eq!(next.finish().text_draws, 2);
     text::prepare(
         batch.id(),
         &[instance],
-        &text::TextView {
-            resolution: [4, 4],
+        &text::TextView
+        {
+            resolution:   [4, 4],
             scale_factor: 1.,
-            camera: &camera,
+            camera:       &camera,
         },
     )
-    .unwrap();
+        .unwrap();
     text::discard();
     assert!(matches!(
         text::remove_batch(stale),

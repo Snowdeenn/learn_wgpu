@@ -24,14 +24,17 @@ pub use context::*;
 use crate::backend::context as gpu_context;
 
 #[derive(Debug)]
-enum Layout<'a> {
+enum Layout<'a>
+{
     Descriptor(wgpu::PipelineLayoutDescriptor<'a>),
     Created(&'a wgpu::PipelineLayout),
 }
 
 /// Types that may be directly converted into a pipeline layout descriptor.
-pub trait IntoPipelineLayoutDescriptor<'a> {
+pub trait IntoPipelineLayoutDescriptor<'a>
+{
     /// Convert the type into a pipeline layout descriptor.
+
     fn into_pipeline_layout_descriptor(self) -> wgpu::PipelineLayoutDescriptor<'a>;
 }
 
@@ -39,172 +42,203 @@ pub trait IntoPipelineLayoutDescriptor<'a> {
 ///
 /// We've attempted to provide a suite of reasonable defaults in the case that none are provided.
 #[derive(Debug)]
-pub struct RenderPipelineBuilder<'a> {
-    label: Option<&'a str>,
-    layout: Layout<'a>,
-    vs_mod: &'a wgpu::ShaderModule,
-    fs_mod: Option<&'a wgpu::ShaderModule>,
+pub struct RenderPipelineBuilder<'a>
+{
+    label:          Option<&'a str>,
+    layout:         Layout<'a>,
+    vs_mod:         &'a wgpu::ShaderModule,
+    fs_mod:         Option<&'a wgpu::ShaderModule>,
     vs_entry_point: &'a str,
     fs_entry_point: &'a str,
-    primitive: wgpu::PrimitiveState,
-    color_state: Option<wgpu::ColorTargetState>,
-    color_states: &'a [Option<wgpu::ColorTargetState>],
-    depth_stencil: Option<wgpu::DepthStencilState>,
+    primitive:      wgpu::PrimitiveState,
+    color_state:    Option<wgpu::ColorTargetState>,
+    color_states:   &'a [Option<wgpu::ColorTargetState>],
+    depth_stencil:  Option<wgpu::DepthStencilState>,
     vertex_buffers: Vec<wgpu::VertexBufferLayout<'static>>,
-    multisample: wgpu::MultisampleState,
+    multisample:    wgpu::MultisampleState,
 }
 
-impl<'a> RenderPipelineBuilder<'a> {
+impl<'a> RenderPipelineBuilder<'a>
+{
     // The default entry point used for shaders when unspecified.
     pub const DEFAULT_SHADER_ENTRY_POINT: &'static str = "vs_main";
 
     // Primitive state.
-    pub const DEFAULT_FRONT_FACE: wgpu::FrontFace = wgpu::FrontFace::Ccw;
-    pub const DEFAULT_CULL_MODE: Option<wgpu::Face> = None;
-    pub const DEFAULT_POLYGON_MODE: wgpu::PolygonMode = wgpu::PolygonMode::Fill;
+    pub const DEFAULT_FRONT_FACE:   wgpu::FrontFace    = wgpu::FrontFace::Ccw;
+    pub const DEFAULT_CULL_MODE:    Option<wgpu::Face> = None;
+    pub const DEFAULT_POLYGON_MODE: wgpu::PolygonMode  = wgpu::PolygonMode::Fill;
     pub const DEFAULT_PRIMITIVE_TOPOLOGY: wgpu::PrimitiveTopology =
         wgpu::PrimitiveTopology::TriangleList;
-    pub const DEFAULT_PRIMITIVE: wgpu::PrimitiveState = wgpu::PrimitiveState {
-        topology: Self::DEFAULT_PRIMITIVE_TOPOLOGY,
+    pub const DEFAULT_PRIMITIVE: wgpu::PrimitiveState = wgpu::PrimitiveState
+    {
+        topology:           Self::DEFAULT_PRIMITIVE_TOPOLOGY,
         strip_index_format: None,
-        front_face: Self::DEFAULT_FRONT_FACE,
-        cull_mode: Self::DEFAULT_CULL_MODE,
-        polygon_mode: Self::DEFAULT_POLYGON_MODE,
-        unclipped_depth: Self::DEFAULT_UNCLIPPED_DEPTH,
-        conservative: false,
+        front_face:         Self::DEFAULT_FRONT_FACE,
+        cull_mode:          Self::DEFAULT_CULL_MODE,
+        polygon_mode:       Self::DEFAULT_POLYGON_MODE,
+        unclipped_depth:    Self::DEFAULT_UNCLIPPED_DEPTH,
+        conservative:       false,
     };
 
     // Color state defaults.
     pub const DEFAULT_COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
-    pub const DEFAULT_COLOR_BLEND: wgpu::BlendComponent = wgpu::BlendComponent {
+    pub const DEFAULT_COLOR_BLEND: wgpu::BlendComponent = wgpu::BlendComponent
+    {
         src_factor: wgpu::BlendFactor::SrcAlpha,
         dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-        operation: wgpu::BlendOperation::Add,
+        operation:  wgpu::BlendOperation::Add,
     };
-    pub const DEFAULT_ALPHA_BLEND: wgpu::BlendComponent = wgpu::BlendComponent {
+    pub const DEFAULT_ALPHA_BLEND: wgpu::BlendComponent = wgpu::BlendComponent
+    {
         src_factor: wgpu::BlendFactor::One,
         dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-        operation: wgpu::BlendOperation::Add,
+        operation:  wgpu::BlendOperation::Add,
     };
     pub const DEFAULT_COLOR_WRITE: wgpu::ColorWrites = wgpu::ColorWrites::ALL;
-    pub const DEFAULT_BLEND_STATE: wgpu::BlendState = wgpu::BlendState {
+    pub const DEFAULT_BLEND_STATE: wgpu::BlendState = wgpu::BlendState
+    {
         color: Self::DEFAULT_COLOR_BLEND,
         alpha: Self::DEFAULT_ALPHA_BLEND,
     };
-    pub const DEFAULT_COLOR_STATE: wgpu::ColorTargetState = wgpu::ColorTargetState {
-        format: Self::DEFAULT_COLOR_FORMAT,
-        blend: Some(Self::DEFAULT_BLEND_STATE),
+    pub const DEFAULT_COLOR_STATE: wgpu::ColorTargetState = wgpu::ColorTargetState
+    {
+        format:     Self::DEFAULT_COLOR_FORMAT,
+        blend:      Some(Self::DEFAULT_BLEND_STATE),
         write_mask: Self::DEFAULT_COLOR_WRITE,
     };
 
     // Depth state defaults.
-    pub const DEFAULT_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-    pub const DEFAULT_DEPTH_WRITE_ENABLED: bool = true;
-    pub const DEFAULT_DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::LessEqual;
-    pub const DEFAULT_STENCIL_FRONT: wgpu::StencilFaceState = wgpu::StencilFaceState::IGNORE;
-    pub const DEFAULT_STENCIL_BACK: wgpu::StencilFaceState = wgpu::StencilFaceState::IGNORE;
-    pub const DEFAULT_STENCIL_READ_MASK: u32 = 0;
-    pub const DEFAULT_STENCIL_WRITE_MASK: u32 = 0;
-    pub const DEFAULT_STENCIL: wgpu::StencilState = wgpu::StencilState {
-        front: Self::DEFAULT_STENCIL_FRONT,
-        back: Self::DEFAULT_STENCIL_BACK,
-        read_mask: Self::DEFAULT_STENCIL_READ_MASK,
+    pub const DEFAULT_DEPTH_FORMAT:        wgpu::TextureFormat    = wgpu::TextureFormat::Depth32Float;
+    pub const DEFAULT_DEPTH_WRITE_ENABLED: bool                   = true;
+    pub const DEFAULT_DEPTH_COMPARE:       wgpu::CompareFunction  = wgpu::CompareFunction::LessEqual;
+    pub const DEFAULT_STENCIL_FRONT:       wgpu::StencilFaceState = wgpu::StencilFaceState::IGNORE;
+    pub const DEFAULT_STENCIL_BACK:        wgpu::StencilFaceState = wgpu::StencilFaceState::IGNORE;
+    pub const DEFAULT_STENCIL_READ_MASK:   u32                    = 0;
+    pub const DEFAULT_STENCIL_WRITE_MASK:  u32                    = 0;
+    pub const DEFAULT_STENCIL: wgpu::StencilState = wgpu::StencilState
+    {
+        front:      Self::DEFAULT_STENCIL_FRONT,
+        back:       Self::DEFAULT_STENCIL_BACK,
+        read_mask:  Self::DEFAULT_STENCIL_READ_MASK,
         write_mask: Self::DEFAULT_STENCIL_WRITE_MASK,
     };
-    pub const DEFAULT_DEPTH_BIAS_CONSTANT: i32 = 0;
+    pub const DEFAULT_DEPTH_BIAS_CONSTANT:    i32 = 0;
     pub const DEFAULT_DEPTH_BIAS_SLOPE_SCALE: f32 = 0.0;
-    pub const DEFAULT_DEPTH_BIAS_CLAMP: f32 = 0.0;
-    pub const DEFAULT_DEPTH_BIAS: wgpu::DepthBiasState = wgpu::DepthBiasState {
-        constant: Self::DEFAULT_DEPTH_BIAS_CONSTANT,
+    pub const DEFAULT_DEPTH_BIAS_CLAMP:       f32 = 0.0;
+    pub const DEFAULT_DEPTH_BIAS: wgpu::DepthBiasState = wgpu::DepthBiasState
+    {
+        constant:    Self::DEFAULT_DEPTH_BIAS_CONSTANT,
         slope_scale: Self::DEFAULT_DEPTH_BIAS_SLOPE_SCALE,
-        clamp: Self::DEFAULT_DEPTH_BIAS_CLAMP,
+        clamp:       Self::DEFAULT_DEPTH_BIAS_CLAMP,
     };
     pub const DEFAULT_UNCLIPPED_DEPTH: bool = false;
-    pub const DEFAULT_DEPTH_STENCIL: wgpu::DepthStencilState = wgpu::DepthStencilState {
-        format: Self::DEFAULT_DEPTH_FORMAT,
+    pub const DEFAULT_DEPTH_STENCIL: wgpu::DepthStencilState = wgpu::DepthStencilState
+    {
+        format:              Self::DEFAULT_DEPTH_FORMAT,
         depth_write_enabled: Some(Self::DEFAULT_DEPTH_WRITE_ENABLED),
-        depth_compare: Some(Self::DEFAULT_DEPTH_COMPARE),
-        stencil: Self::DEFAULT_STENCIL,
-        bias: Self::DEFAULT_DEPTH_BIAS,
+        depth_compare:       Some(Self::DEFAULT_DEPTH_COMPARE),
+        stencil:             Self::DEFAULT_STENCIL,
+        bias:                Self::DEFAULT_DEPTH_BIAS,
     };
 
     // Multisample state.
-    pub const DEFAULT_SAMPLE_COUNT: u32 = 1;
-    pub const DEFAULT_SAMPLE_MASK: u64 = !0;
+    pub const DEFAULT_SAMPLE_COUNT:              u32  = 1;
+    pub const DEFAULT_SAMPLE_MASK:               u64  = !0;
     pub const DEFAULT_ALPHA_TO_COVERAGE_ENABLED: bool = false;
-    pub const DEFAULT_MULTISAMPLE: wgpu::MultisampleState = wgpu::MultisampleState {
-        count: Self::DEFAULT_SAMPLE_COUNT,
-        mask: Self::DEFAULT_SAMPLE_MASK,
+    pub const DEFAULT_MULTISAMPLE: wgpu::MultisampleState = wgpu::MultisampleState
+    {
+        count:                     Self::DEFAULT_SAMPLE_COUNT,
+        mask:                      Self::DEFAULT_SAMPLE_MASK,
         alpha_to_coverage_enabled: Self::DEFAULT_ALPHA_TO_COVERAGE_ENABLED,
     };
 
     // Constructors
 
     /// Begin building the render pipeline for the given pipeline layout and the vertex shader
+
     /// module.
-    pub fn from_layout(layout: &'a wgpu::PipelineLayout, vs_mod: &'a wgpu::ShaderModule) -> Self {
+
+    pub fn from_layout(layout: &'a wgpu::PipelineLayout, vs_mod: &'a wgpu::ShaderModule) -> Self
+    {
         let layout = Layout::Created(layout);
         Self::new_inner(layout, vs_mod)
     }
 
     /// Begin building the render pipeline for a pipeline with the given layout descriptor and the
+
     /// vertex shader module.
+
     pub fn from_layout_descriptor<T>(layout_desc: T, vs_mod: &'a wgpu::ShaderModule) -> Self
     where
         T: IntoPipelineLayoutDescriptor<'a>,
     {
-        let desc = layout_desc.into_pipeline_layout_descriptor();
+        let desc   = layout_desc.into_pipeline_layout_descriptor();
         let layout = Layout::Descriptor(desc);
         Self::new_inner(layout, vs_mod)
     }
 
     // Shared between constructors.
-    fn new_inner(layout: Layout<'a>, vs_mod: &'a wgpu::ShaderModule) -> Self {
-        RenderPipelineBuilder {
+    fn new_inner(layout: Layout<'a>, vs_mod: &'a wgpu::ShaderModule) -> Self
+    {
+        RenderPipelineBuilder
+        {
             label: None,
             layout,
             vs_mod,
-            fs_mod: None,
+            fs_mod:         None,
             vs_entry_point: Self::DEFAULT_SHADER_ENTRY_POINT,
             fs_entry_point: Self::DEFAULT_SHADER_ENTRY_POINT,
-            color_state: None,
-            color_states: &[],
-            primitive: Self::DEFAULT_PRIMITIVE,
-            depth_stencil: None,
+            color_state:    None,
+            color_states:   &[],
+            primitive:      Self::DEFAULT_PRIMITIVE,
+            depth_stencil:  None,
             vertex_buffers: vec![],
-            multisample: Self::DEFAULT_MULTISAMPLE,
+            multisample:    Self::DEFAULT_MULTISAMPLE,
         }
     }
 
     // Builders
 
     /// Set the label of the pipeline and of any layout created by this builder.
-    pub fn with_label(mut self, label: &'a str) -> Self {
+
+    pub fn with_label(mut self, label: &'a str) -> Self
+    {
         self.label = Some(label);
-        if let Layout::Descriptor(ref mut desc) = self.layout {
+        if let Layout::Descriptor(ref mut desc) = self.layout
+        {
             desc.label = self.label;
         }
         self
     }
 
     /// The name of the entry point in the compiled shader.
+
     ///
+
     /// There must be a function that returns void with this name in the shader.
-    pub fn with_vertex_entry_point(mut self, entry_point: &'a str) -> Self {
+
+    pub fn with_vertex_entry_point(mut self, entry_point: &'a str) -> Self
+    {
         self.vs_entry_point = entry_point;
         self
     }
 
     /// The name of the entry point in the compiled shader.
+
     ///
+
     /// There must be a function that returns void with this name in the shader.
-    pub fn with_fragment_entry_point(mut self, entry_point: &'a str) -> Self {
+
+    pub fn with_fragment_entry_point(mut self, entry_point: &'a str) -> Self
+    {
         self.fs_entry_point = entry_point;
         self
     }
 
     /// Specify a compiled fragment shader for the render pipeline.
-    pub fn with_fragment_shader(mut self, fs_mod: &'a wgpu::ShaderModule) -> Self {
+
+    pub fn with_fragment_shader(mut self, fs_mod: &'a wgpu::ShaderModule) -> Self
+    {
         self.fs_mod = Some(fs_mod);
         self
     }
@@ -212,39 +246,57 @@ impl<'a> RenderPipelineBuilder<'a> {
     // Primitive state.
 
     /// Specify the full primitive state.
+
     ///
+
     /// Describes the state of primitive assembly and rasterization in a render pipeline.
-    pub fn with_primitive(mut self, p: wgpu::PrimitiveState) -> Self {
+
+    pub fn with_primitive(mut self, p: wgpu::PrimitiveState) -> Self
+    {
         self.primitive = p;
         self
     }
 
     /// The face to consider the front for the purpose of culling and stencil operations.
-    pub fn with_front_face(mut self, front_face: wgpu::FrontFace) -> Self {
+
+    pub fn with_front_face(mut self, front_face: wgpu::FrontFace) -> Self
+    {
         self.primitive.front_face = front_face;
         self
     }
 
     /// The face culling mode.
-    pub fn with_cull_mode(mut self, cull_mode: Option<wgpu::Face>) -> Self {
+
+    pub fn with_cull_mode(mut self, cull_mode: Option<wgpu::Face>) -> Self
+    {
         self.primitive.cull_mode = cull_mode;
         self
     }
 
     /// Specify the primitive topology.
+
     ///
+
     /// This represents the way vertices will be read from the **VertexBuffer**.
-    pub fn with_primitive_topology(mut self, topology: wgpu::PrimitiveTopology) -> Self {
+
+    pub fn with_primitive_topology(mut self, topology: wgpu::PrimitiveTopology) -> Self
+    {
         self.primitive.topology = topology;
         self
     }
 
     /// Controls the way each polygon is rasterized. Can be either `Fill` (default), `Line` or
+
     /// `Point`.
+
     ///
+
     /// Setting this to something other than `Fill` requires `Features::NON_FILL_POLYGON_MODE` to
+
     /// be enabled.
-    pub fn with_polygon_mode(mut self, mode: wgpu::PolygonMode) -> Self {
+
+    pub fn with_polygon_mode(mut self, mode: wgpu::PolygonMode) -> Self
+    {
         self.primitive.polygon_mode = mode;
         self
     }
@@ -252,31 +304,43 @@ impl<'a> RenderPipelineBuilder<'a> {
     // Color state.
 
     /// Specify the full color state for drawing to the output attachment.
+
     ///
+
     /// If you have multiple output attachments, see the `color_states` method.
-    pub fn with_color_state(mut self, state: wgpu::ColorTargetState) -> Self {
+
+    pub fn with_color_state(mut self, state: wgpu::ColorTargetState) -> Self
+    {
         self.color_state = Some(state);
         self
     }
 
     /// The texture formrat of the image that this pipelinew ill render to.
+
     ///
+
     /// Must match the format of the corresponding color attachment.
-    pub fn with_color_format(mut self, format: wgpu::TextureFormat) -> Self {
+
+    pub fn with_color_format(mut self, format: wgpu::TextureFormat) -> Self
+    {
         let state = self.color_state.get_or_insert(Self::DEFAULT_COLOR_STATE);
         state.format = format;
         self
     }
 
     /// Set the complete blend state. None disables blending.
-    pub fn with_blend(mut self, blend: Option<wgpu::BlendState>) -> Self {
+
+    pub fn with_blend(mut self, blend: Option<wgpu::BlendState>) -> Self
+    {
         let state = self.color_state.get_or_insert(Self::DEFAULT_COLOR_STATE);
         state.blend = blend;
         self
     }
 
     /// The color blending used for this pipeline.
-    pub fn with_color_blend(mut self, color_blend: wgpu::BlendComponent) -> Self {
+
+    pub fn with_color_blend(mut self, color_blend: wgpu::BlendComponent) -> Self
+    {
         let state = self.color_state.get_or_insert(Self::DEFAULT_COLOR_STATE);
         let blend = state.blend.get_or_insert(Self::DEFAULT_BLEND_STATE);
         blend.color = color_blend;
@@ -285,7 +349,9 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// The alpha blending used for this pipeline.
-    pub fn with_alpha_blend(mut self, alpha_blend: wgpu::BlendComponent) -> Self {
+
+    pub fn with_alpha_blend(mut self, alpha_blend: wgpu::BlendComponent) -> Self
+    {
         let state = self.color_state.get_or_insert(Self::DEFAULT_COLOR_STATE);
         let blend = state.blend.get_or_insert(Self::DEFAULT_BLEND_STATE);
         blend.alpha = alpha_blend;
@@ -294,7 +360,9 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Mask which enables/disables writes to different color/alpha channel.
-    pub fn with_write_mask(mut self, mask: wgpu::ColorWrites) -> Self {
+
+    pub fn with_write_mask(mut self, mask: wgpu::ColorWrites) -> Self
+    {
         let state = self.color_state.get_or_insert(Self::DEFAULT_COLOR_STATE);
         state.write_mask = mask;
         self
@@ -303,14 +371,19 @@ impl<'a> RenderPipelineBuilder<'a> {
     // Depth / Stencil state
 
     /// Specify the full depth stencil state.
-    pub fn with_depth_stencil(mut self, state: wgpu::DepthStencilState) -> Self {
+
+    pub fn with_depth_stencil(mut self, state: wgpu::DepthStencilState) -> Self
+    {
         self.depth_stencil = Some(state);
         self
     }
 
     /// Format of the depth/stencil buffer. Must be one of the depth formats. Must match the format
+
     /// of the depth/stencil attachment.
-    pub fn with_depth_format(mut self, format: wgpu::TextureFormat) -> Self {
+
+    pub fn with_depth_format(mut self, format: wgpu::TextureFormat) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -318,7 +391,8 @@ impl<'a> RenderPipelineBuilder<'a> {
         self
     }
 
-    pub fn with_depth_write_enabled(mut self, enabled: bool) -> Self {
+    pub fn with_depth_write_enabled(mut self, enabled: bool) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -327,7 +401,9 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Comparison function used to compare depth values in the depth test.
-    pub fn with_depth_compare(mut self, compare: wgpu::CompareFunction) -> Self {
+
+    pub fn with_depth_compare(mut self, compare: wgpu::CompareFunction) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -336,7 +412,9 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Specify the full set of stencil parameters.
-    pub fn with_stencil(mut self, stencil: wgpu::StencilState) -> Self {
+
+    pub fn with_stencil(mut self, stencil: wgpu::StencilState) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -345,7 +423,9 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Front face mode.
-    pub fn with_stencil_front(mut self, stencil: wgpu::StencilFaceState) -> Self {
+
+    pub fn with_stencil_front(mut self, stencil: wgpu::StencilFaceState) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -354,7 +434,9 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Back face mode.
-    pub fn with_stencil_back(mut self, stencil: wgpu::StencilFaceState) -> Self {
+
+    pub fn with_stencil_back(mut self, stencil: wgpu::StencilFaceState) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -363,8 +445,11 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Stencil values are AND'd with this mask when reading and writing from the stencil buffer.
+
     /// Only low 8 bits are used.
-    pub fn with_stencil_read_mask(mut self, mask: u32) -> Self {
+
+    pub fn with_stencil_read_mask(mut self, mask: u32) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -373,8 +458,11 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Stencil values are AND'd with this mask when writing to the stencil buffer.
+
     /// Only low 8 bits are used.
-    pub fn with_stencil_write_mask(mut self, mask: u32) -> Self {
+
+    pub fn with_stencil_write_mask(mut self, mask: u32) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -383,9 +471,13 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Specify the full set of depth bias parameters.
+
     ///
+
     /// Describes the biasing setting for the depth target.
-    pub fn with_depth_bias(mut self, bias: wgpu::DepthBiasState) -> Self {
+
+    pub fn with_depth_bias(mut self, bias: wgpu::DepthBiasState) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -394,7 +486,9 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Constant depth biasing factor, in basic units of the depth format.
-    pub fn with_depth_bias_constant(mut self, constant: i32) -> Self {
+
+    pub fn with_depth_bias_constant(mut self, constant: i32) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -403,7 +497,9 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Slope depth biasing factor.
-    pub fn with_depth_bias_slope_scale(mut self, scale: f32) -> Self {
+
+    pub fn with_depth_bias_slope_scale(mut self, scale: f32) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -412,7 +508,9 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Depth bias clamp value (absolute).
-    pub fn with_depth_bias_clamp(mut self, clamp: f32) -> Self {
+
+    pub fn with_depth_bias_clamp(mut self, clamp: f32) -> Self
+    {
         let state = self
             .depth_stencil
             .get_or_insert(Self::DEFAULT_DEPTH_STENCIL);
@@ -421,9 +519,13 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// If enabled polygon depth is clamped to 0-1 range instead of being clipped.
+
     ///
+
     /// Requires `Features::DEPTH_CLIP_CONTROL` enabled.
-    pub fn with_unclipped_depth(mut self, b: bool) -> Self {
+
+    pub fn with_unclipped_depth(mut self, b: bool) -> Self
+    {
         self.primitive.unclipped_depth = b;
         self
     }
@@ -431,20 +533,29 @@ impl<'a> RenderPipelineBuilder<'a> {
     // Vertex buffer methods.
 
     /// Add a new vertex buffer descriptor to the render pipeline.
-    pub fn add_vertex_buffer_layout(mut self, d: wgpu::VertexBufferLayout<'static>) -> Self {
+
+    pub fn add_vertex_buffer_layout(mut self, d: wgpu::VertexBufferLayout<'static>) -> Self
+    {
         self.vertex_buffers.push(d);
         self
     }
 
     /// Short-hand for adding a descriptor to the render pipeline describing a buffer of vertices
+
     /// of the given vertex type.
+
     ///
+
     /// The vertex stride is assumed to be equal to `size_of::<V>()`. If this is not the case,
+
     /// consider using `add_vertex_buffer_layout` instead.
-    pub fn add_vertex_buffer<V>(self, attrs: &'static [wgpu::VertexAttribute]) -> Self {
+
+    pub fn add_vertex_buffer<V>(self, attrs: &'static [wgpu::VertexAttribute]) -> Self
+    {
         let array_stride = std::mem::size_of::<V>() as wgpu::BufferAddress;
-        let step_mode = wgpu::VertexStepMode::Vertex;
-        let descriptor = wgpu::VertexBufferLayout {
+        let step_mode    = wgpu::VertexStepMode::Vertex;
+        let descriptor = wgpu::VertexBufferLayout
+        {
             array_stride,
             step_mode,
             attributes: attrs,
@@ -453,11 +564,15 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 
     /// Short-hand for adding a descriptor to the render pipeline describing a buffer of instances
+
     /// of the given vertex type.
-    pub fn add_instance_buffer<I>(self, attrs: &'static [wgpu::VertexAttribute]) -> Self {
+
+    pub fn add_instance_buffer<I>(self, attrs: &'static [wgpu::VertexAttribute]) -> Self
+    {
         let array_stride = std::mem::size_of::<I>() as wgpu::BufferAddress;
-        let step_mode = wgpu::VertexStepMode::Instance;
-        let descriptor = wgpu::VertexBufferLayout {
+        let step_mode    = wgpu::VertexStepMode::Instance;
+        let descriptor = wgpu::VertexBufferLayout
+        {
             array_stride,
             step_mode,
             attributes: attrs,
@@ -468,35 +583,53 @@ impl<'a> RenderPipelineBuilder<'a> {
     // Multisample state.
 
     /// Specify the full multisample state.
-    pub fn with_multisample(mut self, multisample: wgpu::MultisampleState) -> Self {
+
+    pub fn with_multisample(mut self, multisample: wgpu::MultisampleState) -> Self
+    {
         self.multisample = multisample;
         self
     }
 
     /// The number of samples calculated per pixel (for MSAA).
+
     ///
+
     /// For non-multisampled textures, this should be 1 (the default).
-    pub fn with_sample_count(mut self, sample_count: u32) -> Self {
+
+    pub fn with_sample_count(mut self, sample_count: u32) -> Self
+    {
         self.multisample.count = sample_count;
         self
     }
 
     /// Bitmask that restricts the samples of a pixel modified by this pipeline. All samples can be
+
     /// enabled using the value !0 (the default).
-    pub fn with_sample_mask(mut self, sample_mask: u64) -> Self {
+
+    pub fn with_sample_mask(mut self, sample_mask: u64) -> Self
+    {
         self.multisample.mask = sample_mask;
         self
     }
 
     /// When enabled, produces another sample mask per pixel based on the alpha output value, that
+
     /// is ANDed with the sample_mask and the primitive coverage to restrict the set of samples
+
     /// affected by a primitive.
+
     ///
+
     /// The implicit mask produced for alpha of zero is guaranteed to be zero, and for alpha of one
+
     /// is guaranteed to be all 1-s.
+
     ///
+
     /// Disabled by default.
-    pub fn with_alpha_to_coverage_enabled(mut self, b: bool) -> Self {
+
+    pub fn with_alpha_to_coverage_enabled(mut self, b: bool) -> Self
+    {
         self.multisample.alpha_to_coverage_enabled = b;
         self
     }
@@ -504,21 +637,33 @@ impl<'a> RenderPipelineBuilder<'a> {
     // Finalising methods.
 
     /// Build the render pipeline layout, its descriptor and ultimately the pipeline itself with
+
     /// the specified parameters.
+
     ///
+
     /// **Panic!**s in the following occur:
+
     ///
+
     /// - A rasterization state field was specified but no fragment shader was given.
+
     /// - A color state field was specified but no fragment shader was given.
-    pub fn build(self) -> wgpu::RenderPipeline {
+
+    pub fn build(self) -> wgpu::RenderPipeline
+    {
         self.build_in(None)
     }
 
     /// Builds the pipeline on the selected GPU context.
-    pub fn build_in(self, context_id: Option<gpu_context::ContextId>) -> wgpu::RenderPipeline {
+
+    pub fn build_in(self, context_id: Option<gpu_context::ContextId>) -> wgpu::RenderPipeline
+    {
         let device = gpu_context::device(context_id);
-        match self.layout {
-            Layout::Descriptor(ref desc) => {
+        match self.layout
+        {
+            Layout::Descriptor(ref desc) =>
+            {
                 let layout = device.create_pipeline_layout(desc);
                 build(self, &layout, &device)
             }
@@ -527,27 +672,29 @@ impl<'a> RenderPipelineBuilder<'a> {
     }
 }
 
-impl<'a> IntoPipelineLayoutDescriptor<'a> for wgpu::PipelineLayoutDescriptor<'a> {
-    fn into_pipeline_layout_descriptor(self) -> wgpu::PipelineLayoutDescriptor<'a> {
+impl<'a> IntoPipelineLayoutDescriptor<'a> for wgpu::PipelineLayoutDescriptor<'a>
+{
+    fn into_pipeline_layout_descriptor(self) -> wgpu::PipelineLayoutDescriptor<'a>
+    {
         self
     }
 }
 
-impl<'a> IntoPipelineLayoutDescriptor<'a> for &'a [Option<&'a wgpu::BindGroupLayout>] {
-    fn into_pipeline_layout_descriptor(self) -> wgpu::PipelineLayoutDescriptor<'a> {
-        wgpu::PipelineLayoutDescriptor {
-            label: None,
+impl<'a> IntoPipelineLayoutDescriptor<'a> for &'a [Option<&'a wgpu::BindGroupLayout>]
+{
+    fn into_pipeline_layout_descriptor(self) -> wgpu::PipelineLayoutDescriptor<'a>
+    {
+        wgpu::PipelineLayoutDescriptor
+        {
+            label:              None,
             bind_group_layouts: self,
-            immediate_size: 0,
+            immediate_size:     0,
         }
     }
 }
 
-fn build(
-    builder: RenderPipelineBuilder,
-    layout: &wgpu::PipelineLayout,
-    device: &wgpu::Device,
-) -> wgpu::RenderPipeline {
+fn build(builder: RenderPipelineBuilder, layout: &wgpu::PipelineLayout, device: &wgpu::Device,) -> wgpu::RenderPipeline
+{
     let RenderPipelineBuilder {
         label,
         layout: _layout,
@@ -564,39 +711,47 @@ fn build(
     } = builder;
 
     let vertex_buffers: Vec<_> = vertex_buffers.into_iter().map(Some).collect();
-    let vertex = wgpu::VertexState {
-        module: vs_mod,
-        entry_point: Some(vs_entry_point),
+    let vertex = wgpu::VertexState
+    {
+        module:              vs_mod,
+        entry_point:         Some(vs_entry_point),
         compilation_options: Default::default(),
-        buffers: &vertex_buffers[..],
+        buffers:             &vertex_buffers[..],
     };
 
     let mut single_color_state = [Some(RenderPipelineBuilder::DEFAULT_COLOR_STATE)];
-    let color_states = match (fs_mod.is_some(), color_states.is_empty()) {
-        (true, true) => {
-            if let cs @ Some(_) = color_state {
+    let color_states = match (fs_mod.is_some(), color_states.is_empty())
+    {
+        (true, true) =>
+        {
+            if let cs @ Some(_) = color_state
+            {
                 single_color_state[0] = cs;
             }
             &single_color_state[..]
         }
         (true, false) => color_states,
         (false, true) => panic!("specified color states but no fragment shader"),
-        (false, false) => match color_state.is_some() {
-            true => panic!("specified color state fields but no fragment shader"),
+        (false, false) => match color_state.is_some()
+        {
+            true  => panic!("specified color state fields but no fragment shader"),
             false => &[],
         },
     };
-    let fragment = match (fs_mod, color_states.is_empty()) {
-        (Some(fs_mod), false) => Some(wgpu::FragmentState {
-            module: fs_mod,
-            entry_point: Some(fs_entry_point),
-            compilation_options: Default::default(),
-            targets: color_states,
-        }),
+    let fragment = match (fs_mod, color_states.is_empty())
+    {
+        (Some(fs_mod), false) => Some(wgpu::FragmentState
+            {
+                module:              fs_mod,
+                entry_point:         Some(fs_entry_point),
+                compilation_options: Default::default(),
+                targets:             color_states,
+            }),
         _ => None,
     };
 
-    let pipeline_desc = wgpu::RenderPipelineDescriptor {
+    let pipeline_desc = wgpu::RenderPipelineDescriptor
+    {
         label,
         layout: Some(layout),
         vertex,
@@ -605,7 +760,7 @@ fn build(
         multisample,
         fragment,
         multiview_mask: None,
-        cache: None,
+        cache:          None,
     };
 
     device.create_render_pipeline(&pipeline_desc)

@@ -10,12 +10,11 @@ use crate::backend::{
     texture::{self, TextureId, TextureResource},
 };
 
-fn get_bind_group<T: SpriteInstance>(
-    texture: TextureId,
-    inst: &T,
-) -> Result<wgpu::BindGroup, InstanceError> {
+fn get_bind_group<T: SpriteInstance>(texture: TextureId, inst: &T,) -> Result<wgpu::BindGroup, InstanceError>
+{
     let resource = texture::get(texture).ok_or(InstanceError::MissingTexture)?;
-    let resource = match (inst.sprite(), resource.as_ref()) {
+    let resource = match (inst.sprite(), resource.as_ref())
+    {
         (Sprite::Separate { .. }, TextureResource::Separate(resource)) => resource,
         (Sprite::Array { layer, .. }, TextureResource::Array(resource))
         | (
@@ -24,13 +23,17 @@ fn get_bind_group<T: SpriteInstance>(
                 ..
             },
             TextureResource::Array(resource),
-        ) => {
-            if *layer >= resource.texture.as_raw().depth_or_array_layers() {
+        ) =>
+        {
+            if *layer
+                >= resource.texture.as_raw().depth_or_array_layers()
+            {
                 return Err(InstanceError::InvalidTextureLayer);
             }
             resource
         }
-        (Sprite::Atlas { region, .. }, TextureResource::Atlas { resource, regions }) => {
+        (Sprite::Atlas { region, .. }, TextureResource::Atlas { resource, regions }) =>
+        {
             regions
                 .get(*region)
                 .ok_or(InstanceError::MissingAtlasRegion)?;
@@ -45,17 +48,20 @@ pub fn draw<T: SpriteInstance>(
     instances: &mut [T],
     batch: &Batch,
     pass: &mut wgpu::RenderPass<'_>,
-) -> Result<(), InstanceError> {
+) -> Result<(), InstanceError>
+{
     let slice = instances
         .get(batch.range.start as usize..batch.range.end as usize)
         .ok_or(InstanceError::InvalidRange)?;
-    let Some(inst) = slice.first() else {
+    let Some(inst) = slice.first() else
+    {
         return Ok(());
     };
     let texture_bind_group = get_bind_group(batch.resource, inst)?;
     pass.set_bind_group(2, &texture_bind_group, &[]);
     crate::backend::metrics::batch();
-    for range in cache::chunk_ranges(batch.range.clone()) {
+    for range in cache::chunk_ranges(batch.range.clone())
+    {
         let count = range.end - range.start;
         let group = cache::prepare(instances, range)?;
         pass.set_bind_group(0, &group, &[]);
@@ -67,12 +73,12 @@ pub fn draw<T: SpriteInstance>(
 }
 
 #[allow(dead_code, reason = "Public drawing API")]
-pub fn draw_all<T: SpriteInstance>(
-    instances: &mut [T],
-    pass: &mut wgpu::RenderPass<'_>,
-) -> Result<(), InstanceError> {
-    let end = u32::try_from(instances.len()).map_err(|_| InstanceError::BatchTooLarge)?;
-    for batch in backend::batch(instances, 0..end) {
+pub fn draw_all<T: SpriteInstance>(instances: &mut [T], pass: &mut wgpu::RenderPass<'_>,) -> Result<(), InstanceError>
+{
+    let end = u32::try_from(instances.len())
+        .map_err(|_| InstanceError::BatchTooLarge)?;
+    for batch in backend::batch(instances, 0..end)
+    {
         draw(instances, &batch, pass)?;
     }
     Ok(())

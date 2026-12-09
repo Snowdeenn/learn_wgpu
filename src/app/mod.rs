@@ -8,11 +8,12 @@ use std::{sync::Arc, time::Instant};
 use winit::window::Window;
 
 #[derive(Default)]
-pub struct App {
-    resources: Resources,
-    window: Option<Arc<Window>>,
-    renderer: Option<Renderer>,
-    debug: Option<DebugManager>,
+pub struct App
+{
+    resources:      Resources,
+    window:         Option<Arc<Window>>,
+    renderer:       Option<Renderer>,
+    debug:          Option<DebugManager>,
     cam_controller: Option<Camera2DController>,
-    last_frame: Option<Instant>,
+    last_frame:     Option<Instant>,
 }

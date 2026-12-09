@@ -20,35 +20,46 @@ struct Payload {
     transform: [f32; 4],
     color: [f32; 4],
 }
-struct Body {
+struct Body
+{
     geometry: GeometryId,
     material: MaterialId,
-    payload: Payload,
+    payload:  Payload,
 }
-impl Instance for Body {}
-impl InstanceSource for Body {
+impl Instance for Body
+{
+}
+impl InstanceSource for Body
+{
     type Gpu = Payload;
-    fn gpu_data(&self) -> Payload {
+    fn gpu_data(&self) -> Payload
+    {
         self.payload
     }
-    fn binding() -> InstanceBinding {
-        InstanceBinding::Storage {
-            group: 3,
+    fn binding() -> InstanceBinding
+    {
+        InstanceBinding::Storage
+        {
+            group:   3,
             binding: 7,
         }
     }
 }
-impl ObjectInstance for Body {
-    fn geometry(&self) -> GeometryId {
+impl ObjectInstance for Body
+{
+    fn geometry(&self) -> GeometryId
+    {
         self.geometry
     }
-    fn material(&self) -> MaterialId {
+    fn material(&self) -> MaterialId
+    {
         self.material
     }
 }
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>>
+{
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
+    let adapter  = pollster::block_on(instance.request_adapter(&Default::default()))?;
     context::init(&adapter)?;
     let shader = try_shader(
         None,
@@ -77,54 +88,64 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
             )],
         },
     }?
-    .share();
+        .share();
     let material = velum::try_material! {context:pipeline_context,bindings:[]}?;
     let geometry = geometry::try_register(Geometry::generated(None, 0..3))?;
     let objects = [
-        Body {
-            geometry: geometry.id(),
-            material: material.id(),
-            payload: Payload {
-                transform: [-0.45, 0., 0.4, 0.7],
-                color: [1., 0.2, 0.1, 1.],
-            },
+        Body
+    {
+        geometry: geometry.id(),
+        material: material.id(),
+        payload: Payload
+        {
+            transform: [-0.45, 0., 0.4, 0.7],
+            color:     [1., 0.2, 0.1, 1.],
         },
-        Body {
-            geometry: geometry.id(),
-            material: material.id(),
-            payload: Payload {
-                transform: [0.45, 0., 0.4, 0.7],
-                color: [0.1, 0.8, 0.4, 1.],
-            },
+    },
+        Body
+    {
+        geometry: geometry.id(),
+        material: material.id(),
+        payload: Payload
+        {
+            transform: [0.45, 0., 0.4, 0.7],
+            color:     [0.1, 0.8, 0.4, 1.],
         },
+    },
     ];
-    let output = context::device(None).create_texture(&wgpu::TextureDescriptor {
-        label: Some("custom instance output"),
-        size: wgpu::Extent3d {
-            width: 64,
-            height: 64,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-        view_formats: &[],
-    });
+    let output = context::device(None)
+        .create_texture(&wgpu::TextureDescriptor
+        {
+            label: Some("custom instance output"),
+            size: wgpu::Extent3d
+            {
+                width:                 64,
+                height:                64,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count:    1,
+            dimension:       wgpu::TextureDimension::D2,
+            format:          wgpu::TextureFormat::Rgba8Unorm,
+            usage:           wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats:    &[],
+        });
     let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default()))?;
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     instances::submit(None, &objects, &mut phase)?;
-    let mut data = velum::RenderData::new();
-    let phase = data.insert(phase);
+    let mut data     = velum::RenderData::new();
+    let phase        = data.insert(phase);
     let mut renderer = velum::SceneRenderer::new();
     renderer.add_pass(pass::render(
-        Some("Custom instances"),
-        pass::PassTarget::Surface,
-        wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-        object::PhaseOperation { phase },
-        true,
-    ));
+            Some("Custom instances"),
+            pass::PassTarget::Surface,
+            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+            object::PhaseOperation
+            {
+                phase
+            },
+            true,
+        ));
     frame.execute(&mut renderer, &mut data)?;
     let report = frame.finish();
     assert_eq!((report.draw_calls, report.instances), (1, 2));

@@ -28,33 +28,29 @@ use crate::{
     },
 };
 
-pub fn initialize(
-    velum: &mut Velum,
-    resources: &mut Resources,
-    format: wgpu::TextureFormat,
-    resolution: [u32; 2],
-) {
-    let mut data = RenderData::new();
+pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::TextureFormat, resolution: [u32; 2],)
+{
+    let mut data           = RenderData::new();
     let mut scene_textures = Vec::new();
     let texture_shader = backend::try_shader(
         None,
         "Texture Shader",
         include_str!("../../velum/assets/shaders/texture.wgsl"),
     )
-    .unwrap();
+        .unwrap();
     let mesh_shader = backend::try_shader(
         None,
         "Mesh Shader",
         include_str!("../../velum/assets/shaders/mesh.wgsl"),
     )
-    .unwrap();
+        .unwrap();
 
     let tex_array_shader = backend::try_shader(
         None,
         "Texture array",
         include_str!("../../velum/assets/shaders/texture_array.wgsl"),
     )
-    .unwrap();
+        .unwrap();
 
     let rand = |min: f32, max: f32| rand::random_range(min..max);
 
@@ -65,11 +61,11 @@ pub fn initialize(
         backend::load_texture(None, "Drole2", "assets/textures/thats-funny.webp").unwrap();
 
     let (id_a, _) = backend::register_texture(None, texture_a);
-    let id_a = id_a.share();
+    let id_a      = id_a.share();
     scene_textures.push(id_a.clone());
-    let id_a = id_a.id();
+    let id_a      = id_a.id();
     let (id_b, _) = backend::register_texture(None, texture_b);
-    let id_b = id_b.share();
+    let id_b      = id_b.share();
     scene_textures.push(id_b.clone());
     let id_b = id_b.id();
 
@@ -82,9 +78,9 @@ pub fn initialize(
         "assets/textures/idle/IDLE5.png",
         "assets/textures/idle/IDLE6.png",
     ];
-    let texture_array = backend::load_texture_array(None, "text array", &path).unwrap();
+    let texture_array       = backend::load_texture_array(None, "text array", &path).unwrap();
     let (id_tex_array_a, _) = backend::register_texture_array(None, texture_array).unwrap();
-    let id_tex_array_a = id_tex_array_a.share();
+    let id_tex_array_a      = id_tex_array_a.share();
     scene_textures.push(id_tex_array_a.clone());
     let id_tex_array_a = id_tex_array_a.id();
 
@@ -99,9 +95,9 @@ pub fn initialize(
         "assets/textures/run/RUN7.png",
     ];
 
-    let tex_array_b = backend::load_texture_array(None, "Run", &path_b).unwrap();
+    let tex_array_b         = backend::load_texture_array(None, "Run", &path_b).unwrap();
     let (id_tex_array_b, _) = backend::register_texture_array(None, tex_array_b).unwrap();
-    let id_tex_array_b = id_tex_array_b.share();
+    let id_tex_array_b      = id_tex_array_b.share();
     scene_textures.push(id_tex_array_b.clone());
     let id_tex_array_b = id_tex_array_b.id();
 
@@ -113,9 +109,9 @@ pub fn initialize(
         "assets/textures/attack/ATTACK2_4.png",
     ];
 
-    let tex_array_c = backend::load_texture_array(None, "Attack", &path_c).unwrap();
+    let tex_array_c         = backend::load_texture_array(None, "Attack", &path_c).unwrap();
     let (id_tex_array_c, _) = backend::register_texture_array(None, tex_array_c).unwrap();
-    let id_tex_array_c = id_tex_array_c.share();
+    let id_tex_array_c      = id_tex_array_c.share();
     scene_textures.push(id_tex_array_c.clone());
     let id_tex_array_c = id_tex_array_c.id();
 
@@ -123,83 +119,93 @@ pub fn initialize(
     let (circle_mesh, _) =
         crate::geometry::create_circle_vertices(crate::geometry::CircleOptions::default());
     let (triangle_mesh, _) = crate::geometry::create_triangle_vertices();
-    let rectangle = backend::shape::register(None, rect_mesh.clone());
-    let rectangle = keep(&mut data, rectangle);
-    let circle = backend::shape::register(None, circle_mesh.clone());
-    let circle = keep(&mut data, circle);
-    let triangle = backend::shape::register(None, triangle_mesh);
-    let triangle = keep(&mut data, triangle);
+    let rectangle          = backend::shape::register(None, rect_mesh.clone());
+    let rectangle          = keep(&mut data, rectangle);
+    let circle             = backend::shape::register(None, circle_mesh.clone());
+    let circle             = keep(&mut data, circle);
+    let triangle           = backend::shape::register(None, triangle_mesh);
+    let triangle           = keep(&mut data, triangle);
 
-    let inst_1 = Dummy {
+    let inst_1 = Dummy
+    {
         ground_y: 0.0,
-        mesh: rectangle,
-        color: [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale: [100.0, 100.0],
-        offset: [rand(-300.0, 300.0), rand(-200.0, 200.0)],
-        sprite: backend::Sprite::Separate {
+        mesh:     rectangle,
+        color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
+        scale:    [100.0, 100.0],
+        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        sprite: backend::Sprite::Separate
+        {
             texture: id_a,
             indices: 0..rect_mesh.indices().len() as u32,
         },
     };
     instance_data.push(inst_1);
 
-    let inst_2 = Dummy {
+    let inst_2 = Dummy
+    {
         ground_y: 0.0,
-        mesh: rectangle,
-        color: [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale: [100.0, 100.0],
-        offset: [rand(-300.0, 300.0), rand(-200.0, 200.0)],
-        sprite: backend::Sprite::Separate {
+        mesh:     rectangle,
+        color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
+        scale:    [100.0, 100.0],
+        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        sprite: backend::Sprite::Separate
+        {
             texture: id_b,
             indices: 0..rect_mesh.indices().len() as u32,
         },
     };
     instance_data.push(inst_2);
 
-    let inst_3 = Dummy {
+    let inst_3 = Dummy
+    {
         ground_y: 0.0,
-        mesh: rectangle,
-        color: [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale: [100.0, 100.0],
-        offset: [rand(-300.0, 300.0), rand(-200.0, 200.0)],
-        sprite: backend::Sprite::Animated {
-            texture: id_tex_array_a,
-            layers: 0..7,
+        mesh:     rectangle,
+        color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
+        scale:    [100.0, 100.0],
+        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        sprite: backend::Sprite::Animated
+        {
+            texture:       id_tex_array_a,
+            layers:        0..7,
             current_layer: 0,
-            elapsed: 0.0,
-            indices: 0..rect_mesh.indices().len() as u32,
+            elapsed:       0.0,
+            indices:       0..rect_mesh.indices().len() as u32,
         },
     };
     instance_data.push(inst_3);
 
-    let inst_4 = Dummy {
+    let inst_4 = Dummy
+    {
         ground_y: 0.0,
-        mesh: rectangle,
-        color: [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale: [100.0, 100.0],
-        offset: [rand(-300.0, 300.0), rand(-200.0, 200.0)],
-        sprite: backend::Sprite::Animated {
-            texture: id_tex_array_b,
-            layers: 0..8,
+        mesh:     rectangle,
+        color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
+        scale:    [100.0, 100.0],
+        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        sprite: backend::Sprite::Animated
+        {
+            texture:       id_tex_array_b,
+            layers:        0..8,
             current_layer: 0,
-            elapsed: 0.0,
-            indices: 0..rect_mesh.indices().len() as u32,
+            elapsed:       0.0,
+            indices:       0..rect_mesh.indices().len() as u32,
         },
     };
     instance_data.push(inst_4);
 
-    let inst_5 = Dummy {
+    let inst_5 = Dummy
+    {
         ground_y: 0.0,
-        mesh: rectangle,
-        color: [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale: [100.0, 100.0],
-        offset: [rand(-300.0, 300.0), rand(-200.0, 200.0)],
-        sprite: backend::Sprite::Animated {
-            texture: id_tex_array_c,
-            layers: 0..5,
+        mesh:     rectangle,
+        color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
+        scale:    [100.0, 100.0],
+        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        sprite: backend::Sprite::Animated
+        {
+            texture:       id_tex_array_c,
+            layers:        0..5,
             current_layer: 0,
-            elapsed: 0.0,
-            indices: 0..rect_mesh.indices().len() as u32,
+            elapsed:       0.0,
+            indices:       0..rect_mesh.indices().len() as u32,
         },
     };
     instance_data.push(inst_5);
@@ -210,28 +216,31 @@ pub fn initialize(
         "assets/textures/sprites.json",
         [atlas.width(), atlas.height()],
     )
-    .unwrap();
+        .unwrap();
 
     let (id_atlas, ids_regions) = backend::register_atlas(None, atlas, regions);
-    let id_atlas = id_atlas.share();
+    let id_atlas                = id_atlas.share();
     scene_textures.push(id_atlas.clone());
     let id_atlas = id_atlas.id();
 
-    let inst_6 = Dummy {
+    let inst_6 = Dummy
+    {
         ground_y: 0.0,
-        mesh: rectangle,
-        color: [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale: [100.0, 100.0],
-        offset: [rand(-300.0, 300.0), rand(-200.0, 200.0)],
-        sprite: backend::Sprite::Atlas {
+        mesh:     rectangle,
+        color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
+        scale:    [100.0, 100.0],
+        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        sprite: backend::Sprite::Atlas
+        {
             texture: id_atlas,
-            region: ids_regions[0],
+            region:  ids_regions[0],
             indices: 0..rect_mesh.indices().len() as u32,
         },
     };
     instance_data.push(inst_6);
 
-    for instance in &mut instance_data {
+    for instance in &mut instance_data
+    {
         instance.ground_y = instance.scale[1] * 0.5;
     }
 
@@ -261,21 +270,22 @@ pub fn initialize(
     let cam_buff =
         buffer::uniform::<math::Mat4>(None, 1).expect("Impossible d'allouer le buffer de caméra");
     let cam_shared = cam_buff.share();
-    let cam_buff = cam_shared.id();
+    let cam_buff   = cam_shared.id();
     data.insert(cam_shared.clone());
 
-    let camera = backend::bindings::try_register(backend::BindingSet {
-        context: None,
-        group: 1,
-        entries: vec![(
+    let camera = backend::bindings::try_register(backend::BindingSet
+        {
+            context: None,
+            group:   1,
+            entries: vec![(
             0,
             backend::BindingResource::buffer(
                 backend::BufferRegion::from_shared(cam_shared).expect("Valid camera allocation"),
             ),
         )],
-    })
-    .expect("Valid camera binding")
-    .share();
+        })
+        .expect("Valid camera binding")
+        .share();
     let mesh_pipe_ctx = scene_context(
         format,
         mesh_shader.clone(),
@@ -303,9 +313,10 @@ pub fn initialize(
     resources.insert(IndexBuffer(index_buffer));
     resources.insert(VertexBuffer(vertex_buffer));
     resources.insert(ScenePipeline::default());
-    let particle_pipelines = ScenePipelines {
-        mesh: mesh_pipe_ctx.id(),
-        texture: texture_pipe_ctx.id(),
+    let particle_pipelines = ScenePipelines
+    {
+        mesh:          mesh_pipe_ctx.id(),
+        texture:       texture_pipe_ctx.id(),
         texture_array: tex_array_pipe_ctx.id(),
     };
     data.insert((mesh_pipe_ctx, texture_pipe_ctx, tex_array_pipe_ctx));
@@ -320,21 +331,26 @@ pub fn initialize(
     let array_template = scene_context(format, tex_array_shader, Some(true), true, vec![camera]);
     let mesh_material = keep(
         &mut data,
-        backend::material::try_register(backend::Material {
-            context: mesh_template,
-            bindings: vec![],
-        })
-        .expect("Valid scene material"),
+        backend::material::try_register(backend::Material
+            {
+                context:  mesh_template,
+                bindings: vec![],
+            })
+            .expect("Valid scene material"),
     );
     let mut sprite_materials = std::collections::HashMap::new();
-    for texture in scene_textures {
+    for texture in scene_textures
+    {
         let is_array = matches!(
             backend::texture::get(texture.id()).unwrap().as_ref(),
             backend::texture::TextureResource::Array(_)
         );
-        let template = if is_array {
+        let template = if is_array
+        {
             array_template.clone()
-        } else {
+        }
+        else
+        {
             texture_template.clone()
         };
         let id = texture.id();
@@ -343,70 +359,76 @@ pub fn initialize(
             texture,
             backend::standard::Slots::default(),
         )
-        .expect("Valid scene sprite material");
+            .expect("Valid scene sprite material");
         sprite_materials.insert(id, keep(&mut data, material));
     }
-    let materials = SceneMaterials {
-        mesh: mesh_material,
+    let materials = SceneMaterials
+    {
+        mesh:    mesh_material,
         sprites: sprite_materials,
     };
-    let geometry = backend::shape::geometry(rectangle).expect("Registered quad");
+    let geometry    = backend::shape::geometry(rectangle).expect("Registered quad");
     let geometry_id = geometry.id();
     data.insert(geometry);
 
     resources.insert(CamBuffer(cam_buff));
     resources.insert(cam);
 
-    let instances = data.insert(InstanceData {
-        data: instance_data,
-    });
+    let instances = data.insert(InstanceData
+        {
+            data: instance_data,
+        });
 
     resources.insert(IndexCount(index_count));
     resources.insert(RectMesh(rectangle));
     resources.insert(CircleMesh(circle));
     resources.insert(TriangleMesh(triangle));
 
-    let world_label = backend::text::register(backend::text::TextDescription {
-        content: "Origine du monde",
-        font_size: 18.0,
-        line_height: 24.0,
-        ..Default::default()
-    })
-    .expect("Impossible de creer le texte monde");
+    let world_label = backend::text::register(backend::text::TextDescription
+        {
+            content:     "Origine du monde",
+            font_size:   18.0,
+            line_height: 24.0,
+            ..Default::default()
+        })
+        .expect("Impossible de creer le texte monde");
     let world_label = keep(&mut data, world_label);
 
-    let hud_label = backend::text::register(backend::text::TextDescription {
-        content: "WASD : deplacer la camera",
-        font_size: 18.0,
-        line_height: 24.0,
-        ..Default::default()
-    })
-    .expect("Impossible de creer le texte ecran");
+    let hud_label = backend::text::register(backend::text::TextDescription
+        {
+            content:     "WASD : deplacer la camera",
+            font_size:   18.0,
+            line_height: 24.0,
+            ..Default::default()
+        })
+        .expect("Impossible de creer le texte ecran");
     let hud_label = keep(&mut data, hud_label);
 
     let mut world_text = backend::text::Text::new(world_label, backend::text::TextSpace::World);
     world_text.position = [0.0, -40.0];
-    world_text.anchor = [0.5, 1.0];
-    world_text.color = [1.0, 0.85, 0.3, 1.0];
+    world_text.anchor   = [0.5, 1.0];
+    world_text.color    = [1.0, 0.85, 0.3, 1.0];
 
     let mut hud_text = backend::text::Text::new(hud_label, backend::text::TextSpace::Screen);
     hud_text.position = [20.0, 20.0];
 
-    let texts = data.insert(vec![world_text, hud_text]);
+    let texts            = data.insert(vec![world_text, hud_text]);
     let text_batch_owner = backend::text::create_batch().expect("Text batch");
-    let text_batch = text_batch_owner.id();
+    let text_batch       = text_batch_owner.id();
     data.insert(text_batch_owner);
 
     let target = target::register(
         None,
-        RenderTargetDescriptor {
+        RenderTargetDescriptor
+        {
             label: "Scene",
-            size: TargetSize::Window {
-                width: resolution[0],
+            size: TargetSize::Window
+            {
+                width:  resolution[0],
                 height: resolution[1],
             },
             format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             sample_count: 1,
         },
     );
@@ -414,50 +436,57 @@ pub fn initialize(
 
     let particle_target = target::register(
         None,
-        RenderTargetDescriptor {
+        RenderTargetDescriptor
+        {
             label: "Particles source",
-            size: TargetSize::Window {
-                width: resolution[0],
+            size: TargetSize::Window
+            {
+                width:  resolution[0],
                 height: resolution[1],
             },
             format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             sample_count: 1,
         },
     );
     let particle_target = keep(&mut data, particle_target);
-    let mut blur = crate::effects::blur::BlurEffect::new(format, resolution);
-    blur.set_input(crate::effects::blur::BlurEffect::SOURCE, particle_target)
+    let mut blur        = crate::effects::blur::BlurEffect::new(format, resolution);
+    blur
+        .set_input(crate::effects::blur::BlurEffect::SOURCE, particle_target)
         .expect("Valid blur input");
-    let present = crate::effects::present::PresentEffect::new(target, format);
+    let present     = crate::effects::present::PresentEffect::new(target, format);
     let composition = crate::effects::composite::CompositeEffect::new(blur.output(), format);
 
     let mode = data.insert(*resources.read_resource::<ScenePipeline>());
 
-    let operation = SceneOperation {
+    let operation = SceneOperation
+    {
         phase: backend::RenderPhase::new(
             backend::PhaseId::OPAQUE,
             backend::SortPolicy::PreserveOrder,
         ),
         mode,
         materials,
-        geometry: geometry_id,
+        geometry:  geometry_id,
         instances: instances,
     };
 
-    let present_operation = PresentOperation {
+    let present_operation = PresentOperation
+    {
         pipeline: present.pipeline.id(),
-        source: present.source.id(),
+        source:   present.source.id(),
     };
 
-    let particle_op = ParticleOperation {
+    let particle_op = ParticleOperation
+    {
         pipelines: particle_pipelines,
-        geometry: geometry_id,
+        geometry:  geometry_id,
     };
 
-    let composition_op = CompositionOperation {
+    let composition_op = CompositionOperation
+    {
         pipeline: composition.pipeline.id(),
-        source: composition.source.id(),
+        source:   composition.source.id(),
     };
 
     let depth = backend::depth::DepthTarget::new(resolution);
@@ -471,81 +500,90 @@ pub fn initialize(
             operation,
             true,
         )
-        .with_depth(depth.id()),
+            .with_depth(depth.id()),
     );
     renderer.add_pass(pass::render(
-        Some("Scene text"),
-        PassTarget::Offscreen(target),
-        wgpu::LoadOp::Load,
-        SceneTextOperation { batch: text_batch },
-        true,
-    ));
+            Some("Scene text"),
+            PassTarget::Offscreen(target),
+            wgpu::LoadOp::Load,
+            SceneTextOperation
+            {
+                batch: text_batch
+            },
+            true,
+        ));
     renderer.add_pass(pass::render(
-        Some("Particles"),
-        PassTarget::Offscreen(particle_target),
-        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-        particle_op,
-        true,
-    ));
+            Some("Particles"),
+            PassTarget::Offscreen(particle_target),
+            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+            particle_op,
+            true,
+        ));
     let mut renderer = renderer.build();
-    let blur_id = renderer.add_effect(blur);
+    let blur_id      = renderer.add_effect(blur);
     renderer
         .connect(
-            blur_id,
-            BlurEffect::SOURCE,
-            EffectSource::Target(particle_target),
-        )
+        blur_id,
+        BlurEffect::SOURCE,
+        EffectSource::Target(particle_target),
+    )
         .expect("Valid blur connection");
     renderer
         .append_effect(blur_id)
         .expect("Valid blur schedule");
     renderer.add_pass(pass::render(
-        Some("Particle composition"),
-        PassTarget::Offscreen(target),
-        wgpu::LoadOp::Load,
-        composition_op,
-        true,
-    ));
+            Some("Particle composition"),
+            PassTarget::Offscreen(target),
+            wgpu::LoadOp::Load,
+            composition_op,
+            true,
+        ));
     renderer.add_pass(pass::render(
-        Some("Present"),
-        PassTarget::Surface,
-        wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-        present_operation,
-        true,
-    ));
+            Some("Present"),
+            PassTarget::Surface,
+            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+            present_operation,
+            true,
+        ));
 
     data.insert(depth);
     data.insert(present);
     let composition = data.insert(composition);
-    let scene = Scene { renderer, data };
+    let scene = Scene
+    {
+        renderer,
+        data
+    };
     let scene = velum.add_scene(scene);
     velum.activate(scene).expect("Scene must be registered");
 
-    resources.insert(SceneRendering {
-        scene,
-        mode,
-        instances,
-        texts,
-        text_batch,
-        blur: blur_id,
-        composition,
-    });
+    resources.insert(SceneRendering
+        {
+            scene,
+            mode,
+            instances,
+            texts,
+            text_batch,
+            blur: blur_id,
+            composition,
+        });
 
     let bubble = backend::load_texture(
         None,
         "bubble",
         "assets/textures/Bubbles/Coloured/128x128/bubble_4.png",
     )
-    .unwrap();
+        .unwrap();
 
     let (bubble_owner, _) = backend::register_texture(None, bubble);
     velum.scene_mut(scene).unwrap().data.insert(bubble_owner);
 
     let effect = particle::spawn_effect(
-        Arc::new(EffectDescription {
-            // Une seconde d'émission par bouffée, puis une pause avant la suivante.
-            emitter: EmitterSettings::burst(10_000, 4.5),
-            init_modules: vec![
+        Arc::new(EffectDescription
+            {
+                // Une seconde d'émission par bouffée, puis une pause avant la suivante.
+                emitter: EmitterSettings::burst(10_000, 4.5),
+                init_modules: vec![
                 Box::new(InitPosition {
                     shape: PositionShape::Circle {
                         center: [0.0; 2],
@@ -570,7 +608,7 @@ pub fn initialize(
                 }),
                 Box::new(RandomLifetime { min: 2.2, max: 3.2 }),
             ],
-            update_modules: vec![
+                update_modules: vec![
                 Box::new(UpdateAge),
                 // Une poussée vers le haut et du bruit simulent la flottabilité.
                 Box::new(Gravity {
@@ -593,21 +631,23 @@ pub fn initialize(
                     end: [0.75, 0.9, 1.0, 0.0],
                 }),
             ],
-            render_modules: vec![Box::new(WithRotation(RenderShape {
+                render_modules: vec![Box::new(WithRotation(RenderShape {
                 mesh: rectangle,
                 indices: 0..index_count,
             }))],
-        }),
+            }),
         [30.0, 200.0],
     );
-    resources.insert(super::resources::ParticleControls {
-        effect: effect.id(),
-        paused: false,
-    });
+    resources.insert(super::resources::ParticleControls
+        {
+            effect: effect.id(),
+            paused: false,
+        });
     velum.scene_mut(scene).unwrap().data.insert(effect);
 }
 
-fn keep<H: ResourceHandle>(data: &mut RenderData, owner: OwnedResource<H>) -> H {
+fn keep<H: ResourceHandle>(data: &mut RenderData, owner: OwnedResource<H>) -> H
+{
     let id = owner.id();
     data.insert(owner);
     id
@@ -620,18 +660,23 @@ fn scene_context(
     array: Option<bool>,
     cutout: bool,
     bindings: Vec<crate::core::SharedResource<backend::BindingSetId>>,
-) -> crate::core::SharedResource<backend::PipelineId> {
+) -> crate::core::SharedResource<backend::PipelineId>
+{
     use backend::{BindingSchema, GroupSchema, bindings};
     let mut template =
         backend::PipelineDescriptor::fullscreen(None, "Scene cutout", shader, format);
-    if cutout {
+    if cutout
+    {
         template.fragment.as_mut().unwrap().entry_point = "fs_cutout".into();
-    } else {
+    }
+    else
+    {
         template.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
     }
     template.vertex_layouts = vec![Some(Vertex::layout().into())];
-    template.depth_stencil = cutout.then(backend::depth::opaque_state);
-    template.schema = BindingSchema {
+    template.depth_stencil  = cutout.then(backend::depth::opaque_state);
+    template.schema = BindingSchema
+    {
         groups: vec![
             GroupSchema {
                 index: 0,
@@ -659,10 +704,15 @@ fn scene_context(
             },
         ],
     };
-    if let Some(array) = array {
-        template.schema.groups.push(GroupSchema {
-            index: 2,
-            entries: vec![
+    if let Some(array) = array
+    {
+        template
+            .schema
+            .groups
+            .push(GroupSchema
+            {
+                index: 2,
+                entries: vec![
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -684,7 +734,7 @@ fn scene_context(
                     count: None,
                 },
             ],
-        });
+            });
     }
     backend::pipeline::try_register(template, bindings)
         .expect("Valid scene template")
@@ -692,7 +742,8 @@ fn scene_context(
 }
 
 #[cfg(test)]
-mod tests {
+mod tests
+{
     use super::*;
 
     #[test]

@@ -6,51 +6,63 @@
 use crate::backend::{BindingSchema, context::ContextId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct VertexLayout {
-    pub stride: u64,
-    pub step_mode: wgpu::VertexStepMode,
+pub struct VertexLayout
+{
+    pub stride:     u64,
+    pub step_mode:  wgpu::VertexStepMode,
     pub attributes: Vec<wgpu::VertexAttribute>,
 }
-impl From<wgpu::VertexBufferLayout<'_>> for VertexLayout {
-    fn from(layout: wgpu::VertexBufferLayout<'_>) -> Self {
-        Self {
-            stride: layout.array_stride,
-            step_mode: layout.step_mode,
+impl From<wgpu::VertexBufferLayout<'_>> for VertexLayout
+{
+    fn from(layout: wgpu::VertexBufferLayout<'_>) -> Self
+    {
+        Self
+        {
+            stride:     layout.array_stride,
+            step_mode:  layout.step_mode,
             attributes: layout.attributes.to_vec(),
         }
     }
 }
 #[derive(Clone, Debug)]
-pub struct ShaderEntry {
-    pub shader: wgpu::ShaderModule,
+pub struct ShaderEntry
+{
+    pub shader:      wgpu::ShaderModule,
     pub entry_point: String,
-    pub constants: Vec<(String, f64)>,
+    pub constants:   Vec<(String, f64)>,
 }
-impl ShaderEntry {
-    pub fn new(shader: wgpu::ShaderModule, entry: impl Into<String>) -> Self {
-        Self {
+impl ShaderEntry
+{
+    pub fn new(shader: wgpu::ShaderModule, entry: impl Into<String>) -> Self
+    {
+        Self
+        {
             shader,
             entry_point: entry.into(),
-            constants: vec![],
+            constants:   vec![],
         }
     }
 }
 #[derive(Clone, Debug)]
-pub struct PipelineDescriptor {
+pub struct PipelineDescriptor
+{
     pub gpu_context: Option<ContextId>,
-    pub label: String,
-    pub vertex: ShaderEntry,
-    pub fragment: Option<ShaderEntry>,
-    pub schema: BindingSchema,
+    pub label:       String,
+    pub vertex:      ShaderEntry,
+    pub fragment:    Option<ShaderEntry>,
+    pub schema:      BindingSchema,
     /// Index is the explicit vertex buffer slot. Holes remain holes.
+
     pub vertex_layouts: Vec<Option<VertexLayout>>,
-    pub primitive: wgpu::PrimitiveState,
-    pub depth_stencil: Option<wgpu::DepthStencilState>,
-    pub targets: Vec<Option<wgpu::ColorTargetState>>,
-    pub multisample: wgpu::MultisampleState,
+    pub primitive:      wgpu::PrimitiveState,
+    pub depth_stencil:  Option<wgpu::DepthStencilState>,
+    pub targets:        Vec<Option<wgpu::ColorTargetState>>,
+    pub multisample:    wgpu::MultisampleState,
 }
-impl PipelineDescriptor {
-    pub fn new(shader: wgpu::ShaderModule, format: wgpu::TextureFormat) -> Self {
+impl PipelineDescriptor
+{
+    pub fn new(shader: wgpu::ShaderModule, format: wgpu::TextureFormat) -> Self
+    {
         Self::fullscreen(None, "Velum pipeline", shader, format)
     }
 
@@ -59,18 +71,20 @@ impl PipelineDescriptor {
         label: impl Into<String>,
         shader: wgpu::ShaderModule,
         format: wgpu::TextureFormat,
-    ) -> Self {
-        Self {
-            gpu_context: context,
-            label: label.into(),
-            vertex: ShaderEntry::new(shader.clone(), "vs_main"),
-            fragment: Some(ShaderEntry::new(shader, "fs_main")),
-            schema: BindingSchema::default(),
+    ) -> Self
+    {
+        Self
+        {
+            gpu_context:    context,
+            label:          label.into(),
+            vertex:         ShaderEntry::new(shader.clone(), "vs_main"),
+            fragment:       Some(ShaderEntry::new(shader, "fs_main")),
+            schema:         BindingSchema::default(),
             vertex_layouts: vec![],
-            primitive: Default::default(),
-            depth_stencil: None,
-            targets: vec![Some(format.into())],
-            multisample: Default::default(),
+            primitive:      Default::default(),
+            depth_stencil:  None,
+            targets:        vec![Some(format.into())],
+            multisample:    Default::default(),
         }
     }
 }

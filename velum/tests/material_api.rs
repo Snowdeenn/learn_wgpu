@@ -6,8 +6,10 @@
 use velum::backend::{BindingSchema, GroupSchema, bindings};
 
 #[test]
-fn schemas_keep_sparse_locations_and_reject_conflicts() {
-    let entry = |binding| {
+fn schemas_keep_sparse_locations_and_reject_conflicts()
+{
+    let entry = |binding|
+    {
         bindings::buffer_entry(
             binding,
             wgpu::ShaderStages::VERTEX,
@@ -16,7 +18,7 @@ fn schemas_keep_sparse_locations_and_reject_conflicts() {
             false,
         )
     };
-    let schema = velum::binding_schema! { 3 => [entry(9), entry(2)], 0 => [entry(7)] };
+    let schema     = velum::binding_schema! { 3 => [entry(9), entry(2)], 0 => [entry(7)] };
     let normalized = schema.normalized().unwrap();
     assert_eq!(
         normalized
@@ -65,7 +67,8 @@ fn schemas_keep_sparse_locations_and_reject_conflicts() {
 }
 
 #[test]
-fn fallible_construction_never_requires_a_default_context() {
+fn fallible_construction_never_requires_a_default_context()
+{
     assert!(velum::backend::try_shader(None, "missing GPU", "").is_err());
     assert!(
         velum::backend::buffer::allocate_in::<u32, velum::backend::buffer::Uniform>(None, 1)
@@ -75,18 +78,20 @@ fn fallible_construction_never_requires_a_default_context() {
 }
 
 #[test]
-fn cpu_tessellation_appends_nine_patch_with_the_velum_vertex_format() {
+fn cpu_tessellation_appends_nine_patch_with_the_velum_vertex_format()
+{
     use velum::geometry::{
         NinePatchMargins, Shape, Tesselator,
         {Mesh, Vertex},
     };
     let mut mesh = Mesh::new();
-    let shape = Shape::NinePatch {
-        pos: [10., 20.],
-        size: [64., 48.],
+    let shape = Shape::NinePatch
+    {
+        pos:          [10., 20.],
+        size:         [64., 48.],
         texture_size: [32., 32.],
-        margins: NinePatchMargins::uniform(4.),
-        color: [1.; 4],
+        margins:      NinePatchMargins::uniform(4.),
+        color:        [1.; 4],
     };
     Tesselator::tesselate(&shape, &mut mesh);
     assert_eq!(mesh.vertices().len(), 36);
@@ -108,19 +113,22 @@ fn cpu_tessellation_appends_nine_patch_with_the_velum_vertex_format() {
 }
 
 #[test]
-fn report_has_explicit_scope_and_frame_outcomes() {
+fn report_has_explicit_scope_and_frame_outcomes()
+{
     use velum::backend::report::{self, ExternalCounters, FrameOutcome};
     report::begin();
-    report::record_external(ExternalCounters {
-        draw_calls: 3,
-        instances: 7,
-        uploaded_bytes: 128,
-        render_passes: 2,
-        ..Default::default()
-    });
+    report::record_external(ExternalCounters
+        {
+            draw_calls:     3,
+            instances:      7,
+            uploaded_bytes: 128,
+            render_passes:  2,
+            ..Default::default()
+        });
     report::diagnostic("custom operation", "missing application resource");
     report::abandoned();
-    velum::backend::metrics::reset(); // The historical metrics API cannot erase a new report.
+    velum::backend::metrics::reset();
+    // The historical metrics API cannot erase a new report.
     let r = report::snapshot();
     assert_eq!(
         (r.draw_calls, r.instances, r.uploaded_bytes, r.render_passes),

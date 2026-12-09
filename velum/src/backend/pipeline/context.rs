@@ -12,43 +12,57 @@ use crate::backend::{
 use crate::{OwnedResource, SharedResource};
 
 /// One immutable graphics program, its validated layouts and shared resources.
-pub struct PipelineContext {
+pub struct PipelineContext
+{
     pub(crate) description: PipelineDescriptor,
-    pub(crate) layouts: ResolvedLayouts,
-    pub(crate) pipeline: wgpu::RenderPipeline,
-    pub(crate) bindings: Vec<SharedResource<BindingSetId>>,
+    pub(crate) layouts:     ResolvedLayouts,
+    pub(crate) pipeline:    wgpu::RenderPipeline,
+    pub(crate) bindings:    Vec<SharedResource<BindingSetId>>,
 }
-impl std::fmt::Debug for PipelineContext {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PipelineContext")
+impl std::fmt::Debug for PipelineContext
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result
+    {
+        f
+            .debug_struct("PipelineContext")
             .field("description", &self.description)
             .finish_non_exhaustive()
     }
 }
-impl PipelineContext {
-    pub fn description(&self) -> &PipelineDescriptor {
+impl PipelineContext
+{
+    pub fn description(&self) -> &PipelineDescriptor
+    {
         &self.description
     }
-    pub fn pipeline(&self) -> &wgpu::RenderPipeline {
+    pub fn pipeline(&self) -> &wgpu::RenderPipeline
+    {
         &self.pipeline
     }
-    pub fn bindings(&self) -> &[SharedResource<BindingSetId>] {
+    pub fn bindings(&self) -> &[SharedResource<BindingSetId>]
+    {
         &self.bindings
     }
-    pub(crate) fn default_uses(&self) -> RenderResult<Vec<BindingUse>> {
-        self.bindings
+    pub(crate) fn default_uses(&self) -> RenderResult<Vec<BindingUse>>
+    {
+        self
+            .bindings
             .iter()
-            .map(|owner| {
+            .map(|owner|
+            {
                 let set = bindings::get(owner.id())
                     .ok_or_else(|| RenderError::new("pipeline bindings", "missing binding set"))?;
                 let dynamic_count = set
                     .entries
                     .iter()
-                    .filter(|(binding, _)| {
-                        self.layouts
+                    .filter(|(binding, _)|
+                    {
+                        self
+                            .layouts
                             .schema
                             .entry(set.group, *binding)
-                            .is_ok_and(|entry| {
+                            .is_ok_and(|entry|
+                            {
                                 matches!(
                                     entry.ty,
                                     wgpu::BindingType::Buffer {
@@ -60,9 +74,9 @@ impl PipelineContext {
                     })
                     .count();
                 Ok(BindingUse::with_offsets(
-                    owner.id().into(),
-                    vec![0; dynamic_count],
-                ))
+                        owner.id().into(),
+                        vec![0; dynamic_count],
+                    ))
             })
             .collect()
     }
@@ -74,33 +88,40 @@ pub use storage::{get, remove};
 pub fn try_register(
     description: PipelineDescriptor,
     bindings: Vec<SharedResource<BindingSetId>>,
-) -> RenderResult<OwnedResource<PipelineId>> {
+) -> RenderResult<OwnedResource<PipelineId>>
+{
     let layouts = description.schema.try_layouts(description.gpu_context)?;
     crate::backend::bindings::validate_contributions(description.gpu_context, &layouts, &bindings)?;
     let pipeline = build_gpu_pipeline(&description, &layouts)?;
-    Ok(storage::insert(PipelineContext {
-        description,
-        layouts,
-        pipeline,
-        bindings,
-    }))
+    Ok(storage::insert(PipelineContext
+            {
+                description,
+                layouts,
+                pipeline,
+                bindings,
+            }))
 }
 
 /// Binds the pipeline and its default groups. Groups with no supplied resources
 /// remain open for a custom operation. A partially supplied group is an error;
 /// use bind_with to complete it. Geometry is bound by the caller.
-pub fn bind(context: &PipelineContext, pass: &mut wgpu::RenderPass<'_>) -> RenderResult<()> {
-    let uses = context.default_uses()?;
+pub fn bind(context: &PipelineContext, pass: &mut wgpu::RenderPass<'_>) -> RenderResult<()>
+{
+    let uses         = context.default_uses()?;
     let mut supplied = std::collections::BTreeSet::new();
-    for usage in &uses {
+    for usage in &uses
+    {
         let set = bindings::get(usage.set)
             .ok_or_else(|| RenderError::new("pipeline bindings", "missing binding set"))?;
-        if !set.entries.is_empty() {
+        if !set.entries.is_empty()
+        {
             supplied.insert(set.group);
         }
     }
-    let layouts = ResolvedLayouts {
-        schema: crate::backend::BindingSchema {
+    let layouts = ResolvedLayouts
+    {
+        schema: crate::backend::BindingSchema
+        {
             groups: context
                 .layouts
                 .schema
@@ -110,7 +131,7 @@ pub fn bind(context: &PipelineContext, pass: &mut wgpu::RenderPass<'_>) -> Rende
                 .cloned()
                 .collect(),
         },
-        groups: context.layouts.groups.clone(),
+        groups:   context.layouts.groups.clone(),
         pipeline: context.layouts.pipeline.clone(),
     };
     let groups = bindings::resolve(context.description.gpu_context, &layouts, &uses)?;
@@ -118,11 +139,8 @@ pub fn bind(context: &PipelineContext, pass: &mut wgpu::RenderPass<'_>) -> Rende
 }
 
 /// Complete direct binding with the same conflict and resource validation as objects.
-pub fn bind_with(
-    context: &PipelineContext,
-    common: &[BindingUse],
-    pass: &mut wgpu::RenderPass<'_>,
-) -> RenderResult<()> {
+pub fn bind_with(context: &PipelineContext, common: &[BindingUse], pass: &mut wgpu::RenderPass<'_>,) -> RenderResult<()>
+{
     let mut uses = context.default_uses()?;
     uses.extend_from_slice(common);
     let groups = bindings::resolve(context.description.gpu_context, &context.layouts, &uses)?;
@@ -132,7 +150,8 @@ fn encode_bindings(
     context: &PipelineContext,
     groups: Vec<bindings::ResolvedGroup>,
     pass: &mut wgpu::RenderPass<'_>,
-) -> RenderResult<()> {
+) -> RenderResult<()>
+{
     super::validate_current_attachments(&context.description)?;
     crate::backend::retain(
         groups
@@ -159,15 +178,19 @@ pub fn bind_resolved<'a>(
     vertices: impl IntoIterator<Item = (u32, wgpu::BufferSlice<'a>)>,
     indices: Option<(wgpu::BufferSlice<'a>, wgpu::IndexFormat)>,
     pass: &mut wgpu::RenderPass<'_>,
-) {
+)
+{
     pass.set_pipeline(pipeline);
-    for (slot, group, offsets) in groups {
+    for (slot, group, offsets) in groups
+    {
         pass.set_bind_group(slot, group, offsets);
     }
-    for (slot, buffer) in vertices {
+    for (slot, buffer) in vertices
+    {
         pass.set_vertex_buffer(slot, buffer);
     }
-    if let Some((buffer, format)) = indices {
+    if let Some((buffer, format)) = indices
+    {
         pass.set_index_buffer(buffer, format);
     }
 }

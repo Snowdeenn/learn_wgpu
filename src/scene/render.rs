@@ -107,20 +107,19 @@ crate::define_render_operation! {
     }
 }
 
-pub fn prepare_text(
-    resources: &Resources,
-    resolution: [u32; 2],
-    scale_factor: f32,
-) -> Result<(), text::TextError> {
-    let camera = resources.read_resource::<Camera2D>();
-    let rendering = resources.read_resource::<SceneRendering>();
-    let velum = resources.read_resource::<Velum>();
+pub fn prepare_text(resources: &Resources, resolution: [u32; 2], scale_factor: f32,) -> Result<(), text::TextError>
+{
+    let camera             = resources.read_resource::<Camera2D>();
+    let rendering          = resources.read_resource::<SceneRendering>();
+    let velum              = resources.read_resource::<Velum>();
     let Scene { data, .. } = &*velum.scene(rendering.scene).unwrap();
     text::prepare(
         rendering.text_batch,
-        data.get(rendering.texts)
+        data
+            .get(rendering.texts)
             .expect("Textes de la scène introuvables"),
-        &text::TextView {
+        &text::TextView
+        {
             resolution,
             scale_factor,
             camera: &camera,
@@ -128,7 +127,8 @@ pub fn prepare_text(
     )
 }
 
-pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneError> {
+pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneError>
+{
     // Prepare before encoding so the two timings do not overlap.
     let start = Instant::now();
     particle::prepare_registered_effects();
@@ -138,11 +138,11 @@ pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneE
         .preparation
         .record(elapsed);
 
-    let mode = *resources.read_resource::<ScenePipeline>();
-    let rendering = resources.read_resource::<SceneRendering>();
-    let mut velum = resources.write_resource::<Velum>();
+    let mode               = *resources.read_resource::<ScenePipeline>();
+    let rendering          = resources.read_resource::<SceneRendering>();
+    let mut velum          = resources.write_resource::<Velum>();
     let Scene { data, .. } = &mut *velum.scene_mut(rendering.scene).unwrap();
-    let mode_id = rendering.mode;
+    let mode_id            = rendering.mode;
     *data.get_mut(mode_id).unwrap() = mode;
 
     // This local composition pass is outside the effect graph: reconnect its
@@ -164,8 +164,8 @@ pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneE
         .set_source(output)
         .map_err(PassError::from)?;
 
-    let start = Instant::now();
-    let result = velum.render(frame);
+    let start   = Instant::now();
+    let result  = velum.render(frame);
     let elapsed = start.elapsed();
 
     resources
@@ -181,15 +181,20 @@ fn draw_sprites<T: SpriteInstance>(
     texture_array: &backend::PipelineContext,
     pass: &mut wgpu::RenderPass<'_>,
     instances: &mut [T],
-) -> Result<(), PassError> {
+) -> Result<(), PassError>
+{
     let end = instances.len() as u32;
 
-    for batch in backend::batch(instances, 0..end) {
-        match instances[batch.range.start as usize].sprite() {
-            Sprite::Separate { .. } | Sprite::Atlas { .. } => {
+    for batch in backend::batch(instances, 0..end)
+    {
+        match instances[batch.range.start as usize].sprite()
+        {
+            Sprite::Separate { .. } | Sprite::Atlas { .. } =>
+            {
                 backend::bind(texture, pass)?;
             }
-            Sprite::Array { .. } | Sprite::Animated { .. } => {
+            Sprite::Array { .. } | Sprite::Animated { .. } =>
+            {
                 backend::bind(texture_array, pass)?;
             }
         }
