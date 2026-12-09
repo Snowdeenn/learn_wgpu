@@ -1,4 +1,5 @@
 use super::resources::*;
+use crate::scene::resources::FrameTimings;
 use crate::{
     api::{SceneError, scene::Scene},
     backend::{self, RenderPhase, Sprite, SpriteInstance, shape, standard, text},

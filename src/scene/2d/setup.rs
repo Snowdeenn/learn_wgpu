@@ -7,7 +7,7 @@ use crate::effects::blur::BlurEffect;
 use std::{sync::Arc, vec};
 
 use crate::effects::{RenderEffect, composite::CompositionOperation, present::PresentOperation};
-use crate::scene::render::{ParticleOperation, SceneOperation, SceneTextOperation};
+use super::render::{ParticleOperation, SceneOperation, SceneTextOperation};
 
 use super::{instance::Dummy, resources::*};
 use crate::api::Velum;
@@ -17,7 +17,7 @@ use crate::{
     backend::{self, buffer, pass, pass::PassTarget},
     camera::Camera2D,
     core::Resources,
-    geometry::Vertex,
+    geometry::{Vertex, VertexFormat},
     particle::{
         self, EffectDescription, EmitterSettings,
         modules::{
@@ -35,20 +35,20 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     let texture_shader = backend::try_shader(
         None,
         "Texture Shader",
-        include_str!("../../velum/assets/shaders/texture.wgsl"),
+        include_str!("../../../velum/assets/shaders/texture.wgsl"),
     )
         .unwrap();
     let mesh_shader = backend::try_shader(
         None,
         "Mesh Shader",
-        include_str!("../../velum/assets/shaders/mesh.wgsl"),
+        include_str!("../../../velum/assets/shaders/mesh.wgsl"),
     )
         .unwrap();
 
     let tex_array_shader = backend::try_shader(
         None,
         "Texture array",
-        include_str!("../../velum/assets/shaders/texture_array.wgsl"),
+        include_str!("../../../velum/assets/shaders/texture_array.wgsl"),
     )
         .unwrap();
 

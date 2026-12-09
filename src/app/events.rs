@@ -1,20 +1,15 @@
 use super::App;
 use crate::{
-    api::Velum,
-    backend::renderer::Renderer,
-    camera::Camera2DController,
+    backend::renderer::{Frame, Renderer},
     debug::DebugManager,
-    scene::{
-        self,
-        resources::{Fps, FrameTimings},
-    },
+    scene::{SceneKind, resources::FrameTimings},
 };
 use std::sync::Arc;
 use winit::{
     application::ApplicationHandler,
     event::WindowEvent,
     event_loop::ActiveEventLoop,
-    keyboard::PhysicalKey,
+    keyboard::{KeyCode, PhysicalKey},
     window::{WindowAttributes, WindowId},
 };
 
@@ -27,15 +22,10 @@ impl ApplicationHandler for App
         {
             return;
         }
-
         let attributes = WindowAttributes::default()
             .with_title("Learn Wgpu")
             .with_resizable(true);
-        let window = Arc::new(
-            event_loop
-                .create_window(attributes)
-                .expect("Impossible de creer la fenetre"),
-        );
+        let window = Arc::new(event_loop.create_window(attributes).expect("Impossible de creer la fenetre"));
         let renderer = match Renderer::new(window.clone())
         {
             Ok(renderer) => renderer,
@@ -46,26 +36,23 @@ impl ApplicationHandler for App
                 return;
             }
         };
-        let debug     = DebugManager::init(&window, renderer.conf.format);
-        let mut velum = Velum::new();
-
-        scene::setup::initialize(
-            &mut velum,
-            &mut self.resources,
-            renderer.conf.format,
-            [renderer.conf.width, renderer.conf.height],
-        );
-        self.window         = Some(window);
-        self.renderer       = Some(renderer);
-        self.debug          = Some(debug);
-        self.cam_controller = Some(Camera2DController::new(250.0));
-
-        self.resources.insert(velum);
-        self.resources.insert(Fps(0.0));
-        self.resources.insert(FrameTimings::default());
+        let debug = DebugManager::init(&window, renderer.conf.format);
+        if let Err(error) = self
+            .scenes
+            .select(
+            SceneKind::D2, renderer.conf.format, [renderer.conf.width, renderer.conf.height],
+        )
+        {
+            tracing::error!("Scene initialization failed: {error}");
+            event_loop.exit();
+            return;
+        }
+        self.window   = Some(window);
+        self.renderer = Some(renderer);
+        self.debug    = Some(debug);
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, window_id: WindowId, event: WindowEvent,)
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, window_id: WindowId, event: WindowEvent)
     {
         let Some(window) = self.window.as_ref() else
         {
@@ -79,11 +66,7 @@ impl ApplicationHandler for App
         {
             return;
         };
-        debug.handle_event(window, &event);
-        let Some(controller) = self.cam_controller.as_mut() else
-        {
-            return;
-        };
+        let consumed = debug.handle_event(window, &event);
 
         match event
         {
@@ -100,41 +83,41 @@ impl ApplicationHandler for App
                     return;
                 };
                 renderer.resize(size);
+                self.scenes.resize([size.width, size.height]);
             }
-            WindowEvent::KeyboardInput { event, .. } =>
+            WindowEvent::KeyboardInput { ref event, .. }
+                if event.state.is_pressed()
+                   && !event.repeat
+                   && matches!(event.physical_key, PhysicalKey::Code(KeyCode::F1 | KeyCode::F2)) =>
             {
-                if let PhysicalKey::Code(key) = event.physical_key
+                let selected = if event.physical_key == PhysicalKey::Code(KeyCode::F1)
                 {
-                    if event.state.is_pressed()
-                    {
-                        controller.pressed(key);
-                    }
-                    else
-                    {
-                        controller.released(key);
-                    }
+                    SceneKind::D2
                 }
-            }
-            WindowEvent::MouseInput { state, button, .. } =>
-            {
-                if matches!(
-                    button,
-                    winit::event::MouseButton::Left | winit::event::MouseButton::Right
-                )
+                else
                 {
-                    if state.is_pressed()
+                    SceneKind::D3
+                };
+                if selected != self.scenes.selected()
+                {
+                    let Some(renderer) = self.renderer.as_ref() else
                     {
-                        controller.mouse_pressed(button);
-                    }
-                    else
+                        return;
+                    };
+                    let size = window.inner_size();
+                    if let Err(error) = self
+                        .scenes
+                        .select(
+                        selected, renderer.conf.format, [size.width.max(1), size.height.max(1)],
+                    )
                     {
-                        controller.mouse_release(button);
+                        tracing::error!("Scene selection failed: {error}");
+                        event_loop.exit();
+                        return;
                     }
+                    self.last_frame = None;
+                    window.request_redraw();
                 }
-            }
-            WindowEvent::CursorMoved { position, .. } =>
-            {
-                controller.set_mouse_position(position.x as f32, position.y as f32);
             }
             WindowEvent::RedrawRequested =>
             {
@@ -148,7 +131,6 @@ impl ApplicationHandler for App
                 {
                     return;
                 };
-
                 let acquire_start   = std::time::Instant::now();
                 let acquired        = renderer.begin_frame(window);
                 let acquire_elapsed = acquire_start.elapsed();
@@ -156,53 +138,46 @@ impl ApplicationHandler for App
                 {
                     Ok(Some(mut frame)) =>
                     {
-                        self
-                            .resources
-                            .write_resource::<FrameTimings>()
-                            .surface_acquire
-                            .record(acquire_elapsed);
                         crate::backend::metrics::reset();
                         debug.begin_frame(window);
-                        scene::debug_panel::run(debug, &self.resources);
-
+                        let selected       = self.scenes.selector(debug);
                         let size_in_pixels = frame.size_in_pixels();
-                        if let Err(error) = scene::render::prepare_text(
-                            &self.resources,
-                            size_in_pixels,
-                            window.scale_factor() as f32,
-                        )
+                        if selected != self.scenes.selected()
                         {
-                            eprintln!("{error}");
-                            event_loop.exit();
-                            return;
+                            if let Err(error) = self.scenes.select(selected, renderer.conf.format, size_in_pixels)
+                            {
+                                tracing::error!("Scene selection failed: {error}");
+                                event_loop.exit();
+                                return;
+                            }
+                            self.last_frame = None;
                         }
-                        if let Err(error) = scene::render::render(&self.resources, &mut frame)
+
+                        let slot = self.scenes.active_mut();
+                        slot.resources.write_resource::<FrameTimings>().surface_acquire.record(acquire_elapsed);
+                        slot.scene.debug_panel(debug, &slot.resources);
+                        // The host supplies a clean background even when a scene has no renderer yet.
+                        clear_surface(&mut frame);
+                        if let Err(error) = slot.scene.render(&slot.resources, &mut frame, window.scale_factor() as f32)
                         {
-                            eprintln!("{error}");
+                            tracing::error!("Scene rendering failed: {error}");
                             event_loop.exit();
                             return;
                         }
 
                         let (encoder, view) = frame.render_parts();
                         debug.flush_into(window, encoder, view, size_in_pixels);
-
-                        let measure_wait = self
-                            .resources
-                            .read_resource::<FrameTimings>()
-                            .measure_gpu_wait;
+                        let measure_wait      = slot.resources.read_resource::<FrameTimings>().measure_gpu_wait;
                         let wait              = frame.finish(measure_wait);
                         let (slots, reserved) = crate::backend::instances::memory_stats();
-                        let mut timings       = self.resources.write_resource::<FrameTimings>();
+                        let mut timings       = slot.resources.write_resource::<FrameTimings>();
                         timings.render = crate::backend::metrics::snapshot();
                         if let Some(gpu) = crate::backend::report::snapshot()
                             .completed_gpu_frames
                             .into_iter()
                             .max_by_key(|frame| frame.frame_id)
                         {
-                            if timings
-                                .gpu
-                                .as_ref()
-                                .is_none_or(|previous| previous.frame_id < gpu.frame_id)
+                            if timings.gpu.as_ref().is_none_or(|previous| previous.frame_id < gpu.frame_id)
                             {
                                 timings.gpu = Some(gpu);
                             }
@@ -216,7 +191,7 @@ impl ApplicationHandler for App
                         else if measure_wait
                         {
                             timings.measure_gpu_wait = false;
-                            eprintln!("Mesure d'attente GPU indisponible : poll a échoué");
+                            eprintln!("Mesure d'attente GPU indisponible : poll a echoue");
                         }
                     }
                     Ok(None) =>
@@ -231,6 +206,17 @@ impl ApplicationHandler for App
             }
             _ =>
             {
+                // Always forward releases so a key pressed before interacting with egui cannot stay held.
+                let release = matches!(&event,
+                    WindowEvent::KeyboardInput { event, .. } if !event.state.is_pressed())
+                              || matches!(&event, WindowEvent::MouseInput { state, .. } if !state.is_pressed());
+                if !consumed
+                    || release
+                    || matches!(&event, WindowEvent::Focused(false))
+                {
+                    let slot = self.scenes.active_mut();
+                    slot.scene.window_event(&slot.resources, &event);
+                }
             }
         }
     }
@@ -239,4 +225,25 @@ impl ApplicationHandler for App
     {
         self.update();
     }
+}
+
+fn clear_surface(frame: &mut Frame<'_>)
+{
+    let (encoder, view) = frame.render_parts();
+    let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor
+        {
+            label: Some("Scene background"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment
+                {
+                    view,
+                    depth_slice:    None,
+                    resolve_target: None,
+                    ops: wgpu::Operations
+                    {
+                        load:  wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+            ..Default::default()
+        });
 }

@@ -1,7 +1,8 @@
 use crate::effects::blur::BlurEffect;
-use super::resources::{
-    CircleMesh, Fps, FrameTimings, ParticleControls, RectMesh, ScenePipeline, SceneRendering, TriangleMesh,
+use super::d2::resources::{
+    CircleMesh, ParticleControls, RectMesh, ScenePipeline, SceneRendering, TriangleMesh,
 };
+use super::resources::{Fps, FrameTimings};
 use crate::api::Velum;
 use crate::api::scene::Scene;
 use crate::core::Resources;

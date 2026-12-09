@@ -2,7 +2,7 @@ mod events;
 mod update;
 
 use crate::{
-    backend::renderer::Renderer, camera::Camera2DController, core::Resources, debug::DebugManager,
+    backend::renderer::Renderer, debug::DebugManager, scene::SceneManager,
 };
 use std::{sync::Arc, time::Instant};
 use winit::window::Window;
@@ -10,10 +10,9 @@ use winit::window::Window;
 #[derive(Default)]
 pub struct App
 {
-    resources:      Resources,
-    window:         Option<Arc<Window>>,
-    renderer:       Option<Renderer>,
-    debug:          Option<DebugManager>,
-    cam_controller: Option<Camera2DController>,
-    last_frame:     Option<Instant>,
+    scenes:     SceneManager,
+    window:     Option<Arc<Window>>,
+    renderer:   Option<Renderer>,
+    debug:      Option<DebugManager>,
+    last_frame: Option<Instant>,
 }
