@@ -12,7 +12,10 @@
 
 #![allow(unused)]
 use super::bind_group::Bindable;
-use super::context;
+use super::{context, RenderError, RenderResult};
+use super::context::ContextId;
+use crate::SharedResource;
+use std::{ops::Range, sync::Arc};
 use crate::core::{OwnedResource, ResourceHandle};
 
 use new_collection::{Arena, Id};
@@ -101,6 +104,18 @@ impl<'a> Default for BufferBuilder<'a>
     }
 }
 
+/// Handle typé vers une allocation de l'arena GPU de Velum.
+///
+/// `T` décrit les éléments transférés et `K` leur usage GPU ([`Uniform`],
+/// [`Vertex`], [`StorageRead`], etc.). Utiliser [`write_buffer`] pour écrire
+/// des données typées dans cette allocation.
+///
+/// Ce handle est `Copy` : le copier ne prolonge pas la durée de vie de
+/// l'allocation. Celle-ci est gérée par [`OwnedResource`] ou [`SharedResource`].
+///
+/// Pour fournir l'allocation à une géométrie ou un binding, créer une
+/// [`BufferRegion`] avec [`BufferRegion::from_shared`]. La région efface `T`
+/// et `K`, décrit une plage en octets et conserve un propriétaire partagé.
 pub struct Buffer<T, K>
 {
     alloc_id: Id<Allocation>,
@@ -125,6 +140,148 @@ impl<T: bytemuck::Pod + 'static, K: BufferKind + 'static> ResourceHandle for Buf
     fn release(self)
     {
         delete_buffer(self);
+    }
+}
+
+/// Vue bornée en octets sur un buffer GPU, destinée aux géométries et bindings.
+///
+/// Contrairement à [`Buffer<T, K>`], cette vue ne porte ni le type des éléments
+/// ni leur usage dans ses paramètres de type. Elle contient le handle GPU,
+/// une plage d'octets et le contexte ; sa création ne copie pas les données
+/// et n'alloue pas de nouveau buffer GPU.
+///
+/// [`Self::from_shared`] conserve un propriétaire partagé de l'allocation :
+/// celle-ci ne peut pas être libérée automatiquement tant que la région ou
+/// ses clones existent. [`Self::subregion`] permet de limiter la vue, avec
+/// des bornes relatives à la région courante, jamais à la page GPU entière.
+///
+/// Garder le buffer typé pour modifier les données avec [`write_buffer`] :
+/// les régions existantes voient ces modifications sans être recréées.
+/// [`Self::import`] permet aussi d'utiliser un buffer GPU externe, dont
+/// l'appelant doit garantir la validité pendant son utilisation.
+///
+/// ```no_run
+/// # fn example() -> Result<(), Box<dyn std::error::Error>> {
+/// use velum::backend::buffer::{self, BufferRegion};
+///
+/// let color = buffer::uniform::<[f32; 4]>(None, 1)?.share();
+/// buffer::write_buffer(&color.id(), 0, &[[1.0, 0.0, 0.0, 1.0]]);
+/// let region = BufferRegion::from_shared(color.clone())?;
+/// let binding = velum::backend::BindingResource::buffer(region);
+///
+/// // Le binding utilise la même allocation et verra cette nouvelle couleur.
+/// buffer::write_buffer(&color.id(), 0, &[[0.0, 1.0, 0.0, 1.0]]);
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Clone)]
+pub struct BufferRegion
+{
+    pub(crate) buffer:  wgpu::Buffer,
+    pub(crate) bytes:   Range<u64>,
+    pub(crate) context: Option<ContextId>,
+    lease:              Arc<dyn Fn() -> RenderResult<()> + Send + Sync>,
+}
+impl BufferRegion
+{
+    /// Crée une vue de toute l’allocation et conserve son propriétaire partagé.
+
+    pub fn from_shared<
+        T: bytemuck::Pod + Send + Sync + 'static,
+        K: BufferKind + Send + Sync + 'static,
+    >(owner: SharedResource<Buffer<T, K>>,) -> RenderResult<Self>
+    {
+        let (buffer, bytes) = owner
+            .id()
+            .try_raw_region()
+            .map_err(|e| RenderError::new("buffer region", e.to_string()))?;
+        let context = owner.id().context_id();
+        Ok(Self
+            {
+                buffer,
+                bytes,
+                context,
+                lease: Arc::new(move ||
+                    {
+                        owner
+                            .id()
+                            .try_raw_region()
+                            .map(|_| ())
+                            .map_err(|e| RenderError::new("buffer region", e.to_string()))
+                    }),
+            })
+    }
+    /// Importe une plage d’un buffer GPU dédié. L’appelant ne doit ni détruire
+
+    /// ce buffer ni recycler sa mémoire pendant son utilisation. Pour une
+
+    /// allocation Velum, utiliser [`Self::from_shared`].
+
+    pub fn import(context: Option<ContextId>, buffer: wgpu::Buffer, bytes: Range<u64>,) -> RenderResult<Self>
+    {
+        super::gpu(context)?;
+        if bytes.start >= bytes.end
+            || bytes.end > buffer.size()
+        {
+            return Err(RenderError::new("buffer region", "range outside buffer"));
+        }
+        Ok(Self
+            {
+                buffer,
+                bytes,
+                context,
+                lease: Arc::new(|| Ok(())),
+            })
+    }
+    /// Limite la vue à une plage non vide, en octets, relative à son début.
+
+    /// Renvoie une erreur si la plage dépasse la région courante.
+
+    pub fn subregion(&self, bytes: Range<u64>) -> RenderResult<Self>
+    {
+        if bytes.start >= bytes.end
+            || bytes.end > self.len()
+        {
+            return Err(RenderError::new(
+                    "buffer region",
+                    "range outside allocation",
+                ));
+        }
+        let mut result = self.clone();
+        result.bytes = self.bytes.start + bytes.start..self.bytes.start + bytes.end;
+        Ok(result)
+    }
+    pub fn len(&self) -> u64
+    {
+        self.bytes.end - self.bytes.start
+    }
+    pub fn is_empty(&self) -> bool
+    {
+        self.len() == 0
+    }
+    pub fn raw_region(&self) -> (&wgpu::Buffer, Range<u64>)
+    {
+        (&self.buffer, self.bytes.clone())
+    }
+    pub(crate) fn validate(&self, context: Option<ContextId>, usage: wgpu::BufferUsages,) -> RenderResult<()>
+    {
+        (self.lease)()?;
+        if self.context != context
+        {
+            return Err(RenderError::new("buffer region", "GPU context mismatch"));
+        }
+        if !self.buffer.usage().contains(usage)
+        {
+            return Err(RenderError::new("buffer region", "missing buffer usage"));
+        }
+        Ok(())
+    }
+}
+impl PartialEq for BufferRegion
+{
+    fn eq(&self, rhs: &Self) -> bool
+    {
+        self.context == rhs.context && self.buffer == rhs.buffer && self.bytes == rhs.bytes
     }
 }
 

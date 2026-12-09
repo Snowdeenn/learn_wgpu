@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-//! Descriptions de géométrie GPU et régions de buffers.
+//! Descriptions de géométrie GPU.
 //!
 //! Une géométrie décrit les vertices, indices ou plages générées à dessiner.
 //! Le layout des buffers doit correspondre au pipeline ; les primitives CPU
@@ -14,117 +14,11 @@ use super::{
     storage::{self, ResourceId},
 };
 use crate::backend::{
-    buffer::{self, Buffer, BufferKind},
+    buffer::{self, BufferRegion},
     context::ContextId,
 };
-use crate::{OwnedResource, SharedResource};
-use std::{ops::Range, sync::Arc};
-
-/// A bounded view of a Velum allocation. The lease prevents page reuse while live.
-/// Subregions are relative to this allocation, never to the underlying GPU page.
-#[derive(Clone)]
-pub struct BufferRegion
-{
-    pub(crate) buffer:  wgpu::Buffer,
-    pub(crate) bytes:   Range<u64>,
-    pub(crate) context: Option<ContextId>,
-    lease:              Arc<dyn Fn() -> RenderResult<()> + Send + Sync>,
-}
-impl BufferRegion
-{
-    pub fn from_shared<
-        T: bytemuck::Pod + Send + Sync + 'static,
-        K: BufferKind + Send + Sync + 'static,
-    >(owner: SharedResource<Buffer<T, K>>,) -> RenderResult<Self>
-    {
-        let (buffer, bytes) = owner
-            .id()
-            .try_raw_region()
-            .map_err(|e| RenderError::new("buffer region", e.to_string()))?;
-        let context = owner.id().context_id();
-        Ok(Self
-            {
-                buffer,
-                bytes,
-                context,
-                lease: Arc::new(move ||
-                    {
-                        owner
-                            .id()
-                            .try_raw_region()
-                            .map(|_| ())
-                            .map_err(|e| RenderError::new("buffer region", e.to_string()))
-                    }),
-            })
-    }
-    /// Import a dedicated GPU buffer. Holds a cloned GPU handle; caller must not
-
-    /// destroy it or recycle its storage during use. Velum allocations use `from_shared`.
-
-    pub fn import(context: Option<ContextId>, buffer: wgpu::Buffer, bytes: Range<u64>,) -> RenderResult<Self>
-    {
-        super::gpu(context)?;
-        if bytes.start >= bytes.end
-            || bytes.end > buffer.size()
-        {
-            return Err(RenderError::new("buffer region", "range outside buffer"));
-        }
-        Ok(Self
-            {
-                buffer,
-                bytes,
-                context,
-                lease: Arc::new(|| Ok(())),
-            })
-    }
-    pub fn subregion(&self, bytes: Range<u64>) -> RenderResult<Self>
-    {
-        if bytes.start >= bytes.end
-            || bytes.end > self.len()
-        {
-            return Err(RenderError::new(
-                    "buffer region",
-                    "range outside allocation",
-                ));
-        }
-        let mut result = self.clone();
-        result.bytes = self.bytes.start + bytes.start..self.bytes.start + bytes.end;
-        Ok(result)
-    }
-    pub fn len(&self) -> u64
-    {
-        self.bytes.end - self.bytes.start
-    }
-    pub fn is_empty(&self) -> bool
-    {
-        self.len() == 0
-    }
-    pub fn raw_region(&self) -> (&wgpu::Buffer, Range<u64>)
-    {
-        (&self.buffer, self.bytes.clone())
-    }
-    pub(crate) fn validate(&self, context: Option<ContextId>, usage: wgpu::BufferUsages,) -> RenderResult<()>
-    {
-        (self.lease)()?;
-        if self.context
-            != context
-        {
-            return Err(RenderError::new("buffer region", "GPU context mismatch"));
-        }
-        if !self.buffer.usage().contains(usage)
-        {
-            return Err(RenderError::new("buffer region", "missing buffer usage"));
-        }
-        Ok(())
-    }
-}
-impl PartialEq for BufferRegion
-{
-    fn eq(&self, rhs: &Self) -> bool
-    {
-        self.context == rhs.context && self.buffer == rhs.buffer && self.bytes == rhs.bytes
-    }
-}
+use crate::OwnedResource;
+use std::ops::Range;
 
 #[derive(Clone)]
 pub struct VertexBuffer
@@ -167,8 +61,7 @@ impl Geometry
     pub fn validate(&self) -> RenderResult<()>
     {
         let device = super::gpu(self.context)?.device.clone();
-        if self.elements.start
-            > self.elements.end
+        if self.elements.start > self.elements.end
         {
             return Err(RenderError::new("geometry", "reversed element range"));
         }
@@ -207,8 +100,7 @@ impl Geometry
                     ));
             }
         }
-        else if self.base_vertex
-            != 0
+        else if self.base_vertex != 0
         {
             return Err(RenderError::new(
                     "geometry",
