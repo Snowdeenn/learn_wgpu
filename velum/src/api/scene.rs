@@ -70,6 +70,7 @@ pub struct RenderData
 impl RenderData
 {
     /// Crée un stockage vide.
+
     pub fn new() -> Self
     {
         RenderData
@@ -79,6 +80,7 @@ impl RenderData
     }
 
     /// Prend possession de la valeur et retourne son identifiant typé.
+
     pub fn insert<T: 'static>(&mut self, data: T) -> RenderDataId<T>
     {
         let raw = self.data.insert(Box::new(data));
@@ -90,18 +92,21 @@ impl RenderData
     }
 
     /// Emprunte la valeur, ou retourne `None` si l’identifiant est invalide.
+
     pub fn get<T: 'static>(&self, id: RenderDataId<T>) -> Option<&T>
     {
         self.data.get(id.raw)?.downcast_ref()
     }
 
     /// Emprunte la valeur en écriture, ou retourne `None` si elle est absente.
+
     pub fn get_mut<T: 'static>(&mut self, id: RenderDataId<T>) -> Option<&mut T>
     {
         self.data.get_mut(id.raw)?.downcast_mut()
     }
 
     /// Retire la valeur et transfère sa propriété à l’appelant ; invalide son ID.
+
     pub fn remove<T: 'static>(&mut self, id: RenderDataId<T>) -> Option<T>
     {
         self.get(id)?;
@@ -112,9 +117,13 @@ impl RenderData
     }
 
     /// Emprunte une valeur obligatoire.
+
     ///
+
     /// # Errors
+
     /// Retourne `RenderDataError` si la valeur ne peut pas être retrouvée.
+
     pub fn require<T: 'static>(&self, id: RenderDataId<T>) -> Result<&T, RenderDataError>
     {
         self
@@ -127,9 +136,13 @@ impl RenderData
     }
 
     /// Emprunte une valeur obligatoire en écriture.
+
     ///
+
     /// # Errors
+
     /// Retourne `RenderDataError` si la valeur ne peut pas être retrouvée.
+
     pub fn require_mut<T: 'static>(&mut self, id: RenderDataId<T>,) -> Result<&mut T, RenderDataError>
     {
         self

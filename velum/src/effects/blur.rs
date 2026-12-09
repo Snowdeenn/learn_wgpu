@@ -89,8 +89,7 @@ impl BlurSettings
                       .iter()
                       .map(|w| w[0])
                       .sum::<f32>();
-        if sum
-            <= f32::EPSILON
+        if sum <= f32::EPSILON
         {
             weights[0][0] = 1.0;
         }
@@ -350,8 +349,7 @@ impl BlurEffect
     }
     fn prepare_settings(&mut self)
     {
-        if self.settings
-            == self.prev_settings
+        if self.settings == self.prev_settings
         {
             return;
         }
@@ -379,14 +377,12 @@ impl RenderEffect for BlurEffect
 
     fn set_input(&mut self, name: &str, target: RenderTargetId) -> Result<(), EffectError>
     {
-        if name
-            != Self::SOURCE
+        if name != Self::SOURCE
         {
             return Err(EffectError::UnknownInput(name.to_owned()));
         }
         self.validate_input(target)?;
-        if self.input
-            != Some(target)
+        if self.input != Some(target)
         {
             self.input       = Some(target);
             self.input_dirty = true;
@@ -481,8 +477,7 @@ impl BlurEffect
         for id in [self.target_a.id(), self.target_b.id()]
         {
             let output = target::get(id).ok_or(EffectError::MissingTarget(id))?;
-            if source.size()
-                != output.size()
+            if source.size() != output.size()
             {
                 return Err(incompatible(
                         "Source and blur targets must have matching dimensions",

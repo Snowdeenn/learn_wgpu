@@ -107,8 +107,7 @@ impl TextureBindingSet
             .iter()
             .map(|target| target.revision())
             .collect();
-        if revisions
-            != self.source_revisions
+        if revisions != self.source_revisions
         {
             self.group            = build_group(self.context_id, &self.layout, &self.entries, &sources)?;
             self.source_revisions = revisions;
@@ -128,8 +127,7 @@ fn resolve_sources(
         if let TextureBinding::Texture { target, .. } = entry
         {
             let source = target::get(*target).ok_or(BindingSetError::MissingTarget(*target))?;
-            if source.context_id()
-                != context_id
+            if source.context_id() != context_id
             {
                 return Err(BindingSetError::ContextMismatch(*target));
             }

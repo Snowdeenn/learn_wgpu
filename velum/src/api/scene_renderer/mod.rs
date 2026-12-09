@@ -54,6 +54,7 @@ impl Default for SceneRenderer
 impl SceneRenderer
 {
     /// Crée un planning vide.
+
     pub fn new() -> Self
     {
         Self
@@ -64,11 +65,13 @@ impl SceneRenderer
         }
     }
     /// Consulte l’ordre effectif des passes locales et des passes d’effets.
+
     pub fn schedule(&self) -> &[ScheduledPass]
     {
         &self.schedule
     }
     /// Stocke une passe locale et l’ajoute à la fin du planning.
+
     pub fn add_pass(&mut self, pass: PassContext) -> PassId
     {
         let id = self.passes.insert(pass);
@@ -76,8 +79,11 @@ impl SceneRenderer
         id
     }
     /// Stocke un effet sans ajouter ses passes au planning.
+
     ///
+
     /// Appeler ensuite `append_effect`, `insert_before` ou `insert_after`.
+
     pub fn add_effect<E: RenderEffect + 'static>(&mut self, effect: E) -> EffectId
     {
         self
@@ -90,9 +96,13 @@ impl SceneRenderer
             })
     }
     /// Consulte un effet par ID et type concret.
+
     ///
+
     /// # Errors
+
     /// Échoue pour un ID absent ou un type différent du type stocké.
+
     pub fn effect<E: RenderEffect + 'static>(&self, id: EffectId) -> Result<&E, ScheduleError>
     {
         self.entry(id)?
@@ -109,9 +119,13 @@ impl SceneRenderer
             })
     }
     /// Modifie un effet par ID et type concret.
+
     ///
+
     /// # Errors
+
     /// Échoue pour un ID absent ou un type différent du type stocké.
+
     pub fn effect_mut<E: RenderEffect + 'static>(&mut self, id: EffectId,) -> Result<&mut E, ScheduleError>
     {
         self
@@ -138,9 +152,13 @@ impl SceneRenderer
             .ok_or_else(|| ScheduleError("Missing effect".into()))
     }
     /// Active ou contourne un effet en validant les connexions résultantes.
+
     ///
+
     /// # Errors
+
     /// En cas de connexion invalide, restaure l’état d’activation précédent.
+
     pub fn set_effect_active(&mut self, id: EffectId, active: bool) -> Result<(), ScheduleError>
     {
         let old = self.entry(id)?.active;
@@ -166,10 +184,15 @@ impl SceneRenderer
         Ok(())
     }
     /// Retire un effet et ses entrées du planning ; retourne sa valeur possédée.
+
     ///
+
     /// # Errors
+
     /// Échoue si l’effet est absent. Les consommateurs de sa sortie doivent être
+
     /// raccordés à une source valide avant la prochaine exécution.
+
     pub fn remove_effect(&mut self, id: EffectId) -> Result<Box<dyn RenderEffect>, ScheduleError>
     {
         self.entry(id)?;
@@ -179,23 +202,36 @@ impl SceneRenderer
         Ok(self.effects.remove(id).unwrap().effect)
     }
     /// Prépare les effets puis encode les passes actives dans l’ordre du planning.
+
     ///
+
     /// # Errors
+
     /// Propage les erreurs de préparation ou de passe. Abandonner la frame après
+
     /// un échec ; aucune soumission n’est effectuée ici.
+
     pub fn execute(&mut self, frame: &mut Frame, data: &mut RenderData) -> Result<(), PassError>
     {
         self.execute_into(&mut frame.encoder, &frame.view, data)
     }
 
     /// Encode dans un encodeur et une vue fournis par l’hôte.
+
     ///
+
     /// L’hôte gère la soumission et le protocole de clôture des ressources préparées
+
     /// (`backend::submitted` ou `backend::discard`, texte et rapports compris).
+
     ///
+
     /// # Errors
+
     /// Propage les erreurs de préparation et d’encodage. Ne pas soumettre les
+
     /// commandes partielles après une erreur.
+
     pub fn execute_into(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -230,11 +266,13 @@ impl SceneRenderer
         Ok(())
     }
     /// Active une passe locale ; un identifiant absent est ignoré.
+
     pub fn activate_pass(&mut self, id: PassId)
     {
         self.set_pass_active(id, true);
     }
     /// Désactive une passe locale sans la retirer ; un ID absent est ignoré.
+
     pub fn deactivate_pass(&mut self, id: PassId)
     {
         self.set_pass_active(id, false);

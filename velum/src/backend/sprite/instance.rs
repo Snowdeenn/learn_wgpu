@@ -88,8 +88,7 @@ pub fn run_animated<T: SpriteInstance>(instances: &mut InstanceData<T>, dt: f32)
         } = inst.sprite_mut()
         {
             let frame_count = layers.end.saturating_sub(layers.start);
-            if frame_count
-                > 0
+            if frame_count > 0
             {
                 let animation_fps = frame_count as f32;
                 let duration      = frame_count as f32 / animation_fps;

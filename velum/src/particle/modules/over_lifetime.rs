@@ -8,8 +8,7 @@ use crate::particle::data::{Access, ParticleView};
 
 pub(super) fn normalized_age(age: f32, lifetime: f32) -> f32
 {
-    if lifetime
-        > 0.0
+    if lifetime > 0.0
     {
         (age / lifetime).clamp(0.0, 1.0)
     }

@@ -128,8 +128,7 @@ impl EmitterInstance
             return 0;
         }
 
-        if period
-            == 0.
+        if period == 0.
         {
             // Un cycle instantané par tick.
             if let Some(remaining) = &mut self.remaining_cycles
@@ -142,8 +141,7 @@ impl EmitterInstance
         self.elapsed_cycle_time += f64::from(dt);
         let completed_cycles = (self.elapsed_cycle_time / period).floor();
         let mut requested    = 0u32;
-        if completed_cycles
-            >= 1.
+        if completed_cycles >= 1.
         {
             let cycles = self
                 .remaining_cycles
@@ -158,16 +156,14 @@ impl EmitterInstance
             if let Some(remaining) = &mut self.remaining_cycles
             {
                 *remaining -= cycles as u32;
-                if *remaining
-                    == 0
+                if *remaining == 0
                 {
                     return requested;
                 }
             }
         }
 
-        let target = if spawn_duration
-            == 0.
+        let target = if spawn_duration == 0.
         {
             count
         }

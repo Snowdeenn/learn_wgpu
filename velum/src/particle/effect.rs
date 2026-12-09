@@ -96,8 +96,7 @@ impl EffectInstance
         }
 
         self.kill_expired_particles();
-        if dt
-            > 0.0
+        if dt > 0.0
         {
             self.record_trails();
         }
@@ -105,8 +104,7 @@ impl EffectInstance
 
     fn record_trails(&mut self)
     {
-        if self.trail_capacity
-            == 0
+        if self.trail_capacity == 0
         {
             return;
         }
@@ -114,13 +112,11 @@ impl EffectInstance
             .iter_mut()
             .zip(&self.particles.pos[..self.alive_count])
         {
-            if history.back()
-                == Some(&position)
+            if history.back() == Some(&position)
             {
                 continue;
             }
-            while history.len()
-                >= self.trail_capacity
+            while history.len() >= self.trail_capacity
             {
                 history.pop_front();
             }
@@ -133,8 +129,7 @@ impl EffectInstance
         let start = self.alive_count;
         let end   = start + requested.min(self.particles.len() - start);
 
-        if start
-            < end
+        if start < end
         {
             let particles = &mut self.particles;
             particles.pos[start..end].fill([0.0; 2]);
@@ -168,8 +163,7 @@ impl EffectInstance
                 position[1] += self.position[1];
             }
             self.alive_count = end;
-            if self.trail_capacity
-                > 0
+            if self.trail_capacity > 0
             {
                 for index in start..end
                 {
@@ -183,11 +177,9 @@ impl EffectInstance
     {
         let particles = &mut self.particles;
         let mut index = 0;
-        while index
-            < self.alive_count
+        while index < self.alive_count
         {
-            if particles.curr_lifetime[index]
-                >= particles.lifetime[index]
+            if particles.curr_lifetime[index] >= particles.lifetime[index]
             {
                 let last = self.alive_count - 1;
                 particles.pos.swap(index, last);

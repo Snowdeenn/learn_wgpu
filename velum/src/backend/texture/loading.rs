@@ -139,8 +139,7 @@ pub fn load_texture_array(
     let layers = u32::try_from(images.len())?;
     let limits = context::device(context_id).limits();
 
-    if layers
-        > limits.max_texture_array_layers
+    if layers > limits.max_texture_array_layers
     {
         return Err("Nombre de couches supérieur à la limite GPU".into());
     }

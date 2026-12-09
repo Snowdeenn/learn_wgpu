@@ -98,8 +98,7 @@ impl UpdateModule for Attractor
         {
             let delta    = [self.point[0] - position[0], self.point[1] - position[1]];
             let distance = delta[0].hypot(delta[1]);
-            if distance
-                > 0.0
+            if distance > 0.0
             {
                 velocity[0] += delta[0] / distance * self.strength * dt;
                 velocity[1] += delta[1] / distance * self.strength * dt;
@@ -241,24 +240,25 @@ impl UpdateModule for PlaneCollision
         };
         for (position, velocity) in positions.iter_mut().zip(velocities)
         {
-            let distance = (position[0]   - self.point[0])
+            let distance = (position[0]
+                           - self.point[0])
                            * normal[0]
-                           + (position[1] - self.point[1])
+                           + (position[1]
+                           - self.point[1])
                            * normal[1];
-            if distance
-                <= 0.0
+            if distance <= 0.0
             {
                 position[0] -= distance * normal[0];
                 position[1] -= distance * normal[1];
                 let incoming = velocity[0] * normal[0] + velocity[1] * normal[1];
-                if incoming
-                    < 0.0
+                if incoming < 0.0
                 {
                     for axis in 0..2
                     {
                         let tangent = velocity[axis] - incoming * normal[axis];
                         velocity[axis] = tangent
-                                         * (1.0 - self.friction)
+                                         * (1.0
+                                         - self.friction)
                                          - incoming
                                          * self.restitution
                                          * normal[axis];

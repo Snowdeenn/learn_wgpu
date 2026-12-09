@@ -358,7 +358,8 @@ impl Tesselator
             } =>
             {
                 // Éviter les divisions par zéro si la taille de texture est invalide
-                if texture_size[0] <= 0.0 || texture_size[1] <= 0.0
+                if texture_size[0]     <= 0.0
+                    || texture_size[1] <= 0.0
                 {
                     return;
                 }
@@ -402,7 +403,8 @@ impl Tesselator
                         let cell_h = y[row + 1] - y[row];
 
                         // Ignore les cellules si la taille cible est trop petite pour afficher les marges
-                        if cell_w <= 0.0 || cell_h <= 0.0
+                        if cell_w     <= 0.0
+                            || cell_h <= 0.0
                         {
                             continue;
                         }

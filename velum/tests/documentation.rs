@@ -28,7 +28,10 @@ fn custom_effect_satisfies_the_public_trait()
 mod module_particules;
 
 #[test]
-fn external_particle_module_satisfies_public_trait() {
-    fn accepts<T: velum::particle::modules::UpdateModule>() {}
+fn external_particle_module_satisfies_public_trait()
+{
+    fn accepts<T: velum::particle::modules::UpdateModule>()
+    {
+    }
     accepts::<module_particules::Wind>();
 }

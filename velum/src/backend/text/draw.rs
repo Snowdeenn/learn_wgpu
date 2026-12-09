@@ -99,8 +99,7 @@ impl FrameState
 {
     pub(super) fn begin(&mut self) -> Result<(), TextError>
     {
-        if *self
-            != Self::Idle
+        if *self != Self::Idle
         {
             return Err(TextError::FramePending);
         }

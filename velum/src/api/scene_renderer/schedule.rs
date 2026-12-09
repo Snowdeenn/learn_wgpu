@@ -95,8 +95,7 @@ impl SceneRenderer
     }
     fn move_block(&mut self, anchor: ScheduleAnchor, item: ScheduleAnchor, after: bool,) -> Result<(), ScheduleError>
     {
-        if anchor
-            == item
+        if anchor == item
         {
             return Err(ScheduleError(
                     "Cannot move a block relative to itself".into(),

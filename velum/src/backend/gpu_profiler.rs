@@ -176,16 +176,14 @@ pub(crate) fn begin(context_id: Option<ContextId>, frame_id: u64) -> Vec<GpuFram
     PROFILER.with_borrow_mut(|p|
         {
             p.recording = None;
-            if p.pool_context
-                != Some(context_id)
+            if p.pool_context != Some(context_id)
             {
                 p.free.clear();
                 p.pool_context = Some(context_id);
             }
             let mut ready = Vec::new();
             let mut index = 0;
-            while index
-                < p.pending.len()
+            while index < p.pending.len()
             {
                 let pending = &p.pending[index];
                 let _       = pending.recording.context.device.poll(wgpu::PollType::Poll);

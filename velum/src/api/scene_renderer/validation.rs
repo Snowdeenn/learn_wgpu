@@ -13,8 +13,7 @@ impl SceneRenderer
     {
         let mut visited = Vec::new();
         let mut index   = 0;
-        while index
-            < self.schedule.len()
+        while index < self.schedule.len()
         {
             match self.schedule[index]
             {
@@ -99,7 +98,8 @@ impl SceneRenderer
                     .position(|p| matches!(p,ScheduledPass::Effect{effect,..} if *effect==id));
                 if consumer_start.is_some()
                     && self.entry(*producer)?.active
-                    && (producer_start.is_none() || producer_start >= consumer_start)
+                    && (producer_start.is_none()
+                    || producer_start >= consumer_start)
                 {
                     return Err(ScheduleError(
                             "Producer must be scheduled before its consumer".into(),

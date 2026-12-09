@@ -53,7 +53,8 @@ pub mod text;
 pub use bindings::{
     BindingEntry, BindingResource, BindingSchema, BindingSet, BindingSetId, BindingUse, GroupSchema,
 };
-pub use geometry::{BufferRegion, Geometry, GeometryId, IndexBuffer, VertexBuffer};
+pub use buffer::BufferRegion;
+pub use geometry::{Geometry, GeometryId, IndexBuffer, VertexBuffer};
 pub use instances::{GpuInstance, InstanceBinding, InstanceSource, InstanceStream, ObjectInstance};
 pub use material::{Material, MaterialId};
 pub use object::{PhaseId, PhaseOperation, RenderObject, RenderPhase};

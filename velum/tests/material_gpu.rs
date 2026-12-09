@@ -445,8 +445,7 @@ fn sprite_kinds_and_stable_blending()
     for kind in 0..3
     {
         // Atlas case puts every category in one group, with distinct bindings.
-        let slots = if kind
-            == 2
+        let slots = if kind == 2
         {
             standard::Slots
             {
@@ -468,8 +467,7 @@ fn sprite_kinds_and_stable_blending()
                 {
                     width:  2,
                     height: 1,
-                    depth_or_array_layers: if kind
-                        == 1
+                    depth_or_array_layers: if kind == 1
                     {
                         2
                     }
@@ -485,8 +483,7 @@ fn sprite_kinds_and_stable_blending()
                 usage:           wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats:    &[],
             });
-        let bytes = if kind
-            == 1
+        let bytes = if kind == 1
         {
             vec![
                 255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255,
@@ -597,13 +594,11 @@ fn sprite_kinds_and_stable_blending()
             .unwrap();
         render(&output, phase);
         let color = pixel(&output);
-        if kind
-            == 1
+        if kind == 1
         {
             assert_eq!(color, [0, 255, 0, 255]);
         }
-        else if kind
-            == 2
+        else if kind == 2
         {
             assert_eq!(color, [0, 0, 255, 255]);
         }
@@ -657,8 +652,7 @@ fn sprite_kinds_and_stable_blending()
                 .with_instances(stream.clone(), i..i + 1);
             object.sort_key = DrawSortKey
             {
-                draw_order: if i
-                    == 1
+                draw_order: if i == 1
                 {
                     1
                 }
@@ -666,8 +660,7 @@ fn sprite_kinds_and_stable_blending()
                 {
                     2
                 },
-                depth: if i
-                    == 1
+                depth: if i == 1
                 {
                     0.1
                 }
@@ -738,8 +731,7 @@ fn frame_leases_and_contexts()
         let mut pass = pass::RenderPassBuilder::new()
             .with_color_attachment(view, |a|
             {
-                a.with_load_op(if color[0]
-                    == 1.
+                a.with_load_op(if color[0] == 1.
                     {
                         wgpu::LoadOp::Clear(wgpu::Color::BLACK)
                     }

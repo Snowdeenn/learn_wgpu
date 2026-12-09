@@ -86,8 +86,7 @@ impl BindingSchema
             }
             for entry in &group.entries
             {
-                if entry.binding
-                    >= limits.max_bindings_per_bind_group
+                if entry.binding >= limits.max_bindings_per_bind_group
                 {
                     return Err(RenderError::new(
                             "binding schema",
@@ -253,8 +252,7 @@ impl BindingUse
 fn validate_set(set: &BindingSet) -> RenderResult<()>
 {
     let gpu = super::gpu(set.context)?;
-    if set.group
-        >= gpu.device.limits().max_bind_groups
+    if set.group >= gpu.device.limits().max_bind_groups
     {
         return Err(RenderError::new(
                 "binding set",
@@ -290,8 +288,7 @@ fn validate_set(set: &BindingSet) -> RenderResult<()>
             {
                 let target = target::get(owner.id())
                     .ok_or_else(|| RenderError::new("binding set", "missing target"))?;
-                if target.context_id()
-                    != set.context
+                if target.context_id() != set.context
                 {
                     return Err(RenderError::new(
                             "binding set",
@@ -301,8 +298,7 @@ fn validate_set(set: &BindingSet) -> RenderResult<()>
             }
             BindingResource::LegacyTexture(owner) | BindingResource::LegacySampler(owner) =>
             {
-                if owner.id().context_id()
-                    != set.context
+                if owner.id().context_id() != set.context
                 {
                     return Err(RenderError::new(
                             "binding set",
@@ -372,8 +368,7 @@ pub(crate) fn resolve(
     {
         let set =
             get(usage.set).ok_or_else(|| RenderError::new("binding set", "missing resource"))?;
-        if set.context
-            != context
+        if set.context != context
         {
             return Err(RenderError::new("binding set", "GPU context mismatch"));
         }
@@ -577,8 +572,7 @@ pub(crate) fn validate_resource(
             BindingResource::BufferArray(v)  => v.len(),
             _                                => return Err(fail("expected binding array")),
         };
-        if len
-            != count.get() as usize
+        if len != count.get() as usize
         {
             return Err(fail("array count mismatch"));
         }
@@ -625,7 +619,7 @@ pub(crate) fn validate_resource(
                     .checked_add(offset as u64)
                     .is_none_or(|end| end > region.len())
                 || region.bytes.start % alignment as u64 != 0
-                || offset as u64      % alignment as u64 != 0
+                || offset as u64      % alignment as u64      != 0
             {
                 return Err(fail(
                         "buffer size, alignment or dynamic range violates allocation",
@@ -675,8 +669,7 @@ pub(crate) fn validate_resource(
         ) =>
         {
             let target = target::get(owner.id()).ok_or_else(|| fail("missing target"))?;
-            if target.context_id()
-                != context
+            if target.context_id() != context
             {
                 return Err(fail("target belongs to a different context"));
             }
@@ -684,8 +677,7 @@ pub(crate) fn validate_resource(
         (wgpu::BindingType::Texture { .. }, BindingResource::LegacyTexture(owner))
         | (wgpu::BindingType::Sampler(_), BindingResource::LegacySampler(owner)) =>
         {
-            if owner.id().context_id()
-                != context
+            if owner.id().context_id() != context
             {
                 return Err(fail("texture belongs to a different context"));
             }
@@ -757,8 +749,7 @@ pub(crate) fn validate_contributions<'a>(
     {
         let set =
             get(owner.id()).ok_or_else(|| RenderError::new("bindings", "missing binding set"))?;
-        if set.context
-            != context
+        if set.context != context
         {
             return Err(RenderError::new("bindings", "GPU context mismatch"));
         }

@@ -155,8 +155,7 @@ pub fn try_context(
             .collect(),
     };
     let max_buffers = super::gpu(context)?.device.limits().max_vertex_buffers;
-    if slots.vertices
-        >= max_buffers
+    if slots.vertices >= max_buffers
     {
         return Err(RenderError::new(
                 "standard material",
@@ -299,8 +298,7 @@ fn resolve_sprite<T: SpriteInstance>(instance: &T) -> RenderResult<RenderInstanc
             texture, indices, ..
         } => (*texture, indices),
     };
-    if *indices
-        != (0..6)
+    if *indices != (0..6)
     {
         return Err(RenderError::new(
                 "sprites",
@@ -321,8 +319,7 @@ fn resolve_sprite<T: SpriteInstance>(instance: &T) -> RenderResult<RenderInstanc
             TextureResource::Array(resource),
         ) =>
         {
-            if *layer
-                >= resource.texture.as_raw().depth_or_array_layers()
+            if *layer >= resource.texture.as_raw().depth_or_array_layers()
             {
                 return Err(RenderError::new("sprites", "texture layer out of bounds"));
             }

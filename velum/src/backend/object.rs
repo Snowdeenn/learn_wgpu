@@ -130,14 +130,12 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
     let context = super::pipeline::get(material.context.id())
         .ok_or_else(|| RenderError::new("render object", "missing pipeline context"))?;
     let desc = &context.description;
-    if geometry.context
-        != desc.gpu_context
+    if geometry.context != desc.gpu_context
     {
         return Err(RenderError::new("render object", "GPU context mismatch"));
     }
     geometry.validate()?;
-    if object.instances.start
-        > object.instances.end
+    if object.instances.start > object.instances.end
     {
         return Err(RenderError::new("render object", "reversed instance range"));
     }
@@ -245,8 +243,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
             .map(|a| a.offset + a.format.size())
             .max()
             .unwrap_or(0);
-        let required = if count
-            == 0
+        let required = if count == 0
         {
             0
         }
@@ -257,8 +254,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
                 .and_then(|n| n.checked_add(attribute_end))
                 .ok_or_else(|| RenderError::new("geometry", "vertex range overflow"))?
         };
-        if required
-            > vertex.region.len()
+        if required > vertex.region.len()
         {
             return Err(RenderError::new(
                     "geometry",
@@ -430,8 +426,7 @@ impl RenderPhase
     {
         for object in &self.objects
         {
-            if object.phase
-                != self.id
+            if object.phase != self.id
             {
                 return Err(RenderError::new(
                         "phase",

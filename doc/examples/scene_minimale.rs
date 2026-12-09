@@ -101,7 +101,8 @@ pub fn draw_frame(
 ) -> Result<(), Error>
 {
     let size = window.inner_size();
-    if size.width == 0 || size.height == 0
+    if size.width      == 0
+        || size.height == 0
     {
         return Ok(());
     }

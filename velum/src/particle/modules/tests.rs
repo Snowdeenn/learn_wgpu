@@ -443,8 +443,7 @@ fn particle_shaders_validate_and_keep_the_instance_layout()
                 .find(|member| member.name.as_deref() == Some(name))
                 .unwrap();
             assert_eq!(member.offset as usize, offset);
-            if name
-                == "rotation"
+            if name == "rotation"
             {
                 assert!(matches!(
                     module.types[member.ty].inner,

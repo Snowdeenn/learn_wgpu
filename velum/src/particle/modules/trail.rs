@@ -56,8 +56,7 @@ impl RenderModule for RenderTrail
             {
                 let delta  = [b[0] - a[0], b[1] - a[1]];
                 let length = delta[0].hypot(delta[1]);
-                if length
-                    == 0.0
+                if length == 0.0
                 {
                     continue;
                 }

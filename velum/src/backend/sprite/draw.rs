@@ -25,8 +25,7 @@ fn get_bind_group<T: SpriteInstance>(texture: TextureId, inst: &T,) -> Result<wg
             TextureResource::Array(resource),
         ) =>
         {
-            if *layer
-                >= resource.texture.as_raw().depth_or_array_layers()
+            if *layer >= resource.texture.as_raw().depth_or_array_layers()
             {
                 return Err(InstanceError::InvalidTextureLayer);
             }

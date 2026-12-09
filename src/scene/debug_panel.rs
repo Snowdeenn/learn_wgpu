@@ -95,8 +95,7 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                         });
                     *rs.write_resource::<ScenePipeline>() = selected;
 
-                    if selected
-                        == ScenePipeline::Mesh
+                    if selected == ScenePipeline::Mesh
                     {
                         w.ui.label("Forme des objets");
                         let mut chosen = None;
@@ -228,8 +227,7 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                             {
                                 ui.horizontal(|ui|
                                     {
-                                        ui.label(if distance
-                                            == 0
+                                        ui.label(if distance == 0
                                             {
                                                 "Centre".to_owned()
                                             }

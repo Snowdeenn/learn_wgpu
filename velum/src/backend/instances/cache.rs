@@ -42,13 +42,11 @@ impl InstanceSlot
 {
     fn new(required: usize) -> Result<Self, InstanceError>
     {
-        if required
-            == 0
+        if required == 0
         {
             return Err(InstanceError::InvalidRange);
         }
-        if required
-            > MAX_INSTANCES_PER_SLOT
+        if required > MAX_INSTANCES_PER_SLOT
         {
             return Err(InstanceError::BatchTooLarge);
         }
@@ -128,13 +126,11 @@ fn try_prepare_render_instances(
         .end
         .checked_sub(range.start)
         .ok_or(InstanceError::InvalidRange)? as usize;
-    if required
-        > MAX_INSTANCES_PER_SLOT
+    if required > MAX_INSTANCES_PER_SLOT
     {
         return Err(InstanceError::BatchTooLarge);
     }
-    if required
-        == 0
+    if required == 0
     {
         return Err(InstanceError::InvalidRange);
     }
@@ -146,19 +142,16 @@ fn try_prepare_render_instances(
     {
         cache.staging.push(instance?);
     }
-    if cache.staging.len()
-        != required
+    if cache.staging.len() != required
     {
         return Err(InstanceError::InstanceCountMismatch);
     }
 
-    if index
-        == cache.slots.len()
+    if index == cache.slots.len()
     {
         cache.slots.push(InstanceSlot::new(required)?);
     }
-    else if cache.slots[index].capacity
-        < required
+    else if cache.slots[index].capacity < required
     {
         let old = std::mem::replace(&mut cache.slots[index], InstanceSlot::new(required)?);
         drop(old);

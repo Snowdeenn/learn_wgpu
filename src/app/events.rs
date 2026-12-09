@@ -71,8 +71,7 @@ impl ApplicationHandler for App
         {
             return;
         };
-        if window.id()
-            != window_id
+        if window.id() != window_id
         {
             return;
         }

@@ -121,8 +121,7 @@ impl Camera2DController
             }
 
             let len = (dir[0] * dir[0] + dir[1] * dir[1]).sqrt();
-            if len
-                > 0.0
+            if len > 0.0
             {
                 [dir[0] / len, dir[1] / len]
             }

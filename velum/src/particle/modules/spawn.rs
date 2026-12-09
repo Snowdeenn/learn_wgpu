@@ -94,25 +94,15 @@ impl InitModule for InitPosition
                         {
                             // Select an edge in proportion to its length.
                             let distance = sample_uniform(0.0, 4.0 * (x + y));
-                            if distance
-                                < 2.0
-                                * x
+                            if distance < 2.0 * x
                             {
                                 [-x + distance, -y]
                             }
-                            else if distance
-                                < 2.0
-                                * x
-                                + 2.0
-                                * y
+                            else if distance < 2.0 * x + 2.0 * y
                             {
                                 [x, -y + distance - 2.0 * x]
                             }
-                            else if distance
-                                < 4.0
-                                * x
-                                + 2.0
-                                * y
+                            else if distance < 4.0 * x + 2.0 * y
                             {
                                 [x - (distance - 2.0 * x - 2.0 * y), y]
                             }
@@ -199,8 +189,7 @@ impl InitModule for RadialVelocity
         {
             let delta  = [position[0] - self.center[0], position[1] - self.center[1]];
             let length = delta[0].hypot(delta[1]);
-            *velocity = if length
-                > 0.0
+            *velocity = if length > 0.0
             {
                 let speed = sample_uniform(self.min_speed, self.max_speed);
                 [delta[0] / length * speed, delta[1] / length * speed]

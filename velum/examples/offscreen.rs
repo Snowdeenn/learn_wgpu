@@ -173,8 +173,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         target::resize_window_targets(None, size);
         renderer.set_effect_active(blur, index != 1)?;
         presenter.set_source(renderer.resolve_source(EffectSource::Output(blur))?)?;
-        let dpi = if index
-            == 2
+        let dpi = if index == 2
         {
             1.5
         }

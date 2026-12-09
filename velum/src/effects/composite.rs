@@ -79,8 +79,7 @@ impl CompositeEffect
 
     pub fn set_source(&mut self, input: RenderTargetId,) -> Result<(), binding_set::BindingSetError>
     {
-        if input
-            == self.input
+        if input == self.input
         {
             return Ok(());
         }

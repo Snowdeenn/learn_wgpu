@@ -88,10 +88,15 @@ pub fn select_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::Te
 impl Renderer
 {
     /// Crée le renderer et initialise le contexte par défaut et le texte.
+
     ///
+
     /// # Errors
+
     /// Retourne une erreur de surface, d’adaptateur, de contexte, de configuration
+
     /// ou de texte. Le contexte par défaut ne doit pas être initialisé deux fois.
+
     pub fn new(window: Arc<Window>) -> Result<Self, RendererInitError>
     {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor
@@ -148,8 +153,11 @@ impl Renderer
     }
 
     /// Reconfigure la surface et les cibles liées à la taille de fenêtre.
+
     ///
+
     /// Une taille nulle est ignorée. L’hôte actualise séparément ses caméras.
+
     pub fn resize(&mut self, size: winit::dpi::PhysicalSize<u32>)
     {
         if size.width      == 0
@@ -164,12 +172,19 @@ impl Renderer
     }
 
     /// Acquiert une image et commence l’encodage.
+
     ///
+
     /// `Ok(None)` signifie que cette image doit être sautée. Éviter cet appel pour
+
     /// une fenêtre de taille nulle. Terminer une frame réussie avec `finish`.
+
     ///
+
     /// # Errors
+
     /// Retourne une erreur lorsque l’acquisition ne peut pas être récupérée.
+
     pub fn begin_frame<'a>(&'a self, window: &'a Window) -> Result<Option<Frame<'a>>, &'a str>
     {
         let encoder =
@@ -242,8 +257,7 @@ impl Drop for FrameCleanup
 {
     fn drop(&mut self)
     {
-        if super::report::snapshot().outcome
-            == super::report::FrameOutcome::Recording
+        if super::report::snapshot().outcome == super::report::FrameOutcome::Recording
         {
             super::report::abandoned();
         }
@@ -361,10 +375,15 @@ impl<'a> Frame<'a>
     }
 
     /// Soumet les commandes et présente l’image une seule fois.
+
     ///
+
     /// Si `measure_gpu_wait` vaut `true`, attend aussi le GPU et retourne une durée
+
     /// d’attente CPU ; cette mesure ne remplace pas un profilage GPU par timestamps.
+
     /// Ne pas appeler cette méthode après un échec d’encodage.
+
     pub fn finish(mut self, measure_gpu_wait: bool) -> Option<std::time::Duration>
     {
         super::gpu_profiler::resolve(&mut self.encoder);
