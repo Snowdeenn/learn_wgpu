@@ -1079,6 +1079,24 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
 
 fn standard_materials_particles_and_cameras()
 {
+    // Different vertex formats share the same mesh registry and keep their own stride.
+    let mesh_2d = shape::register(None, velum::geometry::create_triangle_vertices().0);
+    let mut mesh_3d = velum::geometry::Mesh::<velum::geometry::Vertex3D>::new();
+    mesh_3d.extend_vertices_from_slice(&[velum::geometry::Vertex3D::default(); 3]);
+    mesh_3d.push_triangle(0, 1, 2);
+    let mesh_3d = shape::register(None, mesh_3d);
+    let geometry_2d = shape::geometry(mesh_2d.id()).unwrap();
+    let geometry_3d = shape::geometry(mesh_3d.id()).unwrap();
+    assert_eq!(geometry::get(geometry_2d.id()).unwrap().vertices[0].region.len(),
+        3 * std::mem::size_of::<velum::geometry::Vertex2D>() as u64);
+    assert_eq!(geometry::get(geometry_3d.id()).unwrap().vertices[0].region.len(),
+        3 * std::mem::size_of::<velum::geometry::Vertex3D>() as u64);
+    let id_3d = mesh_3d.id();
+    drop(mesh_3d);
+    assert!(shape::geometry(id_3d).is_none());
+    geometry::get(geometry_3d.id()).unwrap().validate().unwrap();
+    drop((mesh_2d, geometry_2d, geometry_3d));
+
     let slots = standard::Slots
     {
         instances: (3, 6),

@@ -17,15 +17,16 @@ use std::sync::{OnceLock, RwLock};
 
 use new_collection::{Arena, Id};
 
-use super::buffer::{self, Buffer, Index, Vertex};
+use super::buffer::{self, Buffer, BufferRegion, Index};
 use super::{RenderInstance, instances::cache};
 use crate::backend;
 use crate::backend::instances::Instance;
-use crate::geometry::{Mesh, Vertex as MeshVertex};
+use crate::geometry::{Mesh, VertexFormat};
 
 pub struct MeshResource
 {
-    vertices:    SharedResource<Buffer<MeshVertex, Vertex>>,
+    // Keep the allocation alive without fixing the registry to a vertex format.
+    vertices:    BufferRegion,
     indices:     SharedResource<Buffer<u32, Index>>,
     index_count: u32,
     geometry:    SharedResource<super::GeometryId>,
@@ -66,7 +67,12 @@ impl ResourceHandle for Id<MeshResource>
     }
 }
 
-pub fn register(context_id: Option<crate::backend::context::ContextId>, mesh: Mesh) -> OwnedResource<Id<MeshResource>>
+pub fn register<V>(
+    context_id: Option<crate::backend::context::ContextId>,
+    mesh: Mesh<V>
+) -> OwnedResource<Id<MeshResource>>
+where
+    V: VertexFormat + bytemuck::Pod + Send + Sync + 'static,
 {
     assert!(!mesh.vertices().is_empty(), "A mesh must contain vertices");
     assert!(!mesh.indices().is_empty(), "A mesh must contain indices");
@@ -90,15 +96,15 @@ pub fn register(context_id: Option<crate::backend::context::ContextId>, mesh: Me
     };
     buffer::write_buffer(&vertices, 0, mesh.vertices());
     buffer::write_buffer(&indices, 0, mesh.indices());
-    let vertices = vertices.share();
+
+    let vertices = BufferRegion::from_shared(vertices.share()).expect("Valid mesh allocation");
     let indices  = indices.share();
     let geometry = super::geometry::try_register(super::Geometry
         {
             context: context_id,
             vertices: vec![super::VertexBuffer {
-            slot: 0,
-            region: super::BufferRegion::from_shared(vertices.clone())
-                .expect("Valid mesh allocation"),
+                slot: 0,
+                region: vertices.clone(),
         }],
             indices: Some(super::IndexBuffer
                 {
@@ -252,7 +258,7 @@ pub fn draw<T: ShapeInstance>(
         tracing::error!("Unknown mesh {:?}", batch.mesh);
         return Err(crate::backend::instances::InstanceError::MissingMesh);
     };
-    let (vertices, vertex_range) = mesh.vertices.id().raw_region();
+    let (vertices, vertex_range) = mesh.vertices.raw_region();
     let (indices, index_range)   = mesh.indices.id().raw_region();
     pass.set_vertex_buffer(0, vertices.slice(vertex_range));
     pass.set_index_buffer(indices.slice(index_range), wgpu::IndexFormat::Uint32);

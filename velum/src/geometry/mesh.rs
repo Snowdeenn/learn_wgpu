@@ -5,20 +5,31 @@
 
 #![allow(unused)]
 
+pub trait VertexFormat
+{
+    fn layout() -> wgpu::VertexBufferLayout<'static>;
+}
+
+
 #[repr(C)]
 #[derive(Default, Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Vertex {
+pub struct Vertex2D {
     pub pos: [f32; 2],
     pub uv: [f32; 2],
     pub color: [f32; 4],
 }
 
-impl Vertex
+pub type Vertex = Vertex2D;
+
+impl Vertex2D
 {
     pub const ATTRIBUTES: [wgpu::VertexAttribute; 3] =
         wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4];
+}
 
-    pub fn layout() -> wgpu::VertexBufferLayout<'static>
+impl VertexFormat for Vertex2D
+{
+    fn layout() -> wgpu::VertexBufferLayout<'static>
     {
         wgpu::VertexBufferLayout
         {
@@ -29,14 +40,54 @@ impl Vertex
     }
 }
 
-#[derive(Debug, Default, Clone)]
-pub struct Mesh
+#[repr(C)]
+#[derive(Default, Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Vertex3D {
+    pub pos: [f32; 3],
+    pub normal: [f32; 3],
+    pub uv: [f32; 2],
+    pub color: [f32; 4],
+}
+
+impl Vertex3D
 {
-    vertices: Vec<Vertex>,
+    pub const ATTRIBUTES: [wgpu::VertexAttribute; 4] =
+        wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 4 => Float32x4];
+}
+
+impl VertexFormat for Vertex3D
+{
+    fn layout() -> wgpu::VertexBufferLayout<'static>
+    {
+        wgpu::VertexBufferLayout
+        {
+            array_stride: std::mem::size_of::<Self>() as wgpu::BufferAddress,
+            step_mode:    wgpu::VertexStepMode::Vertex,
+            attributes:   &Self::ATTRIBUTES,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Mesh<V: VertexFormat = Vertex2D>
+{
+    vertices: Vec<V>,
     indices:  Vec<u32>,
 }
 
-impl Mesh
+impl<V> Default for Mesh<V>
+where
+    V: bytemuck::Pod + bytemuck::Zeroable + VertexFormat
+{
+    fn default() -> Self
+    {
+        Self::new()
+    }
+}
+
+impl<V> Mesh<V>
+where
+    V: VertexFormat
 {
     pub fn new() -> Self
     {
@@ -56,14 +107,16 @@ impl Mesh
         }
     }
 
-    pub fn push_vertex(&mut self, v: Vertex) -> u32
+    pub fn push_vertex(&mut self, v: V) -> u32
     {
         let idx = self.vertices.len();
         self.vertices.push(v);
         idx as u32
     }
 
-    pub fn extend_vertices_from_slice(&mut self, v: &[Vertex])
+    pub fn extend_vertices_from_slice(&mut self, v: &[V])
+    where
+        V: Clone,
     {
         self.vertices.extend_from_slice(v);
     }
@@ -92,6 +145,8 @@ impl Mesh
     }
 
     pub fn vertices_bytes(&self) -> &[u8]
+    where
+        V: bytemuck::NoUninit,
     {
         bytemuck::cast_slice(&self.vertices)
     }
@@ -101,7 +156,7 @@ impl Mesh
         bytemuck::cast_slice(&self.indices)
     }
 
-    pub fn vertices(&self) -> &[Vertex]
+    pub fn vertices(&self) -> &[V]
     {
         &self.vertices
     }
@@ -111,7 +166,9 @@ impl Mesh
         &self.indices
     }
 
-    pub fn append(&mut self, other: &Mesh)
+    pub fn append(&mut self, other: &Mesh<V>)
+    where
+        V: Clone,
     {
         let offset = self.vertices.len() as u32;
         self.vertices.extend_from_slice(other.vertices());

@@ -13,10 +13,10 @@ use super::{
     RenderError, RenderResult,
     storage::{self, ResourceId},
 };
-use crate::backend::{
+use crate::{backend::{
     buffer::{self, BufferRegion},
     context::ContextId,
-};
+}, geometry::VertexFormat};
 use crate::OwnedResource;
 use std::ops::Range;
 
@@ -126,7 +126,12 @@ pub fn try_update(id: GeometryId, geometry: Geometry) -> RenderResult<()>
 }
 
 /// Meshes use Velum's established vertex format, shared by sprites and tessellation.
-pub fn try_mesh(context: Option<ContextId>, mesh: &crate::geometry::Mesh,) -> RenderResult<OwnedResource<GeometryId>>
+pub fn try_mesh<V>(
+    context: Option<ContextId>,
+    mesh: &crate::geometry::Mesh<V>
+) -> RenderResult<OwnedResource<GeometryId>>
+where
+    V: bytemuck::Pod + bytemuck::Zeroable + Send + Sync + VertexFormat
 {
     if mesh.vertices().is_empty()
         || mesh.indices().is_empty()
@@ -140,7 +145,7 @@ pub fn try_mesh(context: Option<ContextId>, mesh: &crate::geometry::Mesh,) -> Re
                 "empty mesh or invalid vertex index",
             ));
     }
-    let vertices = buffer::allocate_in::<crate::geometry::Vertex, buffer::Vertex>(
+    let vertices = buffer::allocate_in::<V, buffer::Vertex>(
         context,
         mesh.vertices().len() as u64,
     )

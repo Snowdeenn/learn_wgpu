@@ -17,6 +17,7 @@ use crate::backend::{
 };
 use crate::{OwnedResource, SharedResource};
 use std::collections::BTreeMap;
+use crate::geometry::VertexFormat;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Slots
