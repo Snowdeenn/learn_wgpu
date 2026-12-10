@@ -1,15 +1,14 @@
-//! Branchement de la future scène 3D, sans contenu ni rendu pour le moment.
-//! Initialiser les ressources dans `setup::setup_3d_scene`, puis ajouter les hooks
-//! `update`, `window_event`, `resize` et `render` dans l'implémentation d'AppScene.
-//! Les ressources restent disponibles lors des allers-retours entre 2D et 3D.
+//! Scène 3D : cube coloré animé, caméra perspective et test de profondeur.
 
 pub mod setup;
+pub mod render;
+
+use velum::backend::buffer;
 
 use super::{AppScene, SceneResult};
-use crate::{backend::renderer::Frame, core::Resources};
+use crate::{backend::renderer::Frame, core::Resources, scene::d3::setup::Scene3dData};
 
-/// Entry point for the future 3D scene.
-/// Add state here and override AppScene's update/window_event/resize/render hooks.
+/// Scène de démonstration du rendu 3D.
 pub struct Scene3D;
 
 impl AppScene for Scene3D
@@ -21,16 +20,24 @@ impl AppScene for Scene3D
         resolution: [u32; 2],
     ) -> SceneResult
     {
-        setup::setup_3d_scene(resources, format, resolution)
+        let mut velum = velum::Velum::new();
+        setup::setup_3d_scene(&mut velum, resources, format, resolution)?;
+        resources.insert(velum);
+        Ok(())
     }
 
-    fn update(&mut self, _resources: &Resources, _dt: f32, _resolution: [u32; 2])
+    fn update(&mut self, resources: &Resources, dt: f32, _resolution: [u32; 2])
     {
+        let mut scene_data = resources.write_resource::<Scene3dData>();
+        scene_data.cube_angle += dt * 0.5;
+        let rota = math::Mat4::rotation_y(scene_data.cube_angle);
+
+        buffer::write_buffer(&scene_data.cube_transform, 0, &[rota]);
     }
 
-    fn render(&mut self, _resources: &Resources, _frame: &mut Frame<'_>, _scale_factor: f32) -> SceneResult
+    fn render(&mut self, resources: &Resources, frame: &mut Frame<'_>, _scale_factor: f32) -> SceneResult
     {
-        // Brancher ici le rendu de la future scène 3D.
+        super::d3::render::render(resources, frame)?;
         Ok(())
     }
 }
