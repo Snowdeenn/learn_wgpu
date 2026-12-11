@@ -10,5 +10,7 @@
 //! Velum ne prend pas possession de la boucle d’événements.
 
 mod d2;
+mod d3;
 
 pub use d2::*;
+pub use d3::*;

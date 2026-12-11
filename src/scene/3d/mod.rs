@@ -3,13 +3,26 @@
 pub mod setup;
 pub mod render;
 
-use velum::backend::buffer;
+use velum::{backend::buffer, camera::Camera3dController, core::Input};
+use winit::{event::{DeviceEvent, MouseButton, MouseScrollDelta, WindowEvent}, keyboard::PhysicalKey};
 
 use super::{AppScene, SceneResult};
 use crate::{backend::renderer::Frame, core::Resources, scene::d3::setup::Scene3dData};
 
 /// Scène de démonstration du rendu 3D.
-pub struct Scene3D;
+pub struct Scene3D
+{
+    controller: Camera3dController,
+    input: Input,
+}
+
+impl Default for Scene3D
+{
+    fn default() -> Self
+    {
+        Self { controller: Camera3dController::new(5.0), input: Input::new() }
+    }
+}
 
 impl AppScene for Scene3D
 {
@@ -29,10 +42,73 @@ impl AppScene for Scene3D
     fn update(&mut self, resources: &Resources, dt: f32, _resolution: [u32; 2])
     {
         let mut scene_data = resources.write_resource::<Scene3dData>();
+        self.controller.update(&mut scene_data.cam, &self.input, dt);
+        self.input.end_frame();
+        buffer::write_buffer(&scene_data.cam_uniform, 0, &[scene_data.cam.build_view_proj()]);
         scene_data.cube_angle += dt * 0.5;
         let rota = math::Mat4::rotation_y(scene_data.cube_angle);
 
         buffer::write_buffer(&scene_data.cube_transform, 0, &[rota]);
+    }
+
+    fn window_event(&mut self, _resources: &Resources, event: &WindowEvent)
+    {
+        match event
+        {
+            WindowEvent::KeyboardInput { event, .. } =>
+            {
+                if let PhysicalKey::Code(key) = event.physical_key
+                {
+                    if event.state.is_pressed() { self.input.pressed(key); }
+                    else { self.input.released(key); }
+                }
+            }
+            WindowEvent::MouseInput { state, button, .. } =>
+            {
+                if state.is_pressed() { self.input.mouse_pressed(*button); }
+                else { self.input.mouse_release(*button); }
+            }
+            WindowEvent::MouseWheel { delta, .. } =>
+            {
+                let lines = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => *y,
+                    MouseScrollDelta::PixelDelta(position) => position.y as f32 / 40.0,
+                };
+                self.input.add_scroll_delta(lines);
+            }
+            WindowEvent::Focused(false) => self.input = Input::new(),
+            _ => {}
+        }
+    }
+
+    fn device_event(&mut self, event: &DeviceEvent)
+    {
+        if self.mouse_look_active()
+        {
+            if let DeviceEvent::MouseMotion { delta } = event
+            {
+                self.input.add_mouse_delta(delta.0 as f32, delta.1 as f32);
+            }
+        }
+    }
+
+    fn mouse_look_active(&self) -> bool
+    {
+        self.input.is_mouse_pressed(MouseButton::Right)
+    }
+
+    fn deactivate(&mut self, _resources: &Resources)
+    {
+        self.input = Input::new();
+    }
+
+    fn resize(&mut self, resources: &Resources, resolution: [u32; 2])
+    {
+        if resolution[0] > 0 && resolution[1] > 0
+        {
+            resources.write_resource::<Scene3dData>().cam.aspect =
+                resolution[0] as f32 / resolution[1] as f32;
+        }
     }
 
     fn render(&mut self, resources: &Resources, frame: &mut Frame<'_>, _scale_factor: f32) -> SceneResult

@@ -15,4 +15,5 @@ pub struct App
     renderer:   Option<Renderer>,
     debug:      Option<DebugManager>,
     last_frame: Option<Instant>,
+    cursor_captured: bool,
 }

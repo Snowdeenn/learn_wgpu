@@ -7,10 +7,10 @@ use crate::{
 use std::sync::Arc;
 use winit::{
     application::ApplicationHandler,
-    event::WindowEvent,
+    event::{DeviceEvent, DeviceId, WindowEvent},
     event_loop::ActiveEventLoop,
     keyboard::{KeyCode, PhysicalKey},
-    window::{WindowAttributes, WindowId},
+    window::{CursorGrabMode, WindowAttributes, WindowId},
 };
 
 impl ApplicationHandler for App
@@ -218,6 +218,34 @@ impl ApplicationHandler for App
                     slot.scene.window_event(&slot.resources, &event);
                 }
             }
+        }
+        let requested = self.scenes.active_mut().scene.mouse_look_active();
+        if requested != self.cursor_captured
+        {
+            if requested
+            {
+                let result = window.set_cursor_grab(CursorGrabMode::Locked)
+                    .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined));
+                if result.is_ok()
+                {
+                    window.set_cursor_visible(false);
+                    self.cursor_captured = true;
+                }
+            }
+            else
+            {
+                let _ = window.set_cursor_grab(CursorGrabMode::None);
+                window.set_cursor_visible(true);
+                self.cursor_captured = false;
+            }
+        }
+    }
+
+    fn device_event(&mut self, _event_loop: &ActiveEventLoop, _device_id: DeviceId, event: DeviceEvent)
+    {
+        if self.cursor_captured
+        {
+            self.scenes.active_mut().scene.device_event(&event);
         }
     }
 

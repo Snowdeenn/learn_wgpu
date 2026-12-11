@@ -57,7 +57,7 @@ impl Default for SceneManager
         Self
         {
             active: SceneKind::D2,
-            slots:  [SceneSlot::new(Scene2D::default()), SceneSlot::new(Scene3D)],
+            slots:  [SceneSlot::new(Scene2D::default()), SceneSlot::new(Scene3D::default())],
         }
     }
 }

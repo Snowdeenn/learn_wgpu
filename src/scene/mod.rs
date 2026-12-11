@@ -9,7 +9,7 @@ pub mod resources;
 pub use manager::{SceneKind, SceneManager};
 
 use crate::{backend::renderer::Frame, core::Resources, debug::DebugManager};
-use winit::event::WindowEvent;
+use winit::event::{DeviceEvent, WindowEvent};
 
 pub type SceneResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -29,6 +29,13 @@ pub trait AppScene
     }
     fn window_event(&mut self, _resources: &Resources, _event: &WindowEvent)
     {
+    }
+    fn device_event(&mut self, _event: &DeviceEvent)
+    {
+    }
+    fn mouse_look_active(&self) -> bool
+    {
+        false
     }
     fn resize(&mut self, _resources: &Resources, _resolution: [u32; 2])
     {

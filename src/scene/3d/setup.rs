@@ -1,8 +1,9 @@
-use math::{Mat4, Vec3};
+use math::Mat4;
+use velum::camera::Camera3d;
 use new_collection::Id;
 use super::render::CubeOperation;
 use velum::{
-    OwnedResource, RenderData, RenderDataId, ResourceHandle, backend::{self, PhaseId, buffer::{self, BufferRegion, Uniform}, pass::{self, PassTarget}}, geometry::{Mesh, Vertex3D, VertexFormat}, scene_renderer::PassId
+    OwnedResource, RenderData, ResourceHandle, backend::{self, PhaseId, buffer::{self, BufferRegion, Uniform}, pass::{self, PassTarget}}, geometry::{Mesh, Vertex3D, VertexFormat}, scene_renderer::PassId
 };
 use crate::{core::Resources, scene::SceneResult};
 
@@ -187,40 +188,12 @@ const CUBE_VERTICES: [Vertex3D; 24] = [
 
 const NUM_CUBE_VERTICES: usize = CUBE_VERTICES.len();
 
-pub struct Camera3d
-{
-    eye:    Vec3,
-    target: Vec3,
-    up:     Vec3,
-    aspect: f32,
-    fovy:   f32,
-    znear:  f32,
-    zfar:   f32,
-}
-
-impl Camera3d
-{
-    pub fn build_view_proj(&self) -> math::Mat4
-    {
-        let view = math::Mat4::look_at(self.eye, self.target, self.up);
-        let near = self.znear * self.zfar / (2.0 * self.zfar - self.znear);
-
-        let proj = Mat4::perspective(
-            self.fovy,
-            self.aspect,
-            near,
-            self.zfar,
-        );
-        proj.multiply(view)
-    }
-}
-
 pub struct Scene3dData
 {
     pub scene_id:       Id<velum::Scene>,
     pub pass_id:        PassId,
     pub cam:            Camera3d,
-    pub cam_uniform:    RenderDataId<BufferRegion>,
+    pub cam_uniform:    buffer::Buffer<Mat4, Uniform>,
     pub cube_transform: buffer::Buffer<Mat4, Uniform>,
     pub cube_angle:     f32,
 }
@@ -271,10 +244,10 @@ pub fn setup_3d_scene(
     buffer::write_buffer(&cam_uniform.id(), 0, &[cam.build_view_proj()]);
     buffer::write_buffer(&transform.id(), 0, &[Mat4::identity()]);
 
-    let cam_buffer_region       = BufferRegion::from_shared(cam_uniform).unwrap();
+    let cam_buffer_region       = BufferRegion::from_shared(cam_uniform.clone()).unwrap();
     let transform_buffer_region = BufferRegion::from_shared(transform.clone()).unwrap();
 
-    let cam_uniform_id = data.insert(cam_buffer_region.clone());
+    data.insert(cam_buffer_region.clone());
     data.insert(transform_buffer_region.clone());
 
     let shader = backend::load_shader(Some("Cube Shader"), "assets/shaders/cube.wgsl").unwrap();
@@ -370,7 +343,7 @@ pub fn setup_3d_scene(
             scene_id: cube_scene,
             pass_id,
             cam,
-            cam_uniform:    cam_uniform_id,
+            cam_uniform:    cam_uniform.id(),
             cube_transform: transform.id(),
             cube_angle: 0.0
         });
