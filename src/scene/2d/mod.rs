@@ -8,16 +8,17 @@ use crate::{
     api::Velum,
     backend,
     camera::{Camera2D, Camera2DController},
-    core::Resources,
+    core::{Input, Resources},
     debug::DebugManager,
     particle,
 };
 use resources::{CamBuffer, SceneRendering};
-use winit::{event::WindowEvent, keyboard::PhysicalKey};
+use winit::{event::{MouseScrollDelta, WindowEvent}, keyboard::PhysicalKey};
 
 pub struct Scene2D
 {
     controller: Camera2DController,
+    input: Input,
 }
 
 impl Default for Scene2D
@@ -27,6 +28,7 @@ impl Default for Scene2D
         Self
         {
             controller: Camera2DController::new(250.0),
+            input: Input::new(),
         }
     }
 }
@@ -60,8 +62,8 @@ impl AppScene for Scene2D
             .write_resource::<FrameTimings>()
             .simulation
             .record(start.elapsed());
-        self.controller.update(&mut resources.write_resource::<Camera2D>(), dt);
-        self.controller.end_frame();
+        self.controller.update(&mut resources.write_resource::<Camera2D>(), &self.input, dt);
+        self.input.end_frame();
     }
 
     fn window_event(&mut self, _resources: &Resources, event: &WindowEvent)
@@ -74,11 +76,11 @@ impl AppScene for Scene2D
                 {
                     if event.state.is_pressed()
                     {
-                        self.controller.pressed(key);
+                        self.input.pressed(key);
                     }
                     else
                     {
-                        self.controller.released(key);
+                        self.input.released(key);
                     }
                 }
             }
@@ -86,18 +88,26 @@ impl AppScene for Scene2D
             {
                 if state.is_pressed()
                 {
-                    self.controller.mouse_pressed(*button);
+                    self.input.mouse_pressed(*button);
                 }
                 else
                 {
-                    self.controller.mouse_release(*button);
+                    self.input.mouse_release(*button);
                 }
             }
             WindowEvent::CursorMoved { position, .. } =>
             {
-                self.controller.set_mouse_position(position.x as f32, position.y as f32);
+                self.input.set_mouse_position(position.x as f32, position.y as f32);
             }
-            WindowEvent::Focused(false) => self.controller = Camera2DController::new(250.0),
+            WindowEvent::MouseWheel { delta, .. } =>
+            {
+                let lines = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => *y,
+                    MouseScrollDelta::PixelDelta(position) => position.y as f32 / 40.0,
+                };
+                self.input.add_scroll_delta(lines);
+            }
+            WindowEvent::Focused(false) => self.input = Input::new(),
             _ =>
             {
             }
@@ -107,7 +117,7 @@ impl AppScene for Scene2D
     fn deactivate(&mut self, _resources: &Resources)
     {
         // Releases keys that could be lifted while the other scene is active.
-        self.controller = Camera2DController::new(250.0);
+        self.input = Input::new();
     }
 
     fn debug_panel(&mut self, debug: &DebugManager, resources: &Resources)

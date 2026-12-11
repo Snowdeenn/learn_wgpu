@@ -74,6 +74,8 @@ pub struct Input
     keyboard:       ButtonState<KeyCode>,
     mouse:          ButtonState<MouseButton>,
     mouse_position: (f32, f32),
+    mouse_delta: (f32, f32),
+    scroll_delta: f32,
 }
 
 impl Input
@@ -161,9 +163,57 @@ impl Input
         self.mouse_position
     }
 
+    /// Accumule les mouvements relatifs reçus pendant la frame.
+    pub fn add_mouse_delta(&mut self, dx: f32, dy: f32)
+    {
+        self.mouse_delta.0 += dx;
+        self.mouse_delta.1 += dy;
+    }
+
+    pub fn mouse_delta(&self) -> (f32, f32)
+    {
+        self.mouse_delta
+    }
+
+    /// Défilement vertical en lignes ; une valeur positive zoome vers l'avant.
+    pub fn add_scroll_delta(&mut self, lines: f32)
+    {
+        self.scroll_delta += lines;
+    }
+
+    pub fn scroll_delta(&self) -> f32
+    {
+        self.scroll_delta
+    }
+
     pub fn end_frame(&mut self)
     {
         self.keyboard.end_frame();
         self.mouse.end_frame();
+        self.mouse_delta = (0.0, 0.0);
+        self.scroll_delta = 0.0;
+    }
+}
+
+#[cfg(test)]
+mod camera_input_tests
+{
+    use super::*;
+
+    #[test]
+    fn frame_deltas_accumulate_then_reset_without_releasing_held_keys()
+    {
+        let mut input = Input::new();
+        input.pressed(KeyCode::KeyW);
+        input.add_mouse_delta(2.0, -3.0);
+        input.add_mouse_delta(4.0, 1.0);
+        input.add_scroll_delta(1.0);
+        input.add_scroll_delta(0.5);
+        assert_eq!(input.mouse_delta(), (6.0, -2.0));
+        assert_eq!(input.scroll_delta(), 1.5);
+        input.end_frame();
+        assert_eq!(input.mouse_delta(), (0.0, 0.0));
+        assert_eq!(input.scroll_delta(), 0.0);
+        assert!(input.is_pressed(KeyCode::KeyW));
     }
 }

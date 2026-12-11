@@ -3,8 +3,6 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use std::ops::{Deref, DerefMut};
-
 use math::{Mat4, Vec2};
 
 use winit::keyboard::KeyCode;
@@ -80,7 +78,6 @@ impl Camera2D
 pub struct Camera2DController
 {
     speed: f32,
-    state: Input,
 }
 
 impl Camera2DController
@@ -92,30 +89,31 @@ impl Camera2DController
         Camera2DController
         {
             speed,
-            state: Input::new(),
         }
     }
 
-    pub fn update(&self, cam: &mut Camera2D, dt: f32)
+    pub fn update(&self, cam: &mut Camera2D, input: &Input, dt: f32)
     {
+        let zoom = (cam.zoom() * (input.scroll_delta() * 0.1).exp()).clamp(0.05, 100.0);
+        cam.set_zoom(zoom);
         let speed = self.speed;
 
         let move_dir =
         {
             let mut dir = [0.0f32, 0.0f32];
-            if self.is_pressed(KeyCode::KeyD)
+            if input.is_pressed(KeyCode::KeyD)
             {
                 dir[0] += 1.0;
             }
-            if self.is_pressed(KeyCode::KeyA)
+            if input.is_pressed(KeyCode::KeyA)
             {
                 dir[0] -= 1.0;
             }
-            if self.is_pressed(KeyCode::KeyS)
+            if input.is_pressed(KeyCode::KeyS)
             {
                 dir[1] += 1.0;
             }
-            if self.is_pressed(KeyCode::KeyW)
+            if input.is_pressed(KeyCode::KeyW)
             {
                 dir[1] -= 1.0;
             }
@@ -139,20 +137,30 @@ impl Camera2DController
     }
 }
 
-impl Deref for Camera2DController
+#[cfg(test)]
+mod camera_input_tests
 {
-    type Target = Input;
+    use super::*;
 
-    fn deref(&self) -> &Self::Target
+    #[test]
+    fn wheel_zoom_is_bounded_and_only_applied_for_the_current_frame()
     {
-        &self.state
-    }
-}
-
-impl DerefMut for Camera2DController
-{
-    fn deref_mut(&mut self) -> &mut Self::Target
-    {
-        &mut self.state
+        let controller = Camera2DController::new(250.0);
+        let mut cam = Camera2D::new();
+        let mut input = Input::new();
+        input.add_scroll_delta(1.0);
+        controller.update(&mut cam, &input, 0.0);
+        assert!(cam.zoom() > 1.0);
+        let zoom = cam.zoom();
+        input.end_frame();
+        controller.update(&mut cam, &input, 0.0);
+        assert_eq!(cam.zoom(), zoom);
+        input.add_scroll_delta(100000.0);
+        controller.update(&mut cam, &input, 0.0);
+        assert_eq!(cam.zoom(), 100.0);
+        input.end_frame();
+        input.add_scroll_delta(-100000.0);
+        controller.update(&mut cam, &input, 0.0);
+        assert_eq!(cam.zoom(), 0.05);
     }
 }
