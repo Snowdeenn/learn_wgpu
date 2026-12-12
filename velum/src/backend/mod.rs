@@ -72,10 +72,7 @@ pub use shader::load_shader;
     reason = "Reexport de l'API du moteur, non utilise par la scene actuelle."
 )]
 pub use sprite::{RenderInstance, Sprite, SpriteInstance, batch, draw, draw_all};
-pub use texture::{
-    build_atlas_region, load_texture, load_texture_array, register_atlas, register_texture,
-    register_texture_array,
-};
+pub use texture::{sprite_texture, sprite_array, sprite_atlas};
 
 #[macro_export]
 macro_rules! create_marker {

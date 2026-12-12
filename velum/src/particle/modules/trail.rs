@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use super::{ParticleMask, ParticleSpriteInstance, RenderModule, RenderModuleOutput};
-use crate::backend::{RenderInstance, Sprite, texture::TextureId};
+use crate::backend::{RenderInstance, Sprite, texture::TextureAsset};
 use crate::particle::data::{Access, ParticleView};
 
 #[allow(
@@ -15,7 +15,7 @@ use crate::particle::data::{Access, ParticleView};
 )]
 pub struct RenderTrail
 {
-    pub texture:    TextureId,
+    pub texture:    TextureAsset,
     pub indices:    Range<u32>,
     pub max_points: usize,
     pub width:      f32,
@@ -79,7 +79,7 @@ impl RenderModule for RenderTrail
                         },
                         sprite: Sprite::Separate
                         {
-                            texture: self.texture,
+                            texture: self.texture.clone(),
                             indices: self.indices.clone(),
                         },
                     });

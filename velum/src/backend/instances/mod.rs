@@ -25,11 +25,12 @@ pub enum InstanceError
 {
     Allocation(crate::backend::buffer::AllocError),
     Binding(crate::backend::buffer::BindingError),
+    Resources(crate::backend::RenderError),
     InvalidRange,
     BatchTooLarge,
     InstanceCountMismatch,
-    MissingTexture,
     TextureKindMismatch,
+    DeviceMismatch,
     MissingAtlasRegion,
     InvalidTextureLayer,
     MissingMesh,
@@ -41,6 +42,7 @@ impl std::fmt::Display for InstanceError
         match self
         {
             Self::Allocation(e) => write!(f, "Instance allocation failed: {e}"),
+            Self::Resources(e)  => write!(f, "Instance resources failed: {e}"),
             Self::Binding(e)    => write!(f, "Instance binding failed: {e}"),
             Self::InvalidRange  => f.write_str("Instance range out of bounds"),
             Self::BatchTooLarge => f.write_str("Instance batch exceeds slot capacity"),
@@ -48,7 +50,7 @@ impl std::fmt::Display for InstanceError
             {
                 f.write_str("Instance iterator length does not match the range")
             }
-            Self::MissingTexture      => f.write_str("Unknown texture"),
+            Self::DeviceMismatch      => f.write_str("Texture belongs to a different device"),
             Self::TextureKindMismatch => f.write_str("Texture does not match sprite kind"),
             Self::MissingAtlasRegion  => f.write_str("Unknown atlas region"),
             Self::InvalidTextureLayer => f.write_str("Invalid texture array layer"),
@@ -64,6 +66,7 @@ impl std::error::Error for InstanceError
         {
             Self::Allocation(e) => Some(e),
             Self::Binding(e)    => Some(e),
+            Self::Resources(e)  => Some(e),
             _                   => None,
         }
     }
@@ -80,6 +83,14 @@ impl From<crate::backend::buffer::BindingError> for InstanceError
     fn from(e: crate::backend::buffer::BindingError) -> Self
     {
         Self::Binding(e)
+    }
+}
+
+impl From<crate::backend::RenderError> for InstanceError
+{
+    fn from(error: crate::backend::RenderError) -> Self
+    {
+        Self::Resources(error)
     }
 }
 

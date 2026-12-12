@@ -7,13 +7,17 @@ use super::{Batch, Sprite, SpriteInstance};
 use crate::backend::{
     self,
     instances::{InstanceError, cache},
-    texture::{self, TextureId, TextureResource},
+    texture::{TextureAsset, TextureResource},
+    bindings::{self, BindingResource, BindingSet, ResolvedGroup},
 };
 
-fn get_bind_group<T: SpriteInstance>(texture: TextureId, inst: &T,) -> Result<wgpu::BindGroup, InstanceError>
+fn resolve_bindings<T: SpriteInstance>(texture: &TextureAsset, inst: &T,) -> Result<ResolvedGroup, InstanceError>
 {
-    let resource = texture::get(texture).ok_or(InstanceError::MissingTexture)?;
-    let resource = match (inst.sprite(), resource.as_ref())
+    if !texture.context().same_device(&crate::backend::context::context(None))
+    {
+        return Err(InstanceError::DeviceMismatch);
+    }
+    let resource = match (inst.sprite(), texture.resource())
     {
         (Sprite::Separate { .. }, TextureResource::Separate(resource)) => resource,
         (Sprite::Array { layer, .. }, TextureResource::Array(resource))
@@ -31,16 +35,31 @@ fn get_bind_group<T: SpriteInstance>(texture: TextureId, inst: &T,) -> Result<wg
             }
             resource
         }
-        (Sprite::Atlas { region, .. }, TextureResource::Atlas { resource, regions }) =>
+        (Sprite::Atlas { region, .. }, TextureResource::Atlas { resource, atlas }) =>
         {
-            regions
-                .get(*region)
-                .ok_or(InstanceError::MissingAtlasRegion)?;
+            if !region.texture().same_texture(atlas.texture())
+            {
+                return Err(InstanceError::MissingAtlasRegion);
+            }
             resource
         }
         _ => return Err(InstanceError::TextureKindMismatch),
     };
-    Ok(resource.bind_group.clone())
+    let dimension = match texture.resource()
+    {
+        TextureResource::Array(_) => wgpu::TextureViewDimension::D2Array,
+        _                         => wgpu::TextureViewDimension::D2,
+    };
+    let set = BindingSet
+    {
+        context: None,
+        group:   2,
+        entries: vec![
+            (0, BindingResource::Texture(resource.view.clone())),
+            (1, BindingResource::Sampler(resource.sampler.clone())),
+        ],
+    };
+    Ok(bindings::sampled_texture_group(2, dimension).try_resolve(&set)?)
 }
 
 pub fn draw<T: SpriteInstance>(
@@ -56,8 +75,9 @@ pub fn draw<T: SpriteInstance>(
     {
         return Ok(());
     };
-    let texture_bind_group = get_bind_group(batch.resource, inst)?;
-    pass.set_bind_group(2, &texture_bind_group, &[]);
+    let texture_bindings = resolve_bindings(&batch.resource, inst)?;
+    pass.set_bind_group(texture_bindings.index, &texture_bindings.group, &texture_bindings.offsets);
+    crate::backend::retain(texture_bindings._resources);
     crate::backend::metrics::batch();
     for range in cache::chunk_ranges(batch.range.clone())
     {

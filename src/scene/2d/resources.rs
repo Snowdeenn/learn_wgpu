@@ -58,5 +58,5 @@ pub struct ScenePipelines
 pub struct SceneMaterials
 {
     pub mesh:    backend::MaterialId,
-    pub sprites: std::collections::HashMap<backend::texture::TextureId, backend::MaterialId>,
+    pub sprites: std::collections::HashMap<backend::texture::TextureAsset, backend::MaterialId>,
 }

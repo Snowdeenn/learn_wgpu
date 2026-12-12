@@ -8,7 +8,7 @@
 //! These are the backend's own modules: registration through this API and
 //! rendering through the backend use the same global storages. Registries are
 //! shared by all scenes and all `Velum` instances in this process.
-//! The `buffer` reexport provides independent allocators, without a global registry.
+//! The `buffer` and `texture` reexports provide owned resources without global registries.
 //!
 //! Initialize [`context::init`] before creating GPU resources. Keep the returned
 //! [`crate::OwnedResource`] (or a shared owner) alive while its ID is in use.

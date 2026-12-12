@@ -509,31 +509,22 @@ fn sprite_kinds_and_stable_blending()
         {
             0 =>
             {
-                let (owner, _) = texture::register_texture(None, raw);
+                let owner = texture::sprite_texture(texture::Texture::from_raw(&context::context(None), raw)).unwrap();
                 let sprite = Sprite::Separate
                 {
-                    texture: owner.id(),
+                    texture: owner.clone(),
                     indices: 0..6,
                 };
                 (owner, sprite)
             }
             1 =>
             {
-                let (owner, _) = texture::register_texture_array(
-                    None,
-                    texture::Texture::with_view(
-                        raw,
-                        &wgpu::TextureViewDescriptor
-                        {
-                            dimension: Some(wgpu::TextureViewDimension::D2Array),
-                            ..Default::default()
-                        },
-                    ),
-                )
+                let owner = texture::sprite_array(texture::TextureArray::from_texture(texture::Texture::from_raw(&context::context(None), raw))
+                    .unwrap())
                     .unwrap();
                 let sprite = Sprite::Animated
                 {
-                    texture:       owner.id(),
+                    texture:       owner.clone(),
                     layers:        0..2,
                     current_layer: 1,
                     elapsed:       0.,
@@ -543,18 +534,21 @@ fn sprite_kinds_and_stable_blending()
             }
             _ =>
             {
-                let (owner, regions) = texture::register_atlas(
-                    None,
-                    raw,
-                    vec![texture::AtlasRegion {
-                        uv_min: [0.5, 0.],
-                        uv_max: [1., 1.],
-                    }],
-                );
+                let atlas = texture::atlas(texture::Texture::from_raw(&context::context(None), raw), [texture::AtlasRect
+                    {
+                        name:   "right".into(),
+                        x:      1,
+                        y:      0,
+                        width:  1,
+                        height: 1
+                    }])
+                    .unwrap();
+                let region = texture::atlas_region(&atlas, "right").unwrap();
+                let owner  = texture::sprite_atlas(atlas).unwrap();
                 let sprite = Sprite::Atlas
                 {
-                    texture: owner.id(),
-                    region:  regions[0],
+                    texture: owner.clone(),
+                    region:  region,
                     indices: 0..6,
                 };
                 (owner, sprite)
@@ -570,7 +564,7 @@ fn sprite_kinds_and_stable_blending()
         )
             .unwrap()
             .share();
-        let material = standard::try_sprite_material(template, owner.share(), slots).unwrap();
+        let material = standard::try_sprite_material(template, owner, slots).unwrap();
         let instances = [ParticleSpriteInstance
         {
             sprite,
@@ -593,6 +587,65 @@ fn sprite_kinds_and_stable_blending()
         )
             .unwrap();
         render(&output, phase);
+        let material_color = pixel(&output);
+        // Direct sprites resolve their texture set through the same group schema.
+        let direct_slots   = standard::Slots::default();
+        let direct_cameras = standard::Cameras::new(None, direct_slots.camera).unwrap();
+        direct_cameras.update(&velum::camera::Camera2D::new(), [4, 4], 1.).unwrap();
+        let direct_template = standard::try_context(None, wgpu::TextureFormat::Rgba8Unorm, direct_slots, Some(kind == 1), None, None)
+            .unwrap();
+        let mut direct_desc = pipeline::get(direct_template.id()).unwrap().description().clone();
+        direct_desc.schema.groups[0].entries[0] = bindings::buffer_entry(0, wgpu::ShaderStages::VERTEX, wgpu::BufferBindingType::Storage
+            {
+                read_only: true
+            }, 0, false);
+        let direct_pipeline = pipeline::try_register(direct_desc, vec![direct_cameras.world_bindings.clone()]).unwrap();
+        let direct_context  = pipeline::get(direct_pipeline.id()).unwrap();
+        let mesh            = geometry::get(geometry.id()).unwrap();
+        let mut frame       = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
+        {
+            let (encoder, view) = frame.render_parts();
+            let attachments = [Some(wgpu::RenderPassColorAttachment
+                {
+                    view,
+                    resolve_target: None,
+                    depth_slice:    None,
+                    ops: wgpu::Operations
+                    {
+                        load:  wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store
+                    },
+                })];
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor
+                {
+                    color_attachments: &attachments,
+                    ..Default::default()
+                });
+            pipeline::bind(&direct_context, &mut pass).unwrap();
+            for vertex in &mesh.vertices
+            {
+                let (buffer, bytes) = vertex.region.raw_region();
+                pass.set_vertex_buffer(vertex.slot, buffer.slice(bytes));
+            }
+            let index           = mesh.indices.as_ref().unwrap();
+            let (buffer, bytes) = index.region.raw_region();
+            pass.set_index_buffer(buffer.slice(bytes), index.format);
+            let mut direct_instances: Vec<_> = instances
+                .iter()
+                .map(|instance| ParticleSpriteInstance
+                {
+                    sprite: instance.sprite.clone(),
+                    render: RenderInstance
+                    {
+                        layer: u32::from(kind == 1),
+                        ..instance.render
+                    },
+                })
+                .collect();
+            velum::backend::sprite::draw_all(&mut direct_instances, &mut pass).unwrap();
+        }
+        frame.finish();
+        assert_eq!(pixel(&output), material_color);
         let color = pixel(&output);
         if kind == 1
         {
@@ -818,29 +871,29 @@ fn frame_leases_and_contexts()
     assert_eq!(resized.size(), [8, 8]);
     assert_eq!(resized.context_id(), context_id);
     let raw        = texture::TextureBuilder::new().build_in(context_id);
-    let (image, _) = texture::register_texture(context_id, raw);
-    let image_id   = image.id();
-    assert_eq!(image_id.context_id(), context_id);
-    assert!(texture::get(image_id).is_some());
-    let image = image.share();
+    let image      = texture::sprite_texture(texture::Texture::from_raw(&context::context(context_id), raw)).unwrap();
+    let image_view = texture::view(image.texture(), &Default::default());
+    assert!(image.context().same_device(&context::context(context_id)));
+
+    // Registration aliases of one device can share owned texture views.
     assert!(
         velum::try_binding_set! {
             context: None,
             group: 0,
-            entries: [0 => BindingResource::LegacyTexture(image.clone())]
+            entries: [0 => BindingResource::Texture(image_view.clone())]
         }
-        .is_err()
+        .is_ok()
     );
     assert!(
         velum::try_binding_set! {
             context: context_id,
             group: 0,
-            entries: [0 => BindingResource::LegacyTexture(image.clone())]
+            entries: [0 => BindingResource::Texture(image_view.clone())]
         }
         .is_ok()
     );
-    assert!(texture::remove(image_id));
-    assert!(texture::get(image_id).is_none());
+    drop(image);
+    assert_eq!(image_view.texture().as_raw().width(), 1);
     buffer::try_write_buffer(&buffer, 0, &[1, 2, 3, 4]).unwrap();
     assert!(buffer::try_write_buffer(&buffer, 4, &[1, 2, 3, 4]).is_err());
     let region = BufferRegion::from_buffer(&buffer).unwrap();
@@ -1321,7 +1374,7 @@ fn compute_storage_texture_and_text_cleanup()
     let context=velum::try_compute_context! {context:None,shader:ShaderEntry::new(shader,"cs_main"),schema:schema}
         .unwrap();
     let context = velum::backend::pipeline::compute::register(context);
-    let bindings=velum::try_binding_set! {context:None,group:2,entries:[9 => BindingResource::Texture(texture.create_view(&Default::default()))]}
+    let bindings=velum::try_binding_set! {context:None,group:2,entries:[9 => BindingResource::Texture(velum::backend::texture::view(&velum::backend::texture::Texture::from_raw(&velum::backend::context::context(None), texture.clone()), &Default::default()))]}
         .unwrap();
     let mut renderer = velum::SceneRenderer::new();
     renderer.add_pass(pass::compute(

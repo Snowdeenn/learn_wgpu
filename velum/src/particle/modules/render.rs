@@ -8,7 +8,7 @@ use std::ops::Range;
 use new_collection::Id;
 
 use crate::backend::shape::MeshResource;
-use crate::backend::texture::TextureId;
+use crate::backend::texture::TextureAsset;
 use crate::backend::{RenderInstance, Sprite};
 use crate::particle::data::{Access, ParticleView};
 use crate::particle::modules::RenderModuleOutput;
@@ -21,7 +21,7 @@ use super::{ParticleMask, ParticleShapeInstance, ParticleSpriteInstance, RenderM
 )]
 pub struct RenderSprite
 {
-    pub texture: TextureId,
+    pub texture: TextureAsset,
     pub indices: Range<u32>,
 }
 
@@ -64,7 +64,7 @@ impl RenderModule for RenderSprite
                     },
                     sprite: Sprite::Separate
                     {
-                        texture: self.texture,
+                        texture: self.texture.clone(),
                         indices: self.indices.clone(),
                     },
                 });

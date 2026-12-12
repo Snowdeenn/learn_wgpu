@@ -6,9 +6,8 @@
 use crate::backend::DrawSortKey;
 use crate::backend::{
     instances::{Instance, InstanceData},
-    texture::{AtlasRegion, TextureId},
+    texture::{AtlasRegionHandle, TextureAsset},
 };
-use new_collection::Id;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -30,7 +29,7 @@ pub enum Sprite
 {
     Separate
     {
-        texture: TextureId,
+        texture: TextureAsset,
         indices: std::ops::Range<u32>,
     },
     #[allow(
@@ -39,19 +38,19 @@ pub enum Sprite
     )]
     Array
     {
-        texture: TextureId,
+        texture: TextureAsset,
         layer:   u32,
         indices: std::ops::Range<u32>,
     },
     Atlas
     {
-        texture: TextureId,
-        region:  Id<AtlasRegion>,
+        texture: TextureAsset,
+        region:  AtlasRegionHandle,
         indices: std::ops::Range<u32>,
     },
     Animated
     {
-        texture:       TextureId,
+        texture:       TextureAsset,
         layers:        std::ops::Range<u32>,
         current_layer: u32,
         elapsed:       f32,

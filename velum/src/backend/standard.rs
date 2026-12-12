@@ -13,7 +13,7 @@ use crate::backend::{
     context::ContextId,
     shape::ShapeInstance,
     sprite::{RenderInstance, Sprite, SpriteInstance},
-    texture::{self, TextureResource},
+    texture::TextureResource,
 };
 use crate::{OwnedResource, SharedResource};
 use std::collections::BTreeMap;
@@ -174,29 +174,37 @@ pub fn try_context(
 }
 pub fn try_sprite_material(
     template: SharedResource<PipelineId>,
-    texture: SharedResource<crate::backend::texture::TextureId>,
+    texture: crate::backend::texture::TextureAsset,
     slots: Slots,
 ) -> RenderResult<OwnedResource<MaterialId>>
 {
+    let context = super::pipeline::get(template.id())
+        .ok_or_else(|| RenderError::new("sprite material", "missing pipeline"))?
+        .description
+        .gpu_context;
+    if !super::gpu(context)?.same_device(texture.context())
+    {
+        return Err(RenderError::new("sprite material", "texture belongs to a different device"));
+    }
     let mut groups: BTreeMap<u32, Vec<(u32, BindingResource)>> = BTreeMap::new();
     groups
         .entry(slots.texture.0)
         .or_default()
         .push((
         slots.texture.1,
-        BindingResource::LegacyTexture(texture.clone()),
+        BindingResource::Texture(texture.data().view.clone()),
     ));
     groups
         .entry(slots.sampler.0)
         .or_default()
-        .push((slots.sampler.1, BindingResource::LegacySampler(texture)));
+        .push((slots.sampler.1, BindingResource::Sampler(texture.data().sampler.clone())));
     let sets = groups
         .into_iter()
         .map(|(group, entries)|
         {
             bindings::try_register(BindingSet
                 {
-                    context: None,
+                    context,
                     group,
                     entries,
                 })
@@ -297,7 +305,7 @@ fn resolve_sprite<T: SpriteInstance>(instance: &T) -> RenderResult<RenderInstanc
         }
         | Sprite::Animated {
             texture, indices, ..
-        } => (*texture, indices),
+        } => (texture, indices),
     };
     if *indices != (0..6)
     {
@@ -306,9 +314,8 @@ fn resolve_sprite<T: SpriteInstance>(instance: &T) -> RenderResult<RenderInstanc
                 "standard quad requires indices 0..6; use a custom render object for other geometry",
             ));
     }
-    let texture =
-        texture::get(texture).ok_or_else(|| RenderError::new("sprites", "missing texture"))?;
-    match (instance.sprite(), texture.as_ref())
+
+    match (instance.sprite(), texture.resource())
     {
         (Sprite::Separate { .. }, TextureResource::Separate(_)) => render.layer = 0,
         (Sprite::Array { layer, .. }, TextureResource::Array(resource))
@@ -326,11 +333,13 @@ fn resolve_sprite<T: SpriteInstance>(instance: &T) -> RenderResult<RenderInstanc
             }
             render.layer = *layer;
         }
-        (Sprite::Atlas { region, .. }, TextureResource::Atlas { regions, .. }) =>
+        (Sprite::Atlas { region, .. }, TextureResource::Atlas { atlas, .. }) =>
         {
-            let region = regions
-                .get(*region)
-                .ok_or_else(|| RenderError::new("sprites", "missing atlas region"))?;
+            if !region.texture().same_texture(atlas.texture())
+            {
+                return Err(RenderError::new("sprites", "atlas region belongs to another texture"));
+            }
+            let region = region.region();
             render.uv_min = region.uv_min;
             render.uv_max = region.uv_max;
             render.layer  = 0;

@@ -123,7 +123,7 @@ pub fn create_target(context_id: Option<crate::backend::context::ContextId>, des
         .with_view_formats(&[])
         .build_in(context_id);
 
-    let texture = Texture::from_raw(raw);
+    let texture = Texture::from_raw(&crate::backend::context::context(context_id), raw);
 
     RenderTarget {
         context_id,

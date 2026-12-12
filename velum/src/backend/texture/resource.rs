@@ -3,91 +3,114 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use super::Texture;
-use crate::backend::{context, storage};
-use crate::{OwnedResource, ResourceHandle};
 use std::sync::Arc;
-
-/// Identifies a texture and the GPU context it belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TextureId
+use crate::backend::{context::Context, bind_group::Bindable};
+#[derive(Debug, Clone)]
+pub struct Texture
 {
-    context: Option<context::ContextId>,
-    raw:     storage::ResourceId<TextureResource>,
+    pub(super) inner: Arc<TextureInner>
 }
-
-impl TextureId
+#[derive(Debug)]
+pub(super) struct TextureInner
 {
-    pub fn context_id(self) -> Option<context::ContextId>
-    {
-        self.context
-    }
+    pub context: Context,
+    pub raw:     wgpu::Texture,
+    pub view:    wgpu::TextureView
+}
+impl Texture
+{
+    /// Import a texture created by this context's device.
 
-    #[cfg(test)]
-    pub(crate) fn for_test(raw: new_collection::Id<Arc<TextureResource>>) -> Self
+    pub fn from_raw(context: &Context, raw: wgpu::Texture) -> Self
     {
+        let view = raw.create_view(&Default::default());
         Self
         {
-            context: None,
-            raw:     storage::ResourceId::from_raw(raw),
+            inner: Arc::new(TextureInner
+                {
+                    context: context.clone(),
+                    raw,
+                    view
+                })
         }
     }
-}
-
-impl ResourceHandle for TextureId
-{
-    fn release(self)
+    pub fn as_raw(&self) -> &wgpu::Texture
     {
-        remove(self);
+        &self.inner.raw
+    }
+    pub fn context(&self) -> &Context
+    {
+        &self.inner.context
+    }
+    pub fn same_texture(&self, other: &Self) -> bool
+    {
+        self.context().same_device(other.context()) && self.inner.raw == other.inner.raw
+    }
+    pub fn view(&self) -> &wgpu::TextureView
+    {
+        &self.inner.view
+    }
+    pub(crate) fn resolve_binding(&self) -> Result<&Self, crate::backend::buffer::BindingError>
+    {
+        Ok(self)
     }
 }
-
-pub(super) fn insert(context: Option<context::ContextId>, resource: TextureResource,) -> OwnedResource<TextureId>
+#[derive(Debug, Clone)]
+pub struct TextureView
 {
-    OwnedResource::new(TextureId
-        {
-            context,
-            raw: storage::insert_id(resource),
-        })
+    texture: Texture,
+    raw:     wgpu::TextureView
 }
-
-/// Resolves a registered texture while its GPU context is available.
-pub fn get(id: TextureId) -> Option<Arc<TextureResource>>
+impl TextureView
 {
-    context::try_context(id.context)?;
-    storage::get(id.raw)
-}
-
-/// Removes a texture and its atlas regions, if any.
-pub fn remove(id: TextureId) -> bool
-{
-    storage::remove(id.raw)
-}
-
-#[derive(Debug)]
-pub enum TextureResource
-{
-    Separate(Resource),
-    Array(Resource),
-    Atlas
+    pub fn as_raw(&self) -> &wgpu::TextureView
     {
-        resource: Resource,
-        regions:  new_collection::Arena<AtlasRegion>,
-    },
+        &self.raw
+    }
+    pub fn texture(&self) -> &Texture
+    {
+        &self.texture
+    }
+    pub fn context(&self) -> &Context
+    {
+        self.texture.context()
+    }
 }
-storage::stored!(TextureResource);
-
-#[derive(Debug)]
-pub struct Resource
+pub fn view(texture: &Texture, desc: &wgpu::TextureViewDescriptor<'_>) -> TextureView
 {
-    pub texture:    Texture,
-    pub sampler:    wgpu::Sampler,
-    pub bind_group: wgpu::BindGroup,
+    TextureView
+    {
+        texture: texture.clone(),
+        raw:     texture.as_raw().create_view(desc)
+    }
 }
-
-#[derive(Debug)]
-pub struct AtlasRegion
+pub fn create(context: &Context, desc: &wgpu::TextureDescriptor<'_>) -> Texture
 {
-    pub uv_min: [f32; 2],
-    pub uv_max: [f32; 2],
+    Texture::from_raw(context, context.device().create_texture(desc))
+}
+impl Bindable for Texture
+{
+    fn binding_type(&self) -> wgpu::BindingType
+    {
+        wgpu::BindingType::Texture
+        {
+            sample_type: self
+                .as_raw()
+                .format()
+                .sample_type(Some(wgpu::TextureAspect::All), None)
+                .expect("Texture format cannot be sampled"),
+            view_dimension: match self.as_raw().dimension()
+            {
+                wgpu::TextureDimension::D1 => wgpu::TextureViewDimension::D1,
+                wgpu::TextureDimension::D2 if self.as_raw().depth_or_array_layers() > 1 => wgpu::TextureViewDimension::D2Array,
+                wgpu::TextureDimension::D2 => wgpu::TextureViewDimension::D2,
+                wgpu::TextureDimension::D3 => wgpu::TextureViewDimension::D3,
+            },
+            multisampled: self.as_raw().sample_count() > 1,
+        }
+    }
+    fn binding_resource(&self) -> wgpu::BindingResource<'_>
+    {
+        wgpu::BindingResource::TextureView(self.view())
+    }
 }

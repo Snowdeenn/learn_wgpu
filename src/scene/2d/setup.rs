@@ -56,18 +56,14 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
 
     let mut instance_data = Vec::new();
 
-    let texture_a = backend::load_texture(None, "Drole", "assets/textures/image2.webp").unwrap();
+    let texture_a = backend::texture::load(&backend::context::context(None), "assets/textures/image2.webp").unwrap();
     let texture_b =
-        backend::load_texture(None, "Drole2", "assets/textures/thats-funny.webp").unwrap();
+        backend::texture::load(&backend::context::context(None), "assets/textures/thats-funny.webp").unwrap();
 
-    let (id_a, _) = backend::register_texture(None, texture_a);
-    let id_a      = id_a.share();
+    let id_a = backend::sprite_texture(texture_a).unwrap();
     scene_textures.push(id_a.clone());
-    let id_a      = id_a.id();
-    let (id_b, _) = backend::register_texture(None, texture_b);
-    let id_b      = id_b.share();
+    let id_b = backend::sprite_texture(texture_b).unwrap();
     scene_textures.push(id_b.clone());
-    let id_b = id_b.id();
 
     let path = vec![
         "assets/textures/idle/IDLE0.png",
@@ -78,11 +74,9 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         "assets/textures/idle/IDLE5.png",
         "assets/textures/idle/IDLE6.png",
     ];
-    let texture_array       = backend::load_texture_array(None, "text array", &path).unwrap();
-    let (id_tex_array_a, _) = backend::register_texture_array(None, texture_array).unwrap();
-    let id_tex_array_a      = id_tex_array_a.share();
+    let texture_array  = backend::texture::load_array(&backend::context::context(None), &path).unwrap();
+    let id_tex_array_a = backend::sprite_array(texture_array).unwrap();
     scene_textures.push(id_tex_array_a.clone());
-    let id_tex_array_a = id_tex_array_a.id();
 
     let path_b = vec![
         "assets/textures/run/RUN0.png",
@@ -95,11 +89,9 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         "assets/textures/run/RUN7.png",
     ];
 
-    let tex_array_b         = backend::load_texture_array(None, "Run", &path_b).unwrap();
-    let (id_tex_array_b, _) = backend::register_texture_array(None, tex_array_b).unwrap();
-    let id_tex_array_b      = id_tex_array_b.share();
+    let tex_array_b    = backend::texture::load_array(&backend::context::context(None), &path_b).unwrap();
+    let id_tex_array_b = backend::sprite_array(tex_array_b).unwrap();
     scene_textures.push(id_tex_array_b.clone());
-    let id_tex_array_b = id_tex_array_b.id();
 
     let path_c = vec![
         "assets/textures/attack/ATTACK2_0.png",
@@ -109,11 +101,9 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         "assets/textures/attack/ATTACK2_4.png",
     ];
 
-    let tex_array_c         = backend::load_texture_array(None, "Attack", &path_c).unwrap();
-    let (id_tex_array_c, _) = backend::register_texture_array(None, tex_array_c).unwrap();
-    let id_tex_array_c      = id_tex_array_c.share();
+    let tex_array_c    = backend::texture::load_array(&backend::context::context(None), &path_c).unwrap();
+    let id_tex_array_c = backend::sprite_array(tex_array_c).unwrap();
     scene_textures.push(id_tex_array_c.clone());
-    let id_tex_array_c = id_tex_array_c.id();
 
     let (rect_mesh, _) = crate::geometry::create_rect_vertices();
     let (circle_mesh, _) =
@@ -135,7 +125,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
         sprite: backend::Sprite::Separate
         {
-            texture: id_a,
+            texture: id_a.clone(),
             indices: 0..rect_mesh.indices().len() as u32,
         },
     };
@@ -150,7 +140,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
         sprite: backend::Sprite::Separate
         {
-            texture: id_b,
+            texture: id_b.clone(),
             indices: 0..rect_mesh.indices().len() as u32,
         },
     };
@@ -165,7 +155,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
         sprite: backend::Sprite::Animated
         {
-            texture:       id_tex_array_a,
+            texture:       id_tex_array_a.clone(),
             layers:        0..7,
             current_layer: 0,
             elapsed:       0.0,
@@ -183,7 +173,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
         sprite: backend::Sprite::Animated
         {
-            texture:       id_tex_array_b,
+            texture:       id_tex_array_b.clone(),
             layers:        0..8,
             current_layer: 0,
             elapsed:       0.0,
@@ -201,7 +191,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
         sprite: backend::Sprite::Animated
         {
-            texture:       id_tex_array_c,
+            texture:       id_tex_array_c.clone(),
             layers:        0..5,
             current_layer: 0,
             elapsed:       0.0,
@@ -210,18 +200,11 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     };
     instance_data.push(inst_5);
 
-    let atlas =
-        backend::load_texture(None, "Atlas player", "assets/textures/spritesheet.png").unwrap();
-    let regions = backend::build_atlas_region(
-        "assets/textures/sprites.json",
-        [atlas.width(), atlas.height()],
-    )
+    let atlas = backend::texture::load_atlas(&backend::context::context(None), "assets/textures/spritesheet.png", "assets/textures/sprites.json")
         .unwrap();
-
-    let (id_atlas, ids_regions) = backend::register_atlas(None, atlas, regions);
-    let id_atlas                = id_atlas.share();
+    let atlas_region = atlas.region_at(0).unwrap();
+    let id_atlas     = backend::sprite_atlas(atlas).unwrap();
     scene_textures.push(id_atlas.clone());
-    let id_atlas = id_atlas.id();
 
     let inst_6 = Dummy
     {
@@ -232,8 +215,8 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
         sprite: backend::Sprite::Atlas
         {
-            texture: id_atlas,
-            region:  ids_regions[0],
+            texture: id_atlas.clone(),
+            region:  atlas_region,
             indices: 0..rect_mesh.indices().len() as u32,
         },
     };
@@ -343,7 +326,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     for texture in scene_textures
     {
         let is_array = matches!(
-            backend::texture::get(texture.id()).unwrap().as_ref(),
+            texture.resource(),
             backend::texture::TextureResource::Array(_)
         );
         let template = if is_array
@@ -354,7 +337,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         {
             texture_template.clone()
         };
-        let id = texture.id();
+        let id = texture.clone();
         let material = backend::standard::try_sprite_material(
             template,
             texture,
@@ -569,14 +552,13 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
             composition,
         });
 
-    let bubble = backend::load_texture(
-        None,
-        "bubble",
+    let bubble = backend::texture::load(
+        &backend::context::context(None),
         "assets/textures/Bubbles/Coloured/128x128/bubble_4.png",
     )
         .unwrap();
 
-    let (bubble_owner, _) = backend::register_texture(None, bubble);
+    let bubble_owner = backend::sprite_texture(bubble).unwrap();
     velum.scene_mut(scene).unwrap().data.insert(bubble_owner);
 
     let effect = particle::spawn_effect(

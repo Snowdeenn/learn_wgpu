@@ -22,3 +22,6 @@ glyphon = { workspace = true }
 edition = "2026_pre"
 package_manager = "cargo"
 root = "./assets/shaders/"
+
+[dev-dependencies]
+wgpu = { workspace = true, features = ["noop"] }

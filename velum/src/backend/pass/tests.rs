@@ -529,11 +529,11 @@ fn owned_resource_lifecycle()
             usage:           wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats:    &[],
         });
-    let (owner, _) = crate::backend::texture::register_texture(None, raw);
-    let texture_id = owner.id();
-    assert!(crate::backend::texture::get(texture_id).is_some());
+    let owner = crate::backend::texture::sprite_texture(crate::backend::texture::Texture::from_raw(&crate::backend::context::context(None), raw))
+        .unwrap();
+    let texture = owner.texture().clone();
     drop(owner);
-    assert!(crate::backend::texture::get(texture_id).is_none());
+    assert_eq!(texture.as_raw().width(), 1);
 
     let (mesh, _) = crate::geometry::create_rect_vertices();
     let owner     = crate::backend::shape::register(None, mesh);

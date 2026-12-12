@@ -145,6 +145,29 @@ impl BindingSchema
             })
     }
 }
+impl GroupSchema
+{
+    /// Resolve an unregistered set using this group's explicit layout.
+
+    /// The resolved group retains its resources independently of the source set.
+
+    pub fn try_resolve(&self, set: &BindingSet) -> RenderResult<ResolvedGroup>
+    {
+        if set.group != self.index
+        {
+            return Err(RenderError::new("binding group", "set group differs from schema"));
+        }
+        validate_set(set)?;
+        let layouts = BindingSchema
+        {
+            groups: vec![self.clone()]
+        }
+            .try_layouts(set.context)?;
+        let mut groups = resolve_sets(set.context, &layouts, [(set, &[][..], false)])?;
+        Ok(groups.remove(0))
+    }
+}
+
 #[derive(Debug)]
 pub struct ResolvedLayouts
 {
@@ -163,14 +186,12 @@ pub enum BindingResource
         region: BufferRegion,
         size:   u64,
     },
-    Texture(wgpu::TextureView),
     Sampler(wgpu::Sampler),
     /// Resolved every preparation; target revision/resize never leaves a stale view.
 
     Target(SharedResource<RenderTargetId>),
-    LegacyTexture(SharedResource<crate::backend::texture::TextureId>),
-    LegacySampler(SharedResource<crate::backend::texture::TextureId>),
-    TextureArray(Vec<wgpu::TextureView>),
+    Texture(crate::backend::texture::TextureView),
+    TextureArray(Vec<crate::backend::texture::TextureView>),
     SamplerArray(Vec<wgpu::Sampler>),
     BufferArray(Vec<BufferRegion>),
 }
@@ -296,16 +317,17 @@ fn validate_set(set: &BindingSet) -> RenderResult<()>
                         ));
                 }
             }
-            BindingResource::LegacyTexture(owner) | BindingResource::LegacySampler(owner) =>
+            BindingResource::Texture(view) => validate_texture_device(&gpu, view)?,
+            BindingResource::TextureArray(views) =>
             {
-                if owner.id().context_id() != set.context
+                if views.is_empty()
                 {
-                    return Err(RenderError::new(
-                            "binding set",
-                            "texture belongs to a different context",
-                        ));
+                    return Err(RenderError::new("binding set", "empty texture array"));
                 }
-                legacy_texture(owner.id())?;
+                for view in views
+                {
+                    validate_texture_device(&gpu, view)?;
+                }
             }
             BindingResource::BufferArray(regions) =>
             {
@@ -317,10 +339,6 @@ fn validate_set(set: &BindingSet) -> RenderResult<()>
                 {
                     region.validate_device(&gpu, wgpu::BufferUsages::empty())?;
                 }
-            }
-            BindingResource::TextureArray(values) if values.is_empty() =>
-            {
-                return Err(RenderError::new("binding set", "empty texture array"));
             }
             BindingResource::SamplerArray(values) if values.is_empty() =>
             {
@@ -362,19 +380,39 @@ pub(crate) fn resolve(
     uses: &[BindingUse],
 ) -> RenderResult<Vec<ResolvedGroup>>
 {
+    let sets = uses
+        .iter()
+        .map(|usage|
+        {
+            get(usage.set).ok_or_else(|| RenderError::new("binding set", "missing resource"))
+        })
+        .collect::<RenderResult<Vec<_>>>()?;
+    resolve_sets(context, layouts, sets
+        .iter()
+        .zip(uses)
+        .map(|(set, usage)|
+            {
+                (set.as_ref(), usage.dynamic_offsets.as_slice(), usage.replace)
+            }))
+}
+
+fn resolve_sets<'a>(
+    context: Option<ContextId>,
+    layouts: &ResolvedLayouts,
+    sets: impl IntoIterator<Item = (&'a BindingSet, &'a [u32], bool)>,
+) -> RenderResult<Vec<ResolvedGroup>>
+{
     let gpu = super::gpu(context)?;
     let mut merged: BTreeMap<(u32, u32), (BindingResource, u32)> = BTreeMap::new();
-    for usage in uses
+    for (set, dynamic_offsets, replace) in sets
     {
-        let set =
-            get(usage.set).ok_or_else(|| RenderError::new("binding set", "missing resource"))?;
         if set.context != context
         {
             return Err(RenderError::new("binding set", "GPU context mismatch"));
         }
         let mut entries: Vec<_> = set.entries.iter().collect();
         entries.sort_by_key(|e| e.0);
-        let mut offsets = usage.dynamic_offsets.iter();
+        let mut offsets = dynamic_offsets.iter();
         for (binding, resource) in entries
         {
             let entry = layouts.schema.entry(set.group, *binding)?;
@@ -396,7 +434,7 @@ pub(crate) fn resolve(
                 0
             };
             if merged.contains_key(&(set.group, *binding))
-                && !usage.replace
+                && !replace
             {
                 return Err(RenderError::new(
                         format!("group {} binding {}", set.group, binding),
@@ -443,20 +481,10 @@ pub(crate) fn resolve(
             resources.push(match resource
                 {
                     BindingResource::Target(ref owner) => BindingResource::Texture(
-                        target::get(owner.id())
+                        crate::backend::texture::view(target::get(owner.id())
                             .ok_or_else(|| RenderError::new("binding target", "missing resource"))?
-                            .texture()
-                            .view()
-                            .clone(),
+                            .texture(), &Default::default())
                     ),
-                    BindingResource::LegacyTexture(ref owner) =>
-                    {
-                        BindingResource::Texture(legacy_texture(owner.id())?.0)
-                    }
-                    BindingResource::LegacySampler(ref owner) =>
-                    {
-                        BindingResource::Sampler(legacy_texture(owner.id())?.1)
-                    }
                     _ => resource.clone(),
                 });
         }
@@ -464,7 +492,7 @@ pub(crate) fn resolve(
             .iter()
             .map(|r| match r
             {
-                BindingResource::TextureArray(a) => a.iter().collect(),
+                BindingResource::TextureArray(a) => a.iter().map(|view| view.as_raw()).collect(),
                 _                                => vec![],
             })
             .collect();
@@ -511,7 +539,7 @@ pub(crate) fn resolve(
                                 size:   wgpu::BufferSize::new(*size),
                             })
                     }
-                    BindingResource::Texture(view)    => wgpu::BindingResource::TextureView(view),
+                    BindingResource::Texture(view)    => wgpu::BindingResource::TextureView(view.as_raw()),
                     BindingResource::Sampler(sampler) => wgpu::BindingResource::Sampler(sampler),
                     BindingResource::TextureArray(_) =>
                     {
@@ -525,9 +553,7 @@ pub(crate) fn resolve(
                     {
                         wgpu::BindingResource::BufferArray(&buffer_arrays[i])
                     }
-                    BindingResource::Target(_)
-                    | BindingResource::LegacyTexture(_)
-                    | BindingResource::LegacySampler(_) => unreachable!(),
+                    BindingResource::Target(_) => unreachable!(),
                 },
             })
             .collect();
@@ -659,12 +685,6 @@ pub(crate) fn validate_resource(
         }
         (
             wgpu::BindingType::Texture { .. } | wgpu::BindingType::StorageTexture { .. },
-            BindingResource::Texture(_) | BindingResource::TextureArray(_),
-        ) =>
-        {
-        }
-        (
-            wgpu::BindingType::Texture { .. } | wgpu::BindingType::StorageTexture { .. },
             BindingResource::Target(owner),
         ) =>
         {
@@ -674,14 +694,14 @@ pub(crate) fn validate_resource(
                 return Err(fail("target belongs to a different context"));
             }
         }
-        (wgpu::BindingType::Texture { .. }, BindingResource::LegacyTexture(owner))
-        | (wgpu::BindingType::Sampler(_), BindingResource::LegacySampler(owner)) =>
+        (wgpu::BindingType::Texture { .. } | wgpu::BindingType::StorageTexture { .. }, BindingResource::Texture(view)) => validate_texture_device(super::gpu(context)?
+            .as_ref(), view)?,
+        (wgpu::BindingType::Texture { .. } | wgpu::BindingType::StorageTexture { .. }, BindingResource::TextureArray(views)) =>
         {
-            if owner.id().context_id() != context
+            for view in views
             {
-                return Err(fail("texture belongs to a different context"));
+                validate_texture_device(super::gpu(context)?.as_ref(), view)?;
             }
-            legacy_texture(owner.id())?;
         }
         (
             wgpu::BindingType::Sampler(_),
@@ -694,18 +714,16 @@ pub(crate) fn validate_resource(
     Ok(())
 }
 
-fn legacy_texture(id: crate::backend::texture::TextureId,) -> RenderResult<(wgpu::TextureView, wgpu::Sampler)>
+fn validate_texture_device(
+    context: &crate::backend::context::Context,
+    view: &crate::backend::texture::TextureView
+) -> RenderResult<()>
 {
-    use crate::backend::texture::{self, TextureResource};
-    let texture =
-        texture::get(id).ok_or_else(|| RenderError::new("texture", "missing resource"))?;
-    let resource = match texture.as_ref()
+    if !context.same_device(view.context())
     {
-        TextureResource::Separate(resource)
-        | TextureResource::Array(resource)
-        | TextureResource::Atlas { resource, .. } => resource,
-    };
-    Ok((resource.texture.view().clone(), resource.sampler.clone()))
+        return Err(RenderError::new("texture binding", "texture belongs to a different device"));
+    }
+    Ok(())
 }
 
 /// Helpers keep locations explicit without repeating the full wgpu entry structure.

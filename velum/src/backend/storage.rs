@@ -77,18 +77,6 @@ impl<T: Stored> Ord for ResourceId<T>
         self.raw.cmp(&rhs.raw)
     }
 }
-#[cfg(test)]
-impl<T: Stored> ResourceId<T>
-{
-    pub(crate) fn from_raw(raw: Id<Arc<T>>) -> Self
-    {
-        Self
-        {
-            raw,
-            marker: PhantomData,
-        }
-    }
-}
 impl<T: Stored> std::fmt::Debug for ResourceId<T>
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result

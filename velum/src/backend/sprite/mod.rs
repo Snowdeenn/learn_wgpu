@@ -6,8 +6,8 @@
 //! Sprites, instances et regroupement des commandes de dessin.
 //!
 //! Les helpers dessinent avec un pipeline compatible déjà lié dans la passe.
-//! Une instance référence sa texture sans en posséder la durée de vie. Conserver
-//! le propriétaire de la texture dans les données de l’application ou de la scène.
+//! Les instances conservent leurs textures propriétaires. Les binding sets et
+//! schémas de groupes assemblent les vues et samplers lors de la préparation.
 
 mod batch;
 mod draw;

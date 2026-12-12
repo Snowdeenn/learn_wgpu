@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use super::over_lifetime::normalized_age;
 use super::{ParticleMask, ParticleSpriteInstance, RenderModule, RenderModuleOutput};
-use crate::backend::{RenderInstance, Sprite, texture::TextureId};
+use crate::backend::{RenderInstance, Sprite, texture::TextureAsset};
 use crate::particle::data::{Access, ParticleView};
 
 #[allow(
@@ -16,7 +16,7 @@ use crate::particle::data::{Access, ParticleView};
 )]
 pub struct RenderAnimatedSprite
 {
-    pub texture: TextureId,
+    pub texture: TextureAsset,
     pub indices: Range<u32>,
     pub layers:  Range<u32>,
 }
@@ -88,7 +88,7 @@ impl RenderModule for RenderAnimatedSprite
                     },
                     sprite: Sprite::Array
                     {
-                        texture: self.texture,
+                        texture: self.texture.clone(),
                         layer,
                         indices: self.indices.clone(),
                     },

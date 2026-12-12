@@ -4,11 +4,11 @@
 // See the LICENSE file for details.
 
 use super::SpriteInstance;
-use crate::backend::{Sprite, texture::TextureId};
+use crate::backend::{Sprite, texture::TextureAsset};
 
 pub struct Batch
 {
-    pub resource: TextureId,
+    pub resource: TextureAsset,
     pub indices:  std::ops::Range<u32>,
     pub range:    std::ops::Range<u32>,
 }
@@ -50,13 +50,13 @@ pub fn batch_into<T: SpriteInstance>(instances: &[T], instance_range: std::ops::
     }
 }
 
-fn sort_key<T: SpriteInstance>(inst: &T) -> (TextureId, u32, u32)
+fn sort_key<T: SpriteInstance>(inst: &T) -> (TextureAsset, u32, u32)
 {
     match inst.sprite()
     {
         Sprite::Separate { texture, indices }
         | Sprite::Animated { texture, indices, .. }
         | Sprite::Array { texture, indices, .. }
-        | Sprite::Atlas { texture, indices, .. } => (*texture, indices.start, indices.end),
+        | Sprite::Atlas { texture, indices, .. } => (texture.clone(), indices.start, indices.end),
     }
 }

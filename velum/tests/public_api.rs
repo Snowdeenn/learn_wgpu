@@ -83,7 +83,11 @@ fn global_resource_handles_support_ownership()
     fn supports<H: ResourceHandle>()
     {
     }
-    supports::<texture::TextureId>();
+    fn owned<T: Clone + Send + Sync>()
+    {
+    }
+    owned::<texture::TextureAsset>();
+    owned::<texture::TextureView>();
     supports::<new_collection::Id<shape::MeshResource>>();
     supports::<target::RenderTargetId>();
     supports::<binding_set::TextureBindingSetId>();

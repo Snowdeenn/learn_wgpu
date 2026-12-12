@@ -91,15 +91,15 @@ pub(in crate::backend) fn prepare<T: SpriteInstance>(
             texture, region, ..
         } = instance.sprite()
             {
-                let resource = crate::backend::texture::get(*texture)
-                    .ok_or(InstanceError::MissingTexture)?;
-                let crate::backend::texture::TextureResource::Atlas { regions, .. } = resource.as_ref() else
+                let crate::backend::texture::TextureResource::Atlas { atlas, .. } = texture.resource() else
                 {
                     return Err(InstanceError::TextureKindMismatch);
                 };
-                let region = regions
-                    .get(*region)
-                    .ok_or(InstanceError::MissingAtlasRegion)?;
+                if !region.texture().same_texture(atlas.texture())
+                {
+                    return Err(InstanceError::MissingAtlasRegion);
+                }
+                let region = region.region();
                 render.uv_min = region.uv_min;
                 render.uv_max = region.uv_max;
             }
