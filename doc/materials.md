@@ -113,9 +113,17 @@ dans la région. Même aligné, un offset qui déborde la sous-allocation est re
 
 `BindingResource::Target` conserve un propriétaire de cible et résout sa vue
 actuelle à chaque préparation. Le resize et la révision sont ainsi respectés.
-Les bindings `LegacyTexture` et `LegacySampler` conservent les ressources
-historiques, y compris les arrays et atlas. Ils appartiennent au contexte par
-défaut, comme les cibles et effets historiques.
+`BindingResource::Texture` conserve directement une `texture::TextureView`,
+qui garde sa texture et son contexte GPU en vie. `TextureArray` conserve une
+liste de ces vues. L’assemblage vérifie le device des vues ; deux contextes
+qui partagent le même device sont compatibles. Le sampler se fournit avec
+`BindingResource::Sampler`.
+
+Les textures conservent uniquement leur texture, leur vue et leur sampler ;
+elles ne créent ni layout ni bind group. Les matériaux résolvent leurs binding
+sets via le schéma du pipeline. Pour le dessin direct, `GroupSchema::try_resolve`
+assemble un `BindingSet` non enregistré et retourne un groupe qui conserve ses
+ressources. Les helpers de sprites utilisent ce même chemin au groupe 2.
 
 ## Instances applicatives, formes, sprites et particules
 

@@ -44,15 +44,17 @@ d'animation. `sprite::run_animated` actualise cet état sur un InstanceData muta
 La cadence est actuellement déduite de la plage, pas d'une piste d'animation
 générale avec timings individuels.
 
-`load_texture` charge une image, `register_texture` retourne un propriétaire et
-un layout de binding. Les variantes array et atlas ont leurs propres fonctions.
-Ce chargement n'est pas un cache par chemin : charger deux fois un fichier ne
-garantit pas une ressource partagée. L'application peut conserver un cache de
-SharedResource si elle souhaite cette déduplication.
+`texture::load(&context, chemin)` charge une texture propriétaire ;
+`sprite_texture(texture)` construit la ressource partagée utilisée par les sprites.
+`load_array` et `sprite_array` traitent les arrays ; `load_atlas` et `sprite_atlas`
+traitent les atlas. Une région obtenue par `atlas_region` conserve directement
+son atlas. Les sprites et les modules de particules conservent leurs ressources
+par clonage, sans identifiant ni registre global de textures.
 
-L'atlas conserve ses régions ; la résolution UV est effectuée par le cache
-d'instances lors de la préparation. Une texture ou une région supprimée produit
-une erreur dans les chemins de dessin vérifiés.
+Le chargement accepte `Mipmaps::None` et `Mipmaps::Levels(1)` ; les demandes de
+plusieurs niveaux renvoient `TextureError::UnsupportedMipmaps` avant allocation.
+Ce chargement n’est pas un cache par chemin : l’application peut conserver un
+cache de `Texture` ou de `TextureAsset` si elle souhaite cette déduplication.
 
 ## Dessin direct
 

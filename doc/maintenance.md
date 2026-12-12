@@ -456,7 +456,7 @@ vérifient notamment intégration, frottement, collision, courbes et traînées.
 2. Pour un array, garder des dimensions identiques entre couches et respecter
    les limites du device. L'ordre des fichiers fixe l'ordre des couches.
 3. Pour un atlas, vérifier les rectangles `x`, `y`, `width`, `height` du JSON
-   et les UV calculés par `build_atlas_region`.
+   et les UV calculés par `atlas` et conservés par `AtlasRegionHandle`.
 4. Conserver le propriétaire de la texture et raccorder le matériau adéquat.
 5. Tester le chargement depuis la racine puis depuis un package lancé ailleurs.
 

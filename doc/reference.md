@@ -55,9 +55,12 @@ dans les guides.
 - `depth::{DepthTarget, FORMAT, opaque_state, depth_from_ground_y}`.
 - `binding_set::{TextureBinding, TextureBindingSetId, BindingSetError, register,
   group, update, remove}`.
-- `texture::{Texture, TextureBuilder, TextureResource, AtlasRegion, load_texture,
-  load_texture_array, register_texture, register_texture_array, register_atlas,
-  build_atlas_region, remove}`.
+- `texture::{Texture, TextureView, TextureArray, TextureAtlas, AtlasRegionHandle,
+  TextureAsset, TextureBuilder, LoadOptions, Mipmaps, ColorSpace, create, view,
+  load, load_with, load_array, load_array_with, load_atlas, load_atlas_with,
+  atlas, atlas_region, sprite_texture, sprite_array, sprite_atlas}`.
+  Ces ressources sont propriétaires et partageables par `clone`, sans registre global.
+  Le chargement refuse les chaînes de plusieurs mipmaps avec `UnsupportedMipmaps`.
 - `shape::{MeshResource, Shape, ShapeInstance, Batch, register, remove, batch,
   batch_into, draw, draw_all}`.
 - `sprite::{RenderInstance, Sprite, SpriteInstance, Batch, batch, batch_into,
