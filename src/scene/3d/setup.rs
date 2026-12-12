@@ -238,14 +238,15 @@ pub fn setup_3d_scene(
         zfar:   100.0
     };
 
-    let cam_uniform = backend::buffer::uniform::<math::Mat4>(None, 1).unwrap().share();
-    let transform   = backend::buffer::uniform::<math::Mat4>(None, 1).unwrap().share();
+    let allocator   = crate::backend::buffer::BufferAllocator::new(&crate::backend::context::context(None));
+    let cam_uniform = backend::buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
+    let transform   = backend::buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
 
-    buffer::write_buffer(&cam_uniform.id(), 0, &[cam.build_view_proj()]);
-    buffer::write_buffer(&transform.id(), 0, &[Mat4::identity()]);
+    buffer::write_buffer(&cam_uniform, 0, &[cam.build_view_proj()]);
+    buffer::write_buffer(&transform, 0, &[Mat4::identity()]);
 
-    let cam_buffer_region       = BufferRegion::from_shared(cam_uniform.clone()).unwrap();
-    let transform_buffer_region = BufferRegion::from_shared(transform.clone()).unwrap();
+    let cam_buffer_region       = BufferRegion::from_buffer(&cam_uniform).unwrap();
+    let transform_buffer_region = BufferRegion::from_buffer(&transform).unwrap();
 
     data.insert(cam_buffer_region.clone());
     data.insert(transform_buffer_region.clone());
@@ -343,9 +344,9 @@ pub fn setup_3d_scene(
             scene_id: cube_scene,
             pass_id,
             cam,
-            cam_uniform:    cam_uniform.id(),
-            cube_transform: transform.id(),
-            cube_angle: 0.0
+            cam_uniform,
+            cube_transform: transform,
+            cube_angle:     0.0
         });
 
     Ok(())

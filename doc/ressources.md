@@ -2,7 +2,7 @@
 
 ## Accès depuis une application
 
-`velum::registries` expose les registres globaux : `context`, `buffer`,
+`velum::registries` expose les registres globaux : `context`,
 `texture`, `shape`, `pipeline`, `compute`, `target`, `binding_set`, `text`
 et `particle`. Ce sont les mêmes modules et les mêmes stockages que ceux
 utilisés par le backend, partagés entre les scènes et les instances de `Velum`.
@@ -10,14 +10,14 @@ utilisés par le backend, partagés entre les scènes et les instances de `Velum
 ```rust
 use velum::registries::{context, target, texture};
 
-// Après context::init(&adapter) :
+// Après context::init_with_adapter(&adapter) :
 let owner = target::register(None, descriptor);
 let snapshot = target::get(owner.id()).unwrap();
 // Conserver owner dans l'application ou dans les données d'une scène.
 ```
 
 Les ressources GPU nécessitent l'initialisation du contexte par défaut avec
-`context::init(&adapter)`. L'application peut ensuite enregistrer ses ressources
+`context::init_with_adapter(&adapter)`. L'application peut ensuite enregistrer ses ressources
 et transmettre leurs IDs aux commandes de rendu de Velum.
 
 ## Handle, propriétaire, instantané
@@ -55,7 +55,7 @@ peut remplacer cette inscription tout en laissant l'ancien Arc vivant.
 ## Ce qui est enregistré
 
 Les fonctions de création/enregistrement retournent des propriétaires pour les
-buffers, textures/arrays/atlas, meshes, pipelines graphiques/compute, cibles,
+textures/arrays/atlas, meshes, pipelines graphiques/compute, cibles,
 ensembles de bindings, textes et effets de particules. Les régions d'un atlas
 appartiennent à l'atlas ; elles ne constituent pas des propriétaires indépendants.
 
@@ -91,27 +91,57 @@ est passé explicitement aux opérations.
 
 ## Buffers
 
-```rust
-use velum::backend::buffer;
+Les buffers ne dépendent plus des registres ni de `OwnedResource` / `SharedResource`.
+Un `Context` clonable ne contient que la connexion GPU. Chaque `BufferAllocator`
+possède une arena indépendante ; plusieurs allocateurs peuvent partager le même
+contexte, et plusieurs contextes peuvent utiliser des devices indépendants.
 
-let uniform = buffer::uniform::<[f32; 4]>(None, 1)?;
-buffer::write_buffer(&uniform, 0, &[[1.0, 0.5, 0.0, 1.0]]);
+```rust
+use velum::backend::{buffer::{self, BufferAllocator}, context::Context};
+
+let context = Context::new(&adapter)?;
+let allocator = BufferAllocator::new(&context);
+let uniform = buffer::uniform::<[f32; 4]>(&allocator, 1)?;
+uniform.write(0, &[[1.0, 0.5, 0.0, 1.0]])?;
+let region = uniform.region()?;
+let other = uniform.clone();
+drop(uniform); // other et region conservent l'allocation.
 ```
 
-`uniform`, `storage`, `storage_rw`, `storage_vertex`, `vertex`, `index` créent des
-allocations typées. Les données doivent être `bytemuck::Pod`. La capacité est
-exprimée en éléments ; l'offset de `write_buffer` est en octets.
-L'allocateur actuel utilise des pages de 1 Mio ; une allocation logique plus
-grande est refusée. Les dessins d'instances peuvent être découpés en chunks par
-le backend ; cela ne rend pas toute allocation utilisateur arbitrairement grande.
+`uniform`, `storage`, `storage_rw`, `storage_vertex`, `vertex`, `index` prennent
+un `&BufferAllocator` et retournent directement un `Buffer<T, K>`. Le buffer est
+`Clone`, pas `Copy`. Les données sont `bytemuck::Pod`, la capacité est en éléments
+et les offsets d'écriture en octets. Les transferts doivent respecter l'alignement
+de quatre octets. Les pages conservent leur capacité de 1 Mio par allocation.
 
-`raw_region` retourne le buffer wgpu et sa région. `resolve_binding` fournit un
-accès de binding vérifié. Les types `Uniform`, `StorageRead`, `StorageReadWrite`,
-`Vertex`, `Index`, `StorageVertex` expriment l'usage ; les layouts WGSL doivent
-toujours correspondre aux structures Rust, y compris alignement et padding.
+Chaque buffer et région conserve un bail partagé sur l'allocation, son allocateur
+et son contexte. La dernière référence retire l'allocation logique de l'arena.
+Une région ou sous-région reste donc valide sans le buffer typé d'origine.
+La composition compare les devices, pas les arenas ni les identifiants de registre.
 
-Libérer une allocation ne rend pas nécessairement toute sa page au système :
-les pages et le cache d'instances peuvent conserver de la mémoire pour réemploi.
+L'arena alloue linéairement et ne recycle aucun trou isolé. Lorsqu'une page vide
+est réutilisée, elle reçoit un **nouveau buffer wgpu**. Son ancien stockage n'est
+jamais réécrit ni explicitement détruit par Velum ; wgpu le conserve pour les
+encodeurs, commandes non soumises et soumissions qui le référencent encore.
+Cette stratégie fonctionne sans ordre global de soumission ni callback par frame,
+au prix de recréer le stockage GPU à chaque génération de page vide. Elle ne
+synchronise pas les écritures volontaires dans une allocation encore vivante.
+
+`BufferRegion::import(&context, raw, bytes)` conserve un buffer wgpu externe et
+vérifie son device sans soumettre de commande. Les usages uniform, storage, vertex,
+index ou copie sont pris en charge pour cette vérification. Les buffers réservés
+uniquement aux usages indirect/query sont refusés. L'appelant ne doit pas appeler
+`destroy()` ni recycler lui-même la mémoire externe pendant son utilisation.
+
+`allocator.memory_stats()` et `buffer::memory_stats(&allocator)` mesurent les
+allocations logiques et la capacité courante des pages, pas la mémoire des anciennes
+générations encore conservées par wgpu. `report::snapshot_with_allocator(&allocator)`
+ajoute ces mesures au rapport de frame. Les rapports sans allocateur explicite
+laissent le champ `buffers` à `None`.
+
+Les helpers de rendu historiques conservent leur sélection `Option<ContextId>`
+pour les autres ressources ; ils construisent leur allocateur à la frontière de
+création. Les manipulations des buffers existants n'utilisent aucun registre.
 
 ## Cibles et resize
 
@@ -126,8 +156,8 @@ destination de frame, pas un RenderTargetId utilisable comme entrée d'effet.
 
 ## Contextes
 
-`context::init(adapter)` initialise le contexte par défaut une fois.
-`context::create(adapter)` crée un contexte identifié possédé. Les accesseurs
+`context::init_with_adapter(adapter)` initialise le contexte par défaut une fois.
+`context::create_registered(adapter)` crée un contexte identifié possédé. Les accesseurs
 `device`, `queue`, `context` et `texture_storage` acceptent `Option<ContextId>` :
 None désigne le défaut.
 
@@ -136,4 +166,4 @@ rendu soient indépendants du contexte par défaut. Plusieurs stockages et effet
 utilisent encore des fonctions globales/default. Ne pas mélanger des ressources
 de devices différents ; l'intégration multidevice complète n'est pas établie.
 
-Les fonctions de création des buffers, cibles, textures, samplers, maillages et groupes de textures prennent un `Option<ContextId>` en premier argument. Passez `None` pour le contexte par défaut ou `Some(contexte.id())` pour un contexte enregistré. Gardez le propriétaire du contexte vivant pendant l’utilisation de ses ressources.
+Les fonctions historiques de création des cibles, textures, samplers, maillages et groupes de textures prennent un `Option<ContextId>` en premier argument. Les fonctions de buffers prennent un `&BufferAllocator`. Passez `None` pour le contexte par défaut ou `Some(contexte.id())` pour un contexte enregistré. Gardez le propriétaire du contexte vivant pendant l’utilisation de ses ressources.

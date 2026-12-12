@@ -105,7 +105,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .expect("GPU adapter required for this test");
-    context::init(&adapter).unwrap();
+    context::init_with_adapter(&adapter).unwrap();
     crate::effects::blur::gpu_regression();
     owned_resource_lifecycle();
     depth_ordering_and_resize();
@@ -484,18 +484,17 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
 
 fn owned_resource_lifecycle()
 {
-    let owner  = crate::backend::buffer::storage::<u32>(None, 4).unwrap();
-    let handle = owner.id();
-    assert!(handle.resolve_binding().is_ok());
+    let allocator = crate::backend::buffer::BufferAllocator::new(&context::context(None));
+    let owner     = crate::backend::buffer::storage::<u32>(&allocator, 4).unwrap();
+    let handle    = owner.clone();
+    let region    = owner.region().unwrap();
     drop(owner);
-    assert!(matches!(
-        handle.resolve_binding(),
-        Err(crate::backend::buffer::BindingError::MissingAllocation)
-    ));
-    assert!(matches!(
-        crate::try_bind_group! { wgpu::ShaderStages::VERTEX => handle },
-        Err(crate::backend::buffer::BindingError::MissingAllocation)
-    ));
+    assert!(handle.resolve_binding().is_ok());
+    assert!(crate::try_bind_group! { wgpu::ShaderStages::VERTEX => handle }.is_ok());
+    drop(handle);
+    assert_eq!(allocator.memory_stats().active_allocations, 1);
+    drop(region);
+    assert_eq!(allocator.memory_stats().active_allocations, 0);
 
     let owned = target::register(
         None,

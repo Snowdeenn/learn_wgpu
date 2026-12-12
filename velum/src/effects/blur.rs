@@ -172,8 +172,8 @@ pub struct BlurEffect
     pub horizontal_group: wgpu::BindGroup,
     pub settings:         BlurSettings,
     prev_settings:        BlurSettings,
-    vertical_params:      OwnedResource<Buffer<BlurParams, Uniform>>,
-    horizontal_params:    OwnedResource<Buffer<BlurParams, Uniform>>,
+    vertical_params:      Buffer<BlurParams, Uniform>,
+    horizontal_params:    Buffer<BlurParams, Uniform>,
     passes:               PassList,
     input:                Option<RenderTargetId>,
     input_dirty:          bool,
@@ -237,8 +237,9 @@ impl BlurEffect
             wgpu::ShaderStages::FRAGMENT => blur_sampler,
         };
 
-        let vertical_unif   = buffer::uniform::<BlurParams>(None, 1).unwrap();
-        let horizontal_unif = buffer::uniform::<BlurParams>(None, 1).unwrap();
+        let allocator       = crate::backend::buffer::BufferAllocator::new(&crate::backend::context::context(None));
+        let vertical_unif   = buffer::uniform::<BlurParams>(&allocator, 1).unwrap();
+        let horizontal_unif = buffer::uniform::<BlurParams>(&allocator, 1).unwrap();
 
         let blur_settings = BlurSettings::default();
         backend::write_buffer(&horizontal_unif, 0, &[blur_settings.params([1.0, 0.0])]);

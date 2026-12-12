@@ -89,7 +89,10 @@ fn global_resource_handles_support_ownership()
     supports::<binding_set::TextureBindingSetId>();
     supports::<text::TextId>();
     supports::<pipeline::PipelineId>();
-    supports::<buffer::Buffer<[f32; 4], buffer::Uniform>>();
+    fn owns_allocation<T: Clone + Send + Sync>()
+    {
+    }
+    owns_allocation::<buffer::Buffer<[f32; 4], buffer::Uniform>>();
 }
 
 fn empty_scene() -> Scene

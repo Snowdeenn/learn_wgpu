@@ -60,7 +60,8 @@ impl Geometry
     }
     pub fn validate(&self) -> RenderResult<()>
     {
-        let device = super::gpu(self.context)?.device.clone();
+        let gpu    = super::gpu(self.context)?;
+        let device = &gpu.device;
         if self.elements.start > self.elements.end
         {
             return Err(RenderError::new("geometry", "reversed element range"));
@@ -70,7 +71,7 @@ impl Geometry
         {
             vertex
                 .region
-                .validate(self.context, wgpu::BufferUsages::VERTEX)?;
+                .validate_device(&gpu, wgpu::BufferUsages::VERTEX)?;
             if vertex.slot >= device.limits().max_vertex_buffers
                 || !slots.insert(vertex.slot)
                 || vertex.region.bytes.start % 4 != 0
@@ -85,7 +86,7 @@ impl Geometry
         {
             index
                 .region
-                .validate(self.context, wgpu::BufferUsages::INDEX)?;
+                .validate_device(&gpu, wgpu::BufferUsages::INDEX)?;
             let stride = match index.format
             {
                 wgpu::IndexFormat::Uint16 => 2,
@@ -145,12 +146,12 @@ where
                 "empty mesh or invalid vertex index",
             ));
     }
-    let vertices = buffer::allocate_in::<V, buffer::Vertex>(
-        context,
+    let allocator = buffer::BufferAllocator::new(super::gpu(context)?.as_ref());
+    let vertices = buffer::allocate_in::<V, buffer::Vertex>(&allocator,
         mesh.vertices().len() as u64,
     )
         .map_err(|e| RenderError::new("mesh vertices", e.to_string()))?;
-    let indices = buffer::allocate_in::<u32, buffer::Index>(context, mesh.indices().len() as u64)
+    let indices = buffer::allocate_in::<u32, buffer::Index>(&allocator, mesh.indices().len() as u64)
         .map_err(|e| RenderError::new("mesh indices", e.to_string()))?;
     buffer::write_buffer(&vertices, 0, mesh.vertices());
     buffer::write_buffer(&indices, 0, mesh.indices());
@@ -159,11 +160,11 @@ where
             context,
             vertices: vec![VertexBuffer {
             slot: 0,
-            region: BufferRegion::from_shared(vertices.share())?,
+            region: BufferRegion::from_buffer(&vertices)?,
         }],
             indices: Some(IndexBuffer
                 {
-                    region: BufferRegion::from_shared(indices.share())?,
+                    region: BufferRegion::from_buffer(&indices)?,
                     format: wgpu::IndexFormat::Uint32,
                 }),
             elements: 0..u32::try_from(mesh.indices().len())

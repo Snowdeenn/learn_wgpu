@@ -5,18 +5,19 @@ use velum::backend::{
     pass::{self, PassError, PassTarget, RenderOperation},
     pipeline::{self, PipelineId},
 };
-use velum::{OwnedResource, RenderData, Scene, SceneRenderer, SharedResource};
+use velum::{OwnedResource, RenderData, Scene, SceneRenderer};
 
 pub struct SolidResources
 {
     pub pipeline: OwnedResource<PipelineId>,
-    pub color:    SharedResource<Buffer<[f32; 4], Uniform>>,
+    pub color:    Buffer<[f32; 4], Uniform>,
 }
 
 pub fn create_resources(format: wgpu::TextureFormat,) -> Result<SolidResources, Box<dyn std::error::Error>>
 {
-    let color = buffer::uniform::<[f32; 4]>(None, 1)?.share();
-    buffer::write_buffer(&color.id(), 0, &[[0.1, 0.4, 0.8, 1.0]]);
+    let allocator = buffer::BufferAllocator::new(&context::context(None));
+    let color     = buffer::uniform::<[f32; 4]>(&allocator, 1)?;
+    buffer::write_buffer(&color, 0, &[[0.1, 0.4, 0.8, 1.0]]);
     let shader = context::device(None)
         .create_shader_module(wgpu::ShaderModuleDescriptor
         {
@@ -36,7 +37,7 @@ pub fn create_resources(format: wgpu::TextureFormat,) -> Result<SolidResources, 
     let bindings = velum::try_binding_set! {
         context: None, group: 0,
         entries: [0 => velum::backend::BindingResource::buffer(
-            velum::backend::BufferRegion::from_shared(color.clone())?,
+            color.region()?,
         )],
     }?
         .share();

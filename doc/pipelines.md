@@ -104,7 +104,8 @@ Le type `PipelineId` graphique n'est plus générique. Il n'y a plus de
 ```rust
 use velum::backend::buffer;
 
-let camera = buffer::uniform::<[f32; 4]>(None, 1)?;
+let allocator = buffer::BufferAllocator::new(&context::context(None));
+let camera = buffer::uniform::<[f32; 4]>(&allocator, 1)?;
 let (layout, group) = velum::try_bind_group! {
     wgpu::ShaderStages::VERTEX_FRAGMENT => camera
 }?;

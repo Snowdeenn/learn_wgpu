@@ -27,7 +27,7 @@ pub struct MeshResource
 {
     // Keep the allocation alive without fixing the registry to a vertex format.
     vertices:    BufferRegion,
-    indices:     SharedResource<Buffer<u32, Index>>,
+    indices:     Buffer<u32, Index>,
     index_count: u32,
     geometry:    SharedResource<super::GeometryId>,
 }
@@ -83,9 +83,10 @@ where
         "Mesh index out of bounds"
     );
     let index_count = u32::try_from(mesh.indices().len()).expect("Too many mesh indices");
-    let vertices = buffer::vertex(context_id, mesh.vertices().len() as u64)
+    let allocator   = crate::backend::buffer::BufferAllocator::new(&crate::backend::context::context(context_id));
+    let vertices = buffer::vertex(&allocator, mesh.vertices().len() as u64)
         .expect("Impossible d'allouer les sommets du mesh");
-    let indices = match buffer::index(context_id, mesh.indices().len() as u64)
+    let indices = match buffer::index(&allocator, mesh.indices().len() as u64)
     {
         Ok(indices) => indices,
         Err(error) =>
@@ -97,8 +98,7 @@ where
     buffer::write_buffer(&vertices, 0, mesh.vertices());
     buffer::write_buffer(&indices, 0, mesh.indices());
 
-    let vertices = BufferRegion::from_shared(vertices.share()).expect("Valid mesh allocation");
-    let indices  = indices.share();
+    let vertices = BufferRegion::from_buffer(&vertices).expect("Valid mesh allocation");
     let geometry = super::geometry::try_register(super::Geometry
         {
             context: context_id,
@@ -108,7 +108,7 @@ where
         }],
             indices: Some(super::IndexBuffer
                 {
-                    region: super::BufferRegion::from_shared(indices.clone())
+                    region: super::BufferRegion::from_buffer(&indices)
                         .expect("Valid mesh allocation"),
                     format: wgpu::IndexFormat::Uint32,
                 }),
@@ -259,7 +259,7 @@ pub fn draw<T: ShapeInstance>(
         return Err(crate::backend::instances::InstanceError::MissingMesh);
     };
     let (vertices, vertex_range) = mesh.vertices.raw_region();
-    let (indices, index_range)   = mesh.indices.id().raw_region();
+    let (indices, index_range)   = mesh.indices.raw_region();
     pass.set_vertex_buffer(0, vertices.slice(vertex_range));
     pass.set_index_buffer(indices.slice(index_range), wgpu::IndexFormat::Uint32);
 

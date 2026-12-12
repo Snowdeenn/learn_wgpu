@@ -190,12 +190,12 @@ impl BindingResource
         value: &T,
     ) -> RenderResult<Self>
     {
-        let buffer =
-            crate::backend::buffer::allocate_in::<T, crate::backend::buffer::Uniform>(context, 1)
-                .map_err(|e| RenderError::new("material parameter", e.to_string()))?;
+        let allocator = crate::backend::buffer::BufferAllocator::new(super::gpu(context)?.as_ref());
+        let buffer = crate::backend::buffer::uniform::<T>(&allocator, 1)
+            .map_err(|e| RenderError::new("material parameter", e.to_string()))?;
         crate::backend::buffer::try_write_buffer(&buffer, 0, std::slice::from_ref(value))
             .map_err(|e| RenderError::new("material parameter", e.to_string()))?;
-        Ok(Self::buffer(BufferRegion::from_shared(buffer.share())?))
+        Ok(Self::buffer(BufferRegion::from_buffer(&buffer)?))
     }
 }
 #[derive(Clone)]
@@ -274,7 +274,7 @@ fn validate_set(set: &BindingSet) -> RenderResult<()>
         {
             BindingResource::Buffer { region, size } =>
             {
-                region.validate(set.context, wgpu::BufferUsages::empty())?;
+                region.validate_device(&gpu, wgpu::BufferUsages::empty())?;
                 if *size == 0
                     || *size > region.len()
                 {
@@ -315,7 +315,7 @@ fn validate_set(set: &BindingSet) -> RenderResult<()>
                 }
                 for region in regions
                 {
-                    region.validate(set.context, wgpu::BufferUsages::empty())?;
+                    region.validate_device(&gpu, wgpu::BufferUsages::empty())?;
                 }
             }
             BindingResource::TextureArray(values) if values.is_empty() =>
@@ -611,7 +611,7 @@ pub(crate) fn validate_resource(
                     limits.max_storage_buffer_binding_size,
                 ),
             };
-            region.validate(context, usage)?;
+            region.validate_device(super::gpu(context)?.as_ref(), usage)?;
             if *size == 0
                 || *size > max_size
                 || *size < min_binding_size.map_or(0, |s| s.get())

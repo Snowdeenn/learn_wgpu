@@ -4,7 +4,6 @@
 // See the LICENSE file for details.
 
 use super::InstanceError;
-use crate::core::OwnedResource;
 use std::ops::Range;
 use std::sync::{Mutex, OnceLock};
 
@@ -33,7 +32,7 @@ pub(in crate::backend) fn chunk_ranges(mut range: Range<u32>) -> impl Iterator<I
 
 struct InstanceSlot
 {
-    buffer:   OwnedResource<Buffer<RenderInstance, StorageRead>>,
+    buffer:   Buffer<RenderInstance, StorageRead>,
     group:    wgpu::BindGroup,
     capacity: usize,
 }
@@ -51,7 +50,7 @@ impl InstanceSlot
             return Err(InstanceError::BatchTooLarge);
         }
         let capacity = required.next_power_of_two();
-        let buffer   = buffer::storage::<RenderInstance>(None, capacity as u64)?;
+        let buffer   = buffer::storage::<RenderInstance>(&crate::backend::buffer::BufferAllocator::new(&crate::backend::context::context(None)), capacity as u64)?;
         crate::backend::metrics::allocation();
         let (_, group) = crate::try_bind_group! {
             wgpu::ShaderStages::VERTEX => buffer,

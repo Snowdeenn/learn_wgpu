@@ -40,7 +40,7 @@ pub struct FrameReport
     pub instances:            u64,
     pub uploaded_bytes:       u64,
     pub instance_allocations: u64,
-    /// Logical buffer allocations and reserved arena pages for the queried context.
+    /// Logical allocations and current pages of an explicitly selected buffer allocator.
 
     pub buffers: Option<super::buffer::BufferMemoryStats>,
     /// Retained legacy instance-cache capacity; excludes arena page slack and physical GPU memory.
@@ -81,16 +81,25 @@ pub fn snapshot() -> FrameReport
 {
     snapshot_in(None)
 }
-pub fn snapshot_in(context: Option<super::context::ContextId>) -> FrameReport
+pub fn snapshot_in(_context: Option<super::context::ContextId>) -> FrameReport
 {
     let mut result = FRAME.with_borrow(Clone::clone);
     (
         result.retained_instance_slots,
         result.retained_instance_bytes,
     ) = super::instances::memory_stats();
-    result.buffers = super::buffer::memory_stats(context);
+    // Les statistiques des buffers sont propres à chaque allocateur.
+    result.buffers = None;
     result
 }
+/// Rapport de frame enrichi des statistiques d'un allocateur choisi explicitement.
+pub fn snapshot_with_allocator(allocator: &super::buffer::BufferAllocator) -> FrameReport
+{
+    let mut result = snapshot();
+    result.buffers = Some(allocator.memory_stats());
+    result
+}
+
 pub fn submitted()
 {
     FRAME.with_borrow_mut(|r| r.outcome = FrameOutcome::Submitted);

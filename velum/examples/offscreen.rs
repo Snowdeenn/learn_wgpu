@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
 {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter  = pollster::block_on(instance.request_adapter(&Default::default()))?;
-    context::init(&adapter)?;
+    context::init_with_adapter(&adapter)?;
     let text_batch = text::create_batch()?;
     let format     = wgpu::TextureFormat::Rgba8UnormSrgb;
     text::init(format)?;

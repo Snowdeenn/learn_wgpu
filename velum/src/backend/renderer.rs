@@ -134,7 +134,7 @@ impl Renderer
         conf.present_mode = wgpu::PresentMode::Fifo;
         conf.format       = format;
 
-        context::init(&adapter).map_err(RendererInitError::Context)?;
+        context::init_with_adapter(&adapter).map_err(RendererInitError::Context)?;
         surface.configure(&context::device(None), &conf);
 
         super::text::init(conf.format).map_err(RendererInitError::Text)?;

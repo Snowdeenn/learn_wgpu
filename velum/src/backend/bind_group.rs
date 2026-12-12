@@ -381,6 +381,11 @@ impl<'a> BindGroupBuilder<'a>
 
 pub trait Bindable
 {
+    fn validate_device(&self, _device: &wgpu::Device) -> Result<(), crate::backend::buffer::BindingError>
+    {
+        Ok(())
+    }
+
     fn binding_type(&self) -> wgpu::BindingType;
 
     fn binding_resource(&self) -> wgpu::BindingResource<'_>;
@@ -405,6 +410,7 @@ macro_rules! try_bind_group_layout {
             {
                 let resource = &$resource;
                 let resolved = resource.resolve_binding()?;
+                resolved.validate_device(&$crate::backend::context::device($context_id))?;
                 entries.push(wgpu::BindGroupLayoutEntry {
                     binding: entries.len() as u32,
                     visibility: $visibility,
@@ -441,6 +447,7 @@ macro_rules! try_bind_group {
             let binding = layout_entries.len() as u32;
             let resource = &$resource;
             let resolved = resource.resolve_binding()?;
+                resolved.validate_device(&$crate::backend::context::device($context_id))?;
 
             layout_entries.push(wgpu::BindGroupLayoutEntry {
                 binding,

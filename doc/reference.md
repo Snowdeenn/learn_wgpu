@@ -39,7 +39,7 @@ dans les guides.
   next_id est un utilitaire d'identité, pas un constructeur de ressource GPU.
 - `renderer::{Renderer, RendererInitError, Frame}` : new, resize, begin_frame ;
   execute, size_in_pixels, render_parts, finish. render est déprécié.
-- `buffer::{Buffer, BufferBuilder, BufferKind, BindableBufferKind, AllocError,
+- `buffer::{Buffer, BufferAllocator, BufferRegion, BufferKind, BindableBufferKind, AllocError,
   BindingError, uniform, storage, storage_rw, storage_vertex, vertex, index,
   write_buffer, delete_buffer}`.
 - `bind_group::{Bindable, BindGroupLayoutBuilder, BindGroupBuilder}` et macros

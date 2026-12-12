@@ -14,7 +14,7 @@ use crate::api::Velum;
 use crate::api::scene::Scene;
 use crate::backend::target::{self, RenderTargetDescriptor, TargetSize};
 use crate::{
-    backend::{self, buffer, pass, pass::PassTarget},
+    backend::{self, buffer, pass, pass::PassTarget, context,},
     camera::Camera2D,
     core::Resources,
     geometry::{Vertex, VertexFormat},
@@ -244,17 +244,18 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         instance.ground_y = instance.scale[1] * 0.5;
     }
 
+    let allocator = buffer::BufferAllocator::new(&context::context(None));
     let instance_buffer =
-        buffer::storage::<backend::RenderInstance>(None, instance_data.len() as u64)
+        buffer::storage::<backend::RenderInstance>(&allocator, instance_data.len() as u64)
             .expect("Impossible d'allouer le buffer d'instances");
-    let instance_buffer = keep(&mut data, instance_buffer);
+    data.insert(instance_buffer.clone());
 
-    let vertex_buffer = buffer::storage_vertex::<Vertex>(None, 50)
+    let vertex_buffer = buffer::storage_vertex::<Vertex>(&allocator, 50)
         .expect("Impossible d'allouer le buffer de sommets");
-    let vertex_buffer = keep(&mut data, vertex_buffer);
+    data.insert(vertex_buffer.clone());
     let index_buffer =
-        buffer::index::<u32>(None, 144).expect("Impossible d'allouer le buffer d'indices");
-    let index_buffer = keep(&mut data, index_buffer);
+        buffer::index::<u32>(&allocator, 144).expect("Impossible d'allouer le buffer d'indices");
+    data.insert(index_buffer.clone());
 
     let render_instances: Vec<_> = instance_data
         .iter()
@@ -268,9 +269,9 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     let index_count = rect_mesh.indices().len() as u32;
 
     let cam_buff =
-        buffer::uniform::<math::Mat4>(None, 1).expect("Impossible d'allouer le buffer de caméra");
-    let cam_shared = cam_buff.share();
-    let cam_buff   = cam_shared.id();
+        buffer::uniform::<math::Mat4>(&allocator, 1).expect("Impossible d'allouer le buffer de caméra");
+    let cam_shared = cam_buff.clone();
+    let cam_buff   = cam_shared.clone();
     data.insert(cam_shared.clone());
 
     let camera = backend::bindings::try_register(backend::BindingSet
@@ -280,7 +281,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
             entries: vec![(
             0,
             backend::BindingResource::buffer(
-                backend::BufferRegion::from_shared(cam_shared).expect("Valid camera allocation"),
+                backend::BufferRegion::from_buffer(&cam_shared).expect("Valid camera allocation"),
             ),
         )],
         })
@@ -751,7 +752,7 @@ mod tests
     fn scene_object_phase_renders_meshes_and_all_sprite_kinds() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-        backend::context::init(&adapter).unwrap();
+        backend::context::init_with_adapter(&adapter).unwrap();
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
         backend::text::init(format).unwrap();
         let resolution = [320, 180];

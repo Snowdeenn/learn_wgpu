@@ -163,7 +163,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
             {
                 stream
                     .region
-                    .validate(desc.gpu_context, wgpu::BufferUsages::STORAGE)?;
+                    .validate_device(super::gpu(desc.gpu_context)?.as_ref(), wgpu::BufferUsages::STORAGE)?;
                 let entry = context.layouts.schema.entry(*group, *binding)?;
                 if !matches!(
                     entry.ty,
@@ -192,7 +192,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
             {
                 stream
                     .region
-                    .validate(desc.gpu_context, wgpu::BufferUsages::VERTEX)?;
+                    .validate_device(super::gpu(desc.gpu_context)?.as_ref(), wgpu::BufferUsages::VERTEX)?;
                 if desc
                     .vertex_layouts
                     .get(*slot as usize)

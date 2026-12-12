@@ -48,14 +48,14 @@ un index buffer optionnel (`Uint16` ou `Uint32`), une plage et un `base_vertex`.
 L'enregistrement historique d'un mesh prépare aussi cette géométrie ;
 `backend::shape::geometry(id)` en fournit un propriétaire partagé.
 
-`BufferRegion::from_shared` conserve l'allocation typée. `subregion` reçoit une
+`Buffer::region()` et `BufferRegion::from_buffer(&buffer)` partagent le bail de l’allocation typée. `subregion` reçoit une
 plage **relative à l'allocation**, vérifiée avant toute liaison. Le dessin
 résout le slice borné, jamais le reste de la page. `BufferRegion::import`
 accepte un buffer GPU dédié ; l'appelant garantit son device et ne doit pas
 le détruire ni recycler sa mémoire pendant son utilisation.
 
 `buffer::allocate_in` et `buffer::try_write_buffer` complètent les helpers
-historiques avec contexte identifié et erreurs d'upload explicites. Les offsets
+avec allocateur explicite et erreurs d’upload vérifiables. Les offsets
 d'écriture sont en octets ; taille et offset doivent être multiples de quatre.
 Les allocations typées conservent la taille maximale d'une page (1 Mio).
 
@@ -220,12 +220,13 @@ Le client conserve le suivi, la secousse, le zoom et les entrées.
 | Dispatchs | `pipeline::dispatch`. |
 | Uploads | Écritures typées de buffers, chargements de textures Velum et déclarations externes. |
 | Allocations | Nouvelles allocations d'instances pendant l'image, capacité conservée du cache historique. |
-| Buffers | Allocations actives, octets logiques et capacité des pages du contexte interrogé. |
+| Buffers | Allocations actives, octets logiques et capacité des pages de l’allocateur explicitement interrogé. |
 | CPU | Préparation de chaque draw (hors tri/batching), encodage, appel complet d'exécution de passe (validation et activation comprises) ; ces périmètres peuvent se recouvrir. |
 | Texte | Invocations Glyphon réussies ; ses draws et uploads internes restent opaques. |
 | Diagnostics | Préparations, erreurs de dessins, de passes et d'effets instrumentées. |
 
-`snapshot_in(Some(context))` choisit le contexte des statistiques de buffers.
+`snapshot_with_allocator(&allocator)` ajoute les statistiques de cet allocateur.
+`snapshot` et `snapshot_in` laissent `buffers` à `None`.
 Les compteurs de commandes appartiennent au thread de rendu. Les mesures de
 capacité ne désignent jamais la mémoire physique GPU. Les commandes encodées
 d'une image abandonnée restent comptées ; `FrameOutcome` distingue cet abandon.

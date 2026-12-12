@@ -13,15 +13,92 @@
 use new_collection::{Arena, Id};
 use std::sync::{Arc, OnceLock, RwLock};
 
-use crate::backend::buffer::BufferArena;
 use crate::{OwnedResource, ResourceHandle};
 
-#[derive(Debug)]
+/// Connexion partageable au GPU, sans stockage de ressources.
+#[derive(Debug, Clone)]
 pub struct Context
 {
-    pub queue:         wgpu::Queue,
-    pub device:        wgpu::Device,
-    pub(super) buffer: Arc<RwLock<BufferArena>>,
+    inner: Arc<ContextInner>,
+}
+
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct ContextInner
+{
+    pub device: wgpu::Device,
+    pub queue:  wgpu::Queue,
+}
+
+impl std::ops::Deref for Context
+{
+    type Target = ContextInner;
+    fn deref(&self) -> &ContextInner
+    {
+        &self.inner
+    }
+}
+
+/// Sélectionne automatiquement un adaptateur et crée une connexion GPU indépendante.
+pub async fn init() -> Result<Context, InitError>
+{
+    let instance = wgpu::Instance::default();
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions::default())
+        .await
+        .map_err(InitError::Adapter)?;
+    create(&adapter, &wgpu::DeviceDescriptor::default())
+        .await
+        .map_err(InitError::Device)
+}
+
+/// Crée une connexion GPU avec l’adaptateur et le descripteur fournis.
+pub async fn create(
+    adapter: &wgpu::Adapter,
+    descriptor: &wgpu::DeviceDescriptor<'_>,
+) -> Result<Context, wgpu::RequestDeviceError>
+{
+    let (device, queue) = adapter.request_device(descriptor).await?;
+    Ok(from_raw(device, queue))
+}
+
+/// Importe une connexion GPU existante.
+/// Le device et la queue doivent provenir du même appel à `request_device`.
+pub fn from_raw(device: wgpu::Device, queue: wgpu::Queue) -> Context
+{
+    Context::from_device(device, queue)
+}
+
+impl Context
+{
+    pub fn device(&self) -> &wgpu::Device
+    {
+        &self.inner.device
+    }
+
+    pub fn queue(&self) -> &wgpu::Queue
+    {
+        &self.inner.queue
+    }
+
+    /// Les deux handles doivent provenir du même device.
+
+    pub fn from_device(device: wgpu::Device, queue: wgpu::Queue) -> Self
+    {
+        Self
+        {
+            inner: Arc::new(ContextInner
+                {
+                    device,
+                    queue
+                })
+        }
+    }
+
+    pub fn same_device(&self, other: &Self) -> bool
+    {
+        self.device == other.device
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -51,7 +128,7 @@ static CONTEXTS:        OnceLock<RwLock<Arena<Arc<Context>>>> = OnceLock::new();
 
 impl Context
 {
-    fn init(adapter: &wgpu::Adapter) -> Result<Self, InitError>
+    pub fn new(adapter: &wgpu::Adapter) -> Result<Self, InitError>
     {
 
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor
@@ -59,31 +136,24 @@ impl Context
                     label:           Some("Main device"),
                     required_limits: adapter.limits(),
                     #[cfg(debug_assertions)]
-            required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+                    required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
                     ..Default::default()
                 }))
             .map_err(InitError::Device)?;
 
-        let buffer = Arc::new(RwLock::new(BufferArena::new()));
-
-        Ok(Context
-            {
-                queue,
-                device,
-                buffer,
-            })
+        Ok(Self::from_device(device, queue))
     }
 }
 
 /// Initializes the backend's default context.
-pub fn init(adapter: &wgpu::Adapter) -> Result<(), InitError>
+pub fn init_with_adapter(adapter: &wgpu::Adapter) -> Result<(), InitError>
 {
     if DEFAULT_CONTEXT.get().is_some()
     {
         return Err(InitError::AlreadyInitialized);
     }
     DEFAULT_CONTEXT
-        .set(Arc::new(Context::init(adapter)?))
+        .set(Arc::new(Context::new(adapter)?))
         .map_err(|_| InitError::AlreadyInitialized)
 }
 
@@ -91,12 +161,7 @@ pub fn init(adapter: &wgpu::Adapter) -> Result<(), InitError>
 pub fn init_from(device: wgpu::Device, queue: wgpu::Queue) -> Result<(), InitError>
 {
     DEFAULT_CONTEXT
-        .set(Arc::new(Context
-            {
-                device,
-                queue,
-                buffer: Arc::new(RwLock::new(BufferArena::new())),
-            }))
+        .set(Arc::new(Context::from_device(device, queue)))
         .map_err(|_| InitError::AlreadyInitialized)
 }
 
@@ -105,9 +170,9 @@ fn contexts() -> &'static RwLock<Arena<Arc<Context>>>
     CONTEXTS.get_or_init(|| RwLock::new(Arena::new()))
 }
 
-pub fn create(adapter: &wgpu::Adapter) -> Result<OwnedResource<ContextId>, InitError>
+pub fn create_registered(adapter: &wgpu::Adapter) -> Result<OwnedResource<ContextId>, InitError>
 {
-    let new_context = Context::init(adapter)?;
+    let new_context = Context::new(adapter)?;
     let raw =
     {
         let mut ctxs = contexts().write().unwrap();
@@ -128,12 +193,7 @@ pub fn register(device: wgpu::Device, queue: wgpu::Queue) -> OwnedResource<Conte
     let raw = contexts()
         .write()
         .unwrap()
-        .insert(Arc::new(Context
-            {
-                queue,
-                device,
-                buffer: Arc::new(RwLock::new(BufferArena::new())),
-            }));
+        .insert(Arc::new(Context::from_device(device, queue)));
     OwnedResource::new(ContextId
         {
             raw,
@@ -161,6 +221,7 @@ pub fn remove(id: ContextId) -> Option<Arc<Context>>
 #[derive(Debug)]
 pub enum InitError
 {
+    Adapter(wgpu::RequestAdapterError),
     Device(wgpu::RequestDeviceError),
     AlreadyInitialized,
 }
@@ -171,6 +232,7 @@ impl std::fmt::Display for InitError
     {
         match self
         {
+            Self::Adapter(error)     => write!(f, "Adapter selection failed: {error}"),
             Self::Device(error)      => write!(f, "Device creation failed: {error}"),
             Self::AlreadyInitialized => f.write_str("Default context already initialized"),
         }
@@ -183,6 +245,7 @@ impl std::error::Error for InitError
     {
         match self
         {
+            Self::Adapter(error) => Some(error),
             Self::Device(error) => Some(error),
             _                   => None,
         }
@@ -214,9 +277,4 @@ pub fn device(id: Option<ContextId>) -> wgpu::Device
 pub fn queue(id: Option<ContextId>) -> wgpu::Queue
 {
     context(id).queue.clone()
-}
-
-pub(super) fn buffer(id: Option<ContextId>) -> Arc<RwLock<BufferArena>>
-{
-    Arc::clone(&context(id).buffer)
 }

@@ -345,9 +345,9 @@ fn resolve_sprite<T: SpriteInstance>(instance: &T) -> RenderResult<RenderInstanc
 pub struct Cameras
 {
     world:
-        SharedResource<crate::backend::buffer::Buffer<math::Mat4, crate::backend::buffer::Uniform>>,
+        crate::backend::buffer::Buffer<math::Mat4, crate::backend::buffer::Uniform>,
     screen:
-        SharedResource<crate::backend::buffer::Buffer<math::Mat4, crate::backend::buffer::Uniform>>,
+        crate::backend::buffer::Buffer<math::Mat4, crate::backend::buffer::Uniform>,
     pub world_bindings:  SharedResource<BindingSetId>,
     pub screen_bindings: SharedResource<BindingSetId>,
 }
@@ -356,12 +356,11 @@ impl Cameras
     pub fn new(context: Option<ContextId>, location: (u32, u32)) -> RenderResult<Self>
     {
         use crate::backend::buffer;
-        let world = buffer::allocate_in::<math::Mat4, buffer::Uniform>(context, 1)
-            .map_err(|e| RenderError::new("world camera", e.to_string()))?
-            .share();
-        let screen = buffer::allocate_in::<math::Mat4, buffer::Uniform>(context, 1)
-            .map_err(|e| RenderError::new("screen camera", e.to_string()))?
-            .share();
+        let allocator = buffer::BufferAllocator::new(super::gpu(context)?.as_ref());
+        let world = buffer::allocate_in::<math::Mat4, buffer::Uniform>(&allocator, 1)
+            .map_err(|e| RenderError::new("world camera", e.to_string()))?;
+        let screen = buffer::allocate_in::<math::Mat4, buffer::Uniform>(&allocator, 1)
+            .map_err(|e| RenderError::new("screen camera", e.to_string()))?;
         let bindings = |buffer|
         {
             bindings::try_register(BindingSet
@@ -370,7 +369,7 @@ impl Cameras
                     group: location.0,
                     entries: vec![(
                     location.1,
-                    BindingResource::buffer(super::BufferRegion::from_shared(buffer)?),
+                    BindingResource::buffer(super::BufferRegion::from_buffer(&buffer)?),
                 )],
                 })
                 .map(OwnedResource::share)
@@ -404,8 +403,8 @@ impl Cameras
             -1.0,
             1.0,
         );
-        crate::backend::buffer::write_buffer(&self.world.id(), 0, &[world]);
-        crate::backend::buffer::write_buffer(&self.screen.id(), 0, &[screen]);
+        crate::backend::buffer::write_buffer(&self.world, 0, &[world]);
+        crate::backend::buffer::write_buffer(&self.screen, 0, &[screen]);
         Ok(())
     }
 }

@@ -151,7 +151,7 @@ fn described_rendering_resources_ranges_phases_resize_compute_and_reporting() {
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .expect("GPU adapter");
-    context::init(&adapter).unwrap();
+    context::init_with_adapter(&adapter).unwrap();
     unified_context_defaults_materials_and_direct_drawing();
     custom_instances_and_ownership();
     dynamic_bindings_and_transactional_updates();
@@ -713,7 +713,7 @@ fn frame_leases_and_contexts()
     for color in [[1., 0., 0., 0.5], [0., 1., 0., 0.5]]
     {
         let stream = InstanceStream::upload(None, &[Tint(color)]).unwrap();
-        let region = stream.region().raw_region().1;
+        let region = (stream.region().raw_region().0.clone(), stream.region().raw_region().1);
         if let Some(ref previous) = first
         {
             assert_ne!(
@@ -795,8 +795,9 @@ fn frame_leases_and_contexts()
     frame.finish();
     assert_eq!(pixel(&output), [0, 0, 255, 255]);
     let context_id = Some(ctx.id());
-    let buffer     = buffer::storage::<u32>(context_id, 4).unwrap();
-    assert_eq!(buffer.context_id(), context_id);
+    let buffer     = buffer::storage::<u32>(&velum::backend::buffer::BufferAllocator::new(&velum::backend::context::context(context_id)), 4)
+        .unwrap();
+    assert!(buffer.context().same_device(&context::context(context_id)));
     let descriptor = target::RenderTargetDescriptor
     {
         label: "context-scoped target",
@@ -842,7 +843,7 @@ fn frame_leases_and_contexts()
     assert!(texture::get(image_id).is_none());
     buffer::try_write_buffer(&buffer, 0, &[1, 2, 3, 4]).unwrap();
     assert!(buffer::try_write_buffer(&buffer, 4, &[1, 2, 3, 4]).is_err());
-    let region = BufferRegion::from_shared(buffer.share()).unwrap();
+    let region = BufferRegion::from_buffer(&buffer).unwrap();
     assert!(
         geometry::try_register(Geometry {
             context: None,
@@ -873,8 +874,10 @@ impl<T> ErrorText for RenderResult<T>
 
 fn dynamic_bindings_and_transactional_updates()
 {
-    let buffer = buffer::uniform::<[f32; 4]>(None, 64).unwrap().share();
-    let region = BufferRegion::from_shared(buffer).unwrap();
+    let allocator = buffer::BufferAllocator::new(&context::context(None));
+    let buffer = buffer::uniform::<[f32; 4]>(&allocator, 64)
+        .unwrap();
+    let region = BufferRegion::from_buffer(&buffer).unwrap();
     let set = bindings::try_register(BindingSet
         {
             context: None,
@@ -941,14 +944,19 @@ fn dynamic_bindings_and_transactional_updates()
 }
 fn graphics_dynamic_offsets()
 {
+    let allocator = buffer::BufferAllocator::new(&context::context(None));
     let alignment = context::device(None)
         .limits()
         .min_uniform_buffer_offset_alignment as u64;
-    let _prefix = buffer::uniform::<[f32; 4]>(None, 1).unwrap();
-    let buffer  = buffer::uniform::<[f32; 4]>(None, (alignment + 16).div_ceil(16)).unwrap();
+    let _prefix = buffer::uniform::<[f32; 4]>(&allocator, 1)
+        .unwrap();
+    let buffer  = buffer::uniform::<[f32; 4]>(&allocator, (alignment
+                                                           + 16)
+        .div_ceil(16))
+        .unwrap();
     buffer::write_buffer(&buffer, 0, &[[1., 0., 0., 1.]]);
     buffer::write_buffer(&buffer, alignment, &[[0., 1., 0., 1.]]);
-    let region = BufferRegion::from_shared(buffer.share()).unwrap();
+    let region = BufferRegion::from_buffer(&buffer).unwrap();
     assert!(region.raw_region().1.start > 0);
     let set = bindings::try_register(BindingSet
         {
@@ -998,13 +1006,17 @@ fn graphics_dynamic_offsets()
 
 fn geometry_regions_and_vertex_instances()
 {
-    let poison = buffer::vertex::<[f32; 2]>(None, 3).unwrap();
+    let allocator = buffer::BufferAllocator::new(&context::context(None));
+    let poison = buffer::vertex::<[f32; 2]>(&allocator, 3)
+        .unwrap();
     buffer::write_buffer(&poison, 0, &[[100.; 2]; 3]);
-    let vertices = buffer::vertex::<[f32; 2]>(None, 3).unwrap();
+    let vertices = buffer::vertex::<[f32; 2]>(&allocator, 3)
+        .unwrap();
     buffer::write_buffer(&vertices, 0, &[[-1., -1.], [3., -1.], [-1., 3.]]);
-    let indices = buffer::index::<u16>(None, 6).unwrap();
+    let indices = buffer::index::<u16>(&allocator, 6)
+        .unwrap();
     buffer::write_buffer(&indices, 0, &[0, 1, 2, 0, 1, 2]);
-    let region = BufferRegion::from_shared(vertices.share()).unwrap();
+    let region = BufferRegion::from_buffer(&vertices).unwrap();
     assert!(region.raw_region().1.start > 0);
     assert!(region.subregion(0..region.len() + 1).is_err());
     let geometry = geometry::try_register(Geometry
@@ -1013,7 +1025,7 @@ fn geometry_regions_and_vertex_instances()
             vertices: vec![VertexBuffer { slot: 2, region }],
             indices: Some(IndexBuffer
                 {
-                    region: BufferRegion::from_shared(indices.share()).unwrap(),
+                    region: BufferRegion::from_buffer(&indices).unwrap(),
                     format: wgpu::IndexFormat::Uint16,
                 }),
             elements:    3..6,
@@ -1080,11 +1092,11 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
 fn standard_materials_particles_and_cameras()
 {
     // Different vertex formats share the same mesh registry and keep their own stride.
-    let mesh_2d = shape::register(None, velum::geometry::create_triangle_vertices().0);
+    let mesh_2d     = shape::register(None, velum::geometry::create_triangle_vertices().0);
     let mut mesh_3d = velum::geometry::Mesh::<velum::geometry::Vertex3D>::new();
     mesh_3d.extend_vertices_from_slice(&[velum::geometry::Vertex3D::default(); 3]);
     mesh_3d.push_triangle(0, 1, 2);
-    let mesh_3d = shape::register(None, mesh_3d);
+    let mesh_3d     = shape::register(None, mesh_3d);
     let geometry_2d = shape::geometry(mesh_2d.id()).unwrap();
     let geometry_3d = shape::geometry(mesh_3d.id()).unwrap();
     assert_eq!(geometry::get(geometry_2d.id()).unwrap().vertices[0].region.len(),
@@ -1247,18 +1259,20 @@ fn target_revisions()
 }
 fn compute_and_abandon()
 {
+    let allocator = buffer::BufferAllocator::new(&context::context(None));
     let shader = velum::backend::try_shader(None, "compute", "@group(2) @binding(9) var<storage,read_write> x:array<u32>; @compute @workgroup_size(1) fn cs_main(){x[0]=42u;}")
         .unwrap();
     let schema = velum::binding_schema! {2 => [bindings::buffer_entry(9,wgpu::ShaderStages::COMPUTE,wgpu::BufferBindingType::Storage {read_only:false},4,false)]};
     let ctx = velum::compute_context! {context:None,shader:ShaderEntry::new(shader,"cs_main"),schema:schema};
-    let buffer = buffer::storage_rw::<u32>(None, 1).unwrap().share();
+    let buffer = buffer::storage_rw::<u32>(&allocator, 1)
+        .unwrap();
     let set = bindings::try_register(BindingSet
         {
             context: None,
             group:   2,
             entries: vec![(
             9,
-            BindingResource::buffer(BufferRegion::from_shared(buffer).unwrap()),
+            BindingResource::buffer(BufferRegion::from_buffer(&buffer).unwrap()),
         )],
         })
         .unwrap();
@@ -1442,9 +1456,9 @@ fn construction_macros_use_custom_context() {
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .expect("GPU adapter");
-    let custom = context::create(&adapter).unwrap();
+    let custom = context::create_registered(&adapter).unwrap();
     let context_id = Some(custom.id());
-    let uniform = buffer::uniform::<[f32; 4]>(context_id, 1).unwrap();
+    let uniform = buffer::uniform::<[f32; 4]>(&velum::backend::buffer::BufferAllocator::new(&velum::backend::context::context(context_id)), 1).unwrap();
     let _layout = velum::bind_group_layout! {
         context_id: context_id,
         wgpu::ShaderStages::VERTEX => uniform,
