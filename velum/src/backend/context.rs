@@ -97,8 +97,57 @@ impl Context
 
     pub fn same_device(&self, other: &Self) -> bool
     {
-        self.device == other.device
+        if Arc::ptr_eq(&self.inner, &other.inner)
+        {
+            return true;
+        }
+        // wgpu's native equality compares IDs scoped to an Instance. Distinct
+        // instances may allocate identical IDs, so compare the retained HAL device.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if let Some(same) = same_hal_device::<wgpu::hal::api::Noop>(&self.device, &other.device)
+            {
+                return same;
+            }
+            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "android", target_os = "freebsd"))]
+            if let Some(same) = same_hal_device::<wgpu::hal::api::Vulkan>(&self.device, &other.device)
+            {
+                return same;
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+            if let Some(same) = same_hal_device::<wgpu::hal::api::Gles>(&self.device, &other.device)
+            {
+                return same;
+            }
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let Some(same) = same_hal_device::<wgpu::hal::api::Metal>(&self.device, &other.device)
+            {
+                return same;
+            }
+            #[cfg(target_os = "windows")]
+            if let Some(same) = same_hal_device::<wgpu::hal::api::Dx12>(&self.device, &other.device)
+            {
+                return same;
+            }
+            false
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.device == other.device
+        }
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn same_hal_device<A: wgpu::hal::Api>(left: &wgpu::Device, right: &wgpu::Device) -> Option<bool>
+{
+    // SAFETY: Both guards only borrow the HAL devices. We compare addresses
+    // without modifying, destroying, or submitting work through either handle.
+    let (left, right) = unsafe
+    {
+        (left.as_hal::<A>()?, right.as_hal::<A>()?)
+    };
+    Some(std::ptr::eq(&*left, &*right))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -246,8 +295,8 @@ impl std::error::Error for InitError
         match self
         {
             Self::Adapter(error) => Some(error),
-            Self::Device(error) => Some(error),
-            _                   => None,
+            Self::Device(error)  => Some(error),
+            _                    => None,
         }
     }
 }
