@@ -52,14 +52,7 @@ pub fn from_file(context: &Context, label: Option<&str>, path: impl AsRef<Path>)
         source: wgpu::ShaderSource::Wgsl(source.into()),
     };
 
-    Ok(Shader
-        {
-            inner: Arc::new(ShaderInner
-                {
-                    context: context.clone(),
-                    module:  context.device().create_shader_module(desc),
-                }),
-        })
+    Ok(create(context, desc))
 }
 
 pub fn from_wgsl(context: &Context, label: Option<&str>, source: &str) -> Shader
@@ -70,12 +63,5 @@ pub fn from_wgsl(context: &Context, label: Option<&str>, source: &str) -> Shader
         source: wgpu::ShaderSource::Wgsl(source.into()),
     };
 
-    Shader
-    {
-        inner: Arc::new(ShaderInner
-            {
-                context: context.clone(),
-                module:  context.device().create_shader_module(desc),
-            }),
-    }
+    create(context, desc)
 }
