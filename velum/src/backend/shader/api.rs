@@ -7,29 +7,7 @@ use std::{path::Path, sync::Arc};
 
 use crate::backend::context::Context;
 
-pub struct Shader
-{
-    inner: Arc<ShaderInner>,
-}
-
-impl Shader
-{
-    pub fn context(&self) -> &Context
-    {
-        &self.inner.context
-    }
-
-    pub fn module(&self) -> wgpu::ShaderModule
-    {
-        self.inner.module.clone()
-    }
-}
-
-struct ShaderInner
-{
-    context: Context,
-    module:  wgpu::ShaderModule,
-}
+use super::handle::{Shader, ShaderInner};
 
 pub fn create(context: &Context, descriptor: wgpu::ShaderModuleDescriptor<'_>) -> Shader
 {
