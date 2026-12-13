@@ -3,17 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-//! Construction des samplers GPU.
-//!
-//! Choisir les filtres selon la texture et le shader ; les helpers `filtering`
-//! et `pixel_art` proposent deux points de départ. Le sampler doit appartenir
-//! au même contexte que les ressources de la passe.
-
-#![allow(unused)]
-
-use crate::backend::bind_group::Bindable;
-
-use super::context;
+use crate::backend::context;
 
 /// Simplifies the construction of a `Sampler` with a set of reasonable defaults.
 #[derive(Debug)]
@@ -34,7 +24,7 @@ impl<'a> SamplerBuilder<'a>
     pub const DEFAULT_LOD_MAX_CLAMP:    f32                              = 100.0;
     pub const DEFAULT_COMPARE:          Option<wgpu::CompareFunction>    = None;
     pub const DEFAULT_ANISOTROPY_CLAMP: u16                              = 1;
-    pub const DEFAULT_LABEL:            &'static str                     = "nannou-sampler";
+    pub const DEFAULT_LABEL:            &'static str                     = "";
     pub const DEFAULT_BORDER_COLOR:     Option<wgpu::SamplerBorderColor> = None;
     pub const DEFAULT_DESCRIPTOR: wgpu::SamplerDescriptor<'static> = wgpu::SamplerDescriptor
     {
@@ -216,121 +206,3 @@ impl<'a> From<wgpu::SamplerDescriptor<'static>> for SamplerBuilder<'a>
     }
 }
 
-pub struct Sampler<K>
-{
-    raw:      wgpu::Sampler,
-    _phantom: std::marker::PhantomData<K>,
-}
-
-impl<K> Sampler<K>
-{
-    pub(crate) fn resolve_binding(&self) -> Result<&Self, crate::backend::buffer::BindingError>
-    {
-        Ok(self)
-    }
-
-    pub fn as_raw(&self) -> &wgpu::Sampler
-    {
-        &self.raw
-    }
-}
-
-impl<K: SamplingKind> Bindable for Sampler<K>
-{
-    fn binding_type(&self) -> wgpu::BindingType
-    {
-        wgpu::BindingType::Sampler(K::BINDING_TYPE)
-    }
-
-    fn binding_resource(&self) -> wgpu::BindingResource<'_>
-    {
-        wgpu::BindingResource::Sampler(&self.raw)
-    }
-}
-
-crate::create_marker!(Filtering, NonFiltering, Comparison);
-
-pub trait SamplingKind
-{
-    const BINDING_TYPE: wgpu::SamplerBindingType;
-}
-
-impl SamplingKind for Filtering
-{
-    const BINDING_TYPE: wgpu::SamplerBindingType = wgpu::SamplerBindingType::Filtering;
-}
-
-impl SamplingKind for NonFiltering
-{
-    const BINDING_TYPE: wgpu::SamplerBindingType = wgpu::SamplerBindingType::NonFiltering;
-}
-
-impl SamplingKind for Comparison
-{
-    const BINDING_TYPE: wgpu::SamplerBindingType = wgpu::SamplerBindingType::Comparison;
-}
-
-fn create<K: SamplingKind>(
-    context_id: Option<crate::backend::context::ContextId>,
-    desc: wgpu::SamplerDescriptor<'_>
-) -> Sampler<K>
-{
-    Sampler
-    {
-        raw:      context::device(context_id).create_sampler(&desc),
-        _phantom: std::marker::PhantomData,
-    }
-}
-
-pub fn filtering(context_id: Option<crate::backend::context::ContextId>, label: &str) -> Sampler<Filtering>
-{
-    create(context_id, wgpu::SamplerDescriptor
-        {
-            label:         Some(label),
-            mag_filter:    wgpu::FilterMode::Linear,
-            min_filter:    wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            ..SamplerBuilder::DEFAULT_DESCRIPTOR
-        })
-}
-
-pub fn non_filtering(context_id: Option<crate::backend::context::ContextId>, label: &str) -> Sampler<NonFiltering>
-{
-    create(context_id, wgpu::SamplerDescriptor
-        {
-            label:         Some(label),
-            mag_filter:    wgpu::FilterMode::Nearest,
-            min_filter:    wgpu::FilterMode::Nearest,
-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-            ..Default::default()
-        })
-}
-
-pub fn comparison(
-    context_id: Option<crate::backend::context::ContextId>,
-    label: &str,
-    compare: wgpu::CompareFunction
-) -> Sampler<Comparison>
-{
-    create(context_id, wgpu::SamplerDescriptor
-        {
-            label:         Some(label),
-            compare:       Some(compare),
-            mag_filter:    wgpu::FilterMode::Linear,
-            min_filter:    wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-            ..Default::default()
-        })
-}
-
-pub fn pixel_art(context_id: Option<crate::backend::context::ContextId>, label: &str) -> Sampler<Filtering>
-{
-    create(context_id, wgpu::SamplerDescriptor
-        {
-            label:         Some(label),
-            mag_filter:    wgpu::FilterMode::Nearest,
-            min_filter:    wgpu::FilterMode::Nearest,
-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-            ..SamplerBuilder::DEFAULT_DESCRIPTOR
-        })
-}

@@ -28,7 +28,11 @@ impl CompositeEffect
 {
     pub fn new(source: RenderTargetId, format: wgpu::TextureFormat) -> Self
     {
-        let sampler       = backend::sampler::filtering(None, "Composition sampler");
+        let sampler       = backend::sampler::filtering(
+            &backend::context::context(None),
+            "Composition sampler",
+        )
+        .expect("Impossible de créer le sampler Composition");
         let source_target = target::get(source).unwrap();
         let present_layout = crate::bind_group_layout! {
             wgpu::ShaderStages::FRAGMENT => source_target.texture(),

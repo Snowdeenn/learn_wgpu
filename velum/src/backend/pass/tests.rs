@@ -214,7 +214,11 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     let copy_pipeline_owner = copy_pipeline;
     let copy_pipeline = copy_pipeline_owner.id();
 
-    let read_sampler = backend::sampler::filtering(None, "Readback sampler");
+    let read_sampler = backend::sampler::filtering(
+        &backend::context::context(None),
+        "Readback sampler",
+    )
+    .expect("Impossible de créer le sampler Readback");
     let read_layout = {
         let output_target = target::get(output).unwrap();
         crate::bind_group_layout! {

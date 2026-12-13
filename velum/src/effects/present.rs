@@ -26,7 +26,11 @@ impl PresentEffect
 {
     pub fn new(source: RenderTargetId, format: wgpu::TextureFormat) -> Self
     {
-        let sampler      = backend::sampler::filtering(None, "Scene sampler");
+        let sampler      = backend::sampler::filtering(
+            &backend::context::context(None),
+            "Scene sampler",
+        )
+        .expect("Impossible de créer le sampler Scene");
         let scene_target = target::get(source).expect("Cible de scène introuvable");
 
         let present_layout = crate::bind_group_layout! {

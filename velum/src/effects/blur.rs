@@ -228,7 +228,11 @@ impl BlurEffect
             },
         );
 
-        let blur_sampler = backend::sampler::filtering(None, "Blur sampler");
+        let blur_sampler = backend::sampler::filtering(
+            &backend::context::context(None),
+            "Blur sampler",
+        )
+        .expect("Impossible de créer le sampler Blur");
 
         let blur_a = target::get(blur_target_a.id()).unwrap();
 
