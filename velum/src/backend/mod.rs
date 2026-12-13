@@ -42,7 +42,7 @@ mod material_macros;
 pub mod object;
 pub mod phase;
 mod render;
-mod shader;
+pub mod shader;
 pub mod shape;
 pub mod sort;
 pub mod sprite;
@@ -66,7 +66,7 @@ pub use sort::{DrawSortKey, SortPolicy};
 pub use buffer::write;
 pub use pipeline::{PipelineContext, bind};
 pub use renderer::select_surface_format;
-pub use shader::load_shader;
+pub use shader::{Shader};
 #[allow(
     unused_imports,
     reason = "Reexport de l'API du moteur, non utilise par la scene actuelle."

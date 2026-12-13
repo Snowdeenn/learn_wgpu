@@ -1,0 +1,25 @@
+============ REFACTOR SHADER ============
+
+1. Resource de base indépendante qui a connaissance de sont context
+
+#[derive(Clone)]
+struct Shader 
+{
+	inner: Arc<ShaderInner>
+}
+
+#[derive(Clone)]
+struct ShaderInner
+{
+	context: Context,
+	module: ShaderModule,
+}
+
+Structure clonable et simple pour l'instant possibilité de d'ajout de fonctionnalité plus avancée comme la reflexion de shader dans le futur.
+
+Construction via des fonctions simples :
+
+from_file(context: &Context, label: Option<&str>, path: impl AsRef<Path>) -> Shader;
+from_source(context: &Context, label: Option<&str>, source: &str) -> Shader;
+
+

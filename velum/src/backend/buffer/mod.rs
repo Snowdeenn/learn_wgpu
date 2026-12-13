@@ -17,7 +17,7 @@
 //! let context = Context::new(adapter)?;
 //! let allocator = BufferAllocator::new(&context);
 //! let vertices = buffer::vertex::<[f32; 2]>(&allocator, 128)?;
-//! vertices.write(0, &[[0.0, 0.0], [1.0, 0.0]])?;
+//! buffer::write(&vertices, 0, &[[0.0, 0.0], [1.0, 0.0]]);
 //! let region = vertices.region()?;
 //! let other = vertices.clone();
 //! drop(vertices);

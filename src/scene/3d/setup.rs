@@ -1,6 +1,7 @@
 use math::Mat4;
-use velum::camera::Camera3d;
+use velum::{backend::shader, camera::Camera3d};
 use new_collection::Id;
+use wgpu::wgc::validation::shader_io_deductions;
 use super::render::CubeOperation;
 use velum::{
     RenderData, backend::{self, context, PhaseId, buffer::{self, BufferRegion, Uniform}, pass::{self, PassTarget}}, geometry::{Mesh, Vertex3D, VertexFormat}, scene_renderer::PassId
@@ -225,8 +226,8 @@ pub fn setup_3d_scene(
     }
 
     let allocator = buffer::BufferAllocator::new(&backend::context::context(None));
-    let cube_geo = backend::geometry::from_mesh(&allocator, &cube_mesh).unwrap();
-    let cube_geo = std::sync::Arc::new(cube_geo);
+    let cube_geo  = backend::geometry::from_mesh(&allocator, &cube_mesh).unwrap();
+    let cube_geo  = std::sync::Arc::new(cube_geo);
 
     let cam = Camera3d
     {
@@ -252,9 +253,9 @@ pub fn setup_3d_scene(
     data.insert(cam_buffer_region.clone());
     data.insert(transform_buffer_region.clone());
 
-    let shader = backend::load_shader(Some("Cube Shader"), "assets/shaders/cube.wgsl").unwrap();
+    let shader = shader::from_file(&context::context(None), Some("Cube Shader"), "assets/shaders/cube.wgsl").unwrap();
 
-    let mut pipeline = backend::PipelineDescriptor::new(shader, format);
+    let mut pipeline = backend::PipelineDescriptor::new(shader.module(), format);
 
     pipeline.vertex_layouts                     = vec![Some(Vertex3D::layout().into())];
     pipeline.depth_stencil                      = Some(backend::depth::opaque_state());

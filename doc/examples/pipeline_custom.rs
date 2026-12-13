@@ -17,7 +17,7 @@ pub fn create_resources(format: wgpu::TextureFormat,) -> Result<SolidResources, 
 {
     let allocator = buffer::BufferAllocator::new(&context::context(None));
     let color     = buffer::uniform::<[f32; 4]>(&allocator, 1)?;
-    buffer::write_buffer(&color, 0, &[[0.1, 0.4, 0.8, 1.0]]);
+    buffer::write(&color, 0, &[[0.1, 0.4, 0.8, 1.0]]);
     let shader = context::device(None)
         .create_shader_module(wgpu::ShaderModuleDescriptor
         {

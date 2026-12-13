@@ -1,3 +1,5 @@
+use velum::backend::shader;
+
 use crate::api::scene::RenderData;
 use crate::api::scene_renderer;
 use crate::api::scene_renderer::EffectSource;
@@ -32,25 +34,21 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
 {
     let mut data           = RenderData::new();
     let mut scene_textures = Vec::new();
-    let texture_shader = backend::try_shader(
-        None,
-        "Texture Shader",
-        include_str!("../../../velum/assets/shaders/texture.wgsl"),
-    )
-        .unwrap();
-    let mesh_shader = backend::try_shader(
-        None,
-        "Mesh Shader",
-        include_str!("../../../velum/assets/shaders/mesh.wgsl"),
-    )
-        .unwrap();
-
-    let tex_array_shader = backend::try_shader(
-        None,
-        "Texture array",
-        include_str!("../../../velum/assets/shaders/texture_array.wgsl"),
-    )
-        .unwrap();
+    let texture_shader = shader::from_wgsl(
+        &context::context(None),
+        Some("Texture Shader"),
+        include_str!("../../../velum/assets/shaders/texture.wgsl")
+    );
+    let mesh_shader = shader::from_wgsl(
+        &context::context(None),
+        Some("Texture Shader"),
+        include_str!("../../../velum/assets/shaders/mesh.wgsl")
+    );
+    let tex_array_shader = shader::from_wgsl(
+        &context::context(None), 
+        Some("Texture Array"), 
+        include_str!("../../../velum/assets/shaders/texture_array.wgsl")
+    );
 
     let rand = |min: f32, max: f32| rand::random_range(min..max);
 
@@ -272,21 +270,21 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         .share();
     let mesh_pipe_ctx = scene_context(
         format,
-        mesh_shader.clone(),
+        mesh_shader.module(),
         None,
         false,
         vec![camera.clone()],
     );
     let texture_pipe_ctx = scene_context(
         format,
-        texture_shader.clone(),
+        texture_shader.module(),
         Some(false),
         false,
         vec![camera.clone()],
     );
     let tex_array_pipe_ctx = scene_context(
         format,
-        tex_array_shader.clone(),
+        tex_array_shader.module(),
         Some(true),
         false,
         vec![camera.clone()],
@@ -304,16 +302,16 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         texture_array: tex_array_pipe_ctx.id(),
     };
     data.insert((mesh_pipe_ctx, texture_pipe_ctx, tex_array_pipe_ctx));
-    let mesh_template = scene_context(format, mesh_shader, None, true, vec![camera.clone()]);
+    let mesh_template = scene_context(format, mesh_shader.module(), None, true, vec![camera.clone()]);
     let texture_template = scene_context(
         format,
-        texture_shader,
+        texture_shader.module(),
         Some(false),
         true,
         vec![camera.clone()],
     );
-    let array_template = scene_context(format, tex_array_shader, Some(true), true, vec![camera]);
-    let mesh_material = keep(
+    let array_template = scene_context(format, tex_array_shader.module(), Some(true), true, vec![camera]);
+    let mesh_material = keep( 
         &mut data,
         backend::material::try_register(backend::Material
             {
