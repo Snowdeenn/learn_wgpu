@@ -420,8 +420,8 @@ impl Cameras
             -1.0,
             1.0,
         );
-        crate::backend::buffer::write_buffer(&self.world, 0, &[world]);
-        crate::backend::buffer::write_buffer(&self.screen, 0, &[screen]);
+        crate::backend::buffer::write(&self.world, 0, &[world]);
+        crate::backend::buffer::write(&self.screen, 0, &[screen]);
         Ok(())
     }
 }

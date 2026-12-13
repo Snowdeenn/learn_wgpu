@@ -44,11 +44,11 @@ impl AppScene for Scene3D
         let mut scene_data = resources.write_resource::<Scene3dData>();
         self.controller.update(&mut scene_data.cam, &self.input, dt);
         self.input.end_frame();
-        buffer::write_buffer(&scene_data.cam_uniform, 0, &[scene_data.cam.build_view_proj()]);
+        buffer::write(&scene_data.cam_uniform, 0, &[scene_data.cam.build_view_proj()]);
         scene_data.cube_angle += dt * 0.5;
         let rota = math::Mat4::rotation_y(scene_data.cube_angle);
 
-        buffer::write_buffer(&scene_data.cube_transform, 0, &[rota]);
+        buffer::write(&scene_data.cube_transform, 0, &[rota]);
     }
 
     fn window_event(&mut self, _resources: &Resources, event: &WindowEvent)

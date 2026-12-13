@@ -53,12 +53,12 @@ pub fn allocate_in<T: bytemuck::Pod, K: BufferKind>(
 }
 
 /// Variante historique qui panique sur une écriture invalide.
-pub fn write_buffer<T: bytemuck::Pod, K: BufferKind>(buffer: &Buffer<T, K>, offset: u64, values: &[T])
+pub fn write<T: bytemuck::Pod, K: BufferKind>(buffer: &Buffer<T, K>, offset: u64, values: &[T])
 {
-    buffer.write(offset, values).expect("Invalid buffer write");
+    try_write(buffer, offset, values).expect("Erreur lors de l'écriture du buffer")
 }
 
-pub fn try_write_buffer<T: bytemuck::Pod, K: BufferKind>(
+pub fn try_write<T: bytemuck::Pod, K: BufferKind>(
     buffer: &Buffer<T, K>,
     offset: u64,
     values: &[T],

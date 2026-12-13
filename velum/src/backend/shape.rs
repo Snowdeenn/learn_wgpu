@@ -96,8 +96,8 @@ where
             panic!("Impossible d'allouer les indices du mesh: {error}");
         }
     };
-    buffer::write_buffer(&vertices, 0, mesh.vertices());
-    buffer::write_buffer(&indices, 0, mesh.indices());
+    buffer::write(&vertices, 0, mesh.vertices());
+    buffer::write(&indices, 0, mesh.indices());
 
     let vertices = BufferRegion::from_buffer(&vertices).expect("Valid mesh allocation");
     let geometry = Arc::new(super::Geometry

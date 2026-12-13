@@ -245,9 +245,9 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         .map(backend::SpriteInstance::render_instance)
         .collect();
 
-    backend::write_buffer(&instance_buffer, 0, &render_instances);
-    backend::write_buffer(&vertex_buffer, 0, rect_mesh.vertices());
-    backend::write_buffer(&index_buffer, 0, rect_mesh.indices());
+    backend::write(&instance_buffer, 0, &render_instances);
+    backend::write(&vertex_buffer, 0, rect_mesh.vertices());
+    backend::write(&index_buffer, 0, rect_mesh.indices());
 
     let index_count = rect_mesh.indices().len() as u32;
 
@@ -744,7 +744,7 @@ mod tests
         let scene = velum.scene_mut(rendering.scene).unwrap();
         let camera = resources.read_resource::<Camera2D>();
         let camera_buffer = resources.read_resource::<CamBuffer>();
-        backend::write_buffer(&**camera_buffer, 0, &[camera.get_view_proj(320., 180.)]);
+        backend::write(&**camera_buffer, 0, &[camera.get_view_proj(320., 180.)]);
         let output = backend::context::device(None).create_texture(&wgpu::TextureDescriptor {
             label: Some("Scene migration regression"),
             size: wgpu::Extent3d {

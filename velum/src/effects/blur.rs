@@ -246,8 +246,8 @@ impl BlurEffect
         let horizontal_unif = buffer::uniform::<BlurParams>(&allocator, 1).unwrap();
 
         let blur_settings = BlurSettings::default();
-        backend::write_buffer(&horizontal_unif, 0, &[blur_settings.params([1.0, 0.0])]);
-        backend::write_buffer(&vertical_unif, 0, &[blur_settings.params([0.0, 1.0])]);
+        backend::write(&horizontal_unif, 0, &[blur_settings.params([1.0, 0.0])]);
+        backend::write(&vertical_unif, 0, &[blur_settings.params([0.0, 1.0])]);
 
         let (_, vertical_group) = crate::bind_group! {
             wgpu::ShaderStages::VERTEX_FRAGMENT => vertical_unif
@@ -368,8 +368,8 @@ impl BlurEffect
 
         self.prev_settings = self.settings;
 
-        backend::write_buffer(&self.vertical_params, 0, &[vertical]);
-        backend::write_buffer(&self.horizontal_params, 0, &[horizontal]);
+        backend::write(&self.vertical_params, 0, &[vertical]);
+        backend::write(&self.horizontal_params, 0, &[horizontal]);
     }
 }
 

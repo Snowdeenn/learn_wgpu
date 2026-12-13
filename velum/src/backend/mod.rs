@@ -63,7 +63,7 @@ pub use render::{RenderError, RenderResult, discard, submitted, try_shader};
 pub(crate) use render::{checked, gpu, retain};
 pub use sort::{DrawSortKey, SortPolicy};
 
-pub use buffer::write_buffer;
+pub use buffer::write;
 pub use pipeline::{PipelineContext, bind};
 pub use renderer::select_surface_format;
 pub use shader::load_shader;

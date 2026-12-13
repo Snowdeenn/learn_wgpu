@@ -214,7 +214,7 @@ impl BindingResource
         let allocator = crate::backend::buffer::BufferAllocator::new(super::gpu(context)?.as_ref());
         let buffer = crate::backend::buffer::uniform::<T>(&allocator, 1)
             .map_err(|e| RenderError::new("material parameter", e.to_string()))?;
-        crate::backend::buffer::try_write_buffer(&buffer, 0, std::slice::from_ref(value))
+        crate::backend::buffer::try_write(&buffer, 0, std::slice::from_ref(value))
             .map_err(|e| RenderError::new("material parameter", e.to_string()))?;
         Ok(Self::buffer(BufferRegion::from_buffer(&buffer)?))
     }

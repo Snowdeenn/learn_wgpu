@@ -893,8 +893,8 @@ fn frame_leases_and_contexts()
     );
     drop(image);
     assert_eq!(image_view.texture().as_raw().width(), 1);
-    buffer::try_write_buffer(&buffer, 0, &[1, 2, 3, 4]).unwrap();
-    assert!(buffer::try_write_buffer(&buffer, 4, &[1, 2, 3, 4]).is_err());
+    buffer::try_write(&buffer, 0, &[1, 2, 3, 4]).unwrap();
+    assert!(buffer::try_write(&buffer, 4, &[1, 2, 3, 4]).is_err());
     let region = BufferRegion::from_buffer(&buffer).unwrap();
     assert!(
         std::sync::Arc::new(Geometry {
@@ -1006,8 +1006,8 @@ fn graphics_dynamic_offsets()
                                                            + 16)
         .div_ceil(16))
         .unwrap();
-    buffer::write_buffer(&buffer, 0, &[[1., 0., 0., 1.]]);
-    buffer::write_buffer(&buffer, alignment, &[[0., 1., 0., 1.]]);
+    buffer::write(&buffer, 0, &[[1., 0., 0., 1.]]);
+    buffer::write(&buffer, alignment, &[[0., 1., 0., 1.]]);
     let region = BufferRegion::from_buffer(&buffer).unwrap();
     assert!(region.raw_region().1.start > 0);
     let set = bindings::try_register(BindingSet
@@ -1061,13 +1061,13 @@ fn geometry_regions_and_vertex_instances()
     let allocator = buffer::BufferAllocator::new(&context::context(None));
     let poison = buffer::vertex::<[f32; 2]>(&allocator, 3)
         .unwrap();
-    buffer::write_buffer(&poison, 0, &[[100.; 2]; 3]);
+    buffer::write(&poison, 0, &[[100.; 2]; 3]);
     let vertices = buffer::vertex::<[f32; 2]>(&allocator, 3)
         .unwrap();
-    buffer::write_buffer(&vertices, 0, &[[-1., -1.], [3., -1.], [-1., 3.]]);
+    buffer::write(&vertices, 0, &[[-1., -1.], [3., -1.], [-1., 3.]]);
     let indices = buffer::index::<u16>(&allocator, 6)
         .unwrap();
-    buffer::write_buffer(&indices, 0, &[0, 1, 2, 0, 1, 2]);
+    buffer::write(&indices, 0, &[0, 1, 2, 0, 1, 2]);
     let region = BufferRegion::from_buffer(&vertices).unwrap();
     assert!(region.raw_region().1.start > 0);
     assert!(region.subregion(0..region.len() + 1).is_err());

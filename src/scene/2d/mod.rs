@@ -136,7 +136,7 @@ impl AppScene for Scene2D
         {
             let camera = resources.read_resource::<Camera2D>();
             let buffer = resources.read_resource::<CamBuffer>();
-            backend::write_buffer(
+            backend::write(
                 &**buffer,
                 0,
                 &[camera.get_view_proj(resolution[0] as f32, resolution[1] as f32)],

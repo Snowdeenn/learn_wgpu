@@ -144,8 +144,8 @@ where
     let indices = buffer::index::<u32>(allocator, mesh.indices().len() as u64)
         .map_err(|e| RenderError::new("mesh indices", e.to_string()))?;
 
-    buffer::write_buffer(&vertices, 0, mesh.vertices());
-    buffer::write_buffer(&indices, 0, mesh.indices());
+    buffer::write(&vertices, 0, mesh.vertices());
+    buffer::write(&indices, 0, mesh.indices());
 
     Ok(Geometry
         {

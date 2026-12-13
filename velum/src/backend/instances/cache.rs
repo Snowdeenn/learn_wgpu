@@ -158,7 +158,7 @@ fn try_prepare_render_instances(
 
     crate::backend::metrics::upload((cache.staging.len() * size_of::<RenderInstance>()) as u64);
     let slot = &cache.slots[index];
-    buffer::write_buffer(&slot.buffer, 0, &cache.staging);
+    buffer::write(&slot.buffer, 0, &cache.staging);
     let group = slot.group.clone();
     // Each call before submission needs its own slot: queue writes precede all draws.
     cache.next += 1;

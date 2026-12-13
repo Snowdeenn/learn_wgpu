@@ -3,7 +3,7 @@ use velum::camera::Camera3d;
 use new_collection::Id;
 use super::render::CubeOperation;
 use velum::{
-    RenderData, backend::{self, PhaseId, buffer::{self, BufferRegion, Uniform}, pass::{self, PassTarget}}, geometry::{Mesh, Vertex3D, VertexFormat}, scene_renderer::PassId
+    RenderData, backend::{self, context, PhaseId, buffer::{self, BufferRegion, Uniform}, pass::{self, PassTarget}}, geometry::{Mesh, Vertex3D, VertexFormat}, scene_renderer::PassId
 };
 use crate::{core::Resources, scene::SceneResult};
 
@@ -239,12 +239,12 @@ pub fn setup_3d_scene(
         zfar:   100.0
     };
 
-    let allocator   = crate::backend::buffer::BufferAllocator::new(&crate::backend::context::context(None));
-    let cam_uniform = backend::buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
-    let transform   = backend::buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
+    let allocator   = buffer::BufferAllocator::new(&context::context(None));
+    let cam_uniform = buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
+    let transform   = buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
 
-    buffer::write_buffer(&cam_uniform, 0, &[cam.build_view_proj()]);
-    buffer::write_buffer(&transform, 0, &[Mat4::identity()]);
+    buffer::write(&cam_uniform, 0, &[cam.build_view_proj()]);
+    buffer::write(&transform, 0, &[Mat4::identity()]);
 
     let cam_buffer_region       = BufferRegion::from_buffer(&cam_uniform).unwrap();
     let transform_buffer_region = BufferRegion::from_buffer(&transform).unwrap();

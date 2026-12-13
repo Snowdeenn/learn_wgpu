@@ -122,7 +122,7 @@ impl InstanceStream
         let allocator = buffer::BufferAllocator::new(crate::backend::gpu(context)?.as_ref());
         let owner = buffer::allocate_in::<T, buffer::StorageVertex>(&allocator, count as u64)
             .map_err(|e| RenderError::new("instances", e.to_string()))?;
-        buffer::try_write_buffer(&owner, 0, values)
+        buffer::try_write(&owner, 0, values)
             .map_err(|e| RenderError::new("instances", e.to_string()))?;
         crate::backend::metrics::allocation();
         Ok(Self

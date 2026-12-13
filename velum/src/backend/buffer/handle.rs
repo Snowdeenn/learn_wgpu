@@ -64,15 +64,6 @@ impl<T, K: BufferKind> Buffer<T, K>
     }
 }
 
-impl<T: bytemuck::Pod, K: BufferKind> Buffer<T, K>
-{
-    /// Écrit des éléments à un offset exprimé en octets.
-
-    pub fn write(&self, offset: u64, values: &[T]) -> Result<(), WriteError>
-    {
-        try_write_buffer(self, offset, values)
-    }
-}
 
 impl<T, K: BindableBufferKind> Buffer<T, K>
 {

@@ -53,10 +53,10 @@ fn allocation_owners_devices_and_imports()
     assert!(region.validate_device(&gpu, wgpu::BufferUsages::UNIFORM).is_err());
     let clone = vertices.clone();
     drop(vertices);
-    clone.write(0, &[1, 2, 3, 4]).unwrap();
-    assert!(clone.write(4, &[1, 2, 3, 4]).is_err());
-    assert!(clone.write(1, &[1]).is_err());
-    assert!(clone.write(u64::MAX, &[1]).is_err());
+    buffer::write(&clone, 0, &[1, 2, 3, 4]);
+    assert!(buffer::try_write(&clone, 4, &[1, 2, 3, 4]).is_err());
+    assert!(buffer::try_write(&clone, 1, &[1]).is_err());
+    assert!(buffer::try_write(&clone, u64::MAX, &[1]).is_err());
     drop(clone);
     drop(region);
     assert_eq!(allocator.memory_stats().active_allocations, 1);
@@ -102,7 +102,7 @@ fn allocation_owners_devices_and_imports()
         let allocator = BufferAllocator::new(&local);
         buffer::uniform::<u32>(&allocator, 1).unwrap()
     };
-    survivor.write(0, &[7]).unwrap();
+    buffer::write(&survivor, 0, &[7]);
     let region = survivor.region().unwrap();
     drop(survivor);
     assert_eq!(region.len(), 4);
@@ -114,7 +114,7 @@ fn allocation_owners_devices_and_imports()
         buffer::uniform::<u32>(&BufferAllocator::new(&gpu), 1).unwrap()
     };
     drop(registered);
-    retained.write(0, &[9]).unwrap();
+    buffer::write(&retained, 0, &[9]);
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn pending_encoders_and_submissions_never_reuse_retired_storage()
     let gpu = Context::new(&adapter()).unwrap();
     let allocator = BufferAllocator::new(&gpu);
     let source = buffer::allocate_in::<u32, Readback>(&allocator, 4).unwrap();
-    source.write(0, &[11, 22, 33, 44]).unwrap();
+    buffer::write(&source, 0, &[11, 22, 33, 44]);
     let (raw, bytes) = source.raw_region();
     let output = gpu.device.create_buffer(&wgpu::BufferDescriptor
         {
@@ -146,11 +146,11 @@ fn pending_encoders_and_submissions_never_reuse_retired_storage()
 
     // Even an unsubmitted command buffer must keep its original bytes.
     let replacement = buffer::allocate_in::<u32, Readback>(&allocator, 4).unwrap();
-    replacement.write(0, &[99; 4]).unwrap();
+    buffer::write(&replacement, 0, &[99; 4]);
     gpu.queue.submit([first]);
     drop(replacement);
     let third = buffer::allocate_in::<u32, Readback>(&allocator, 4).unwrap();
-    third.write(0, &[88; 4]).unwrap();
+    buffer::write(&third, 0, &[88; 4]);
     drop(third);
     // The second encoder finishes after two generations of its page were retired.
     let second = second.finish();
