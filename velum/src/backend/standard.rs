@@ -5,7 +5,7 @@
 
 //! Ready-made Velum shape/sprite format, using the same objects as custom materials.
 use super::{
-    BindingResource, BindingSchema, BindingSet, BindingSetId, GeometryId, InstanceBinding,
+    BindingResource, BindingSchema, BindingSet, BindingSetId, Geometry, InstanceBinding,
     InstanceStream, Material, MaterialId, PipelineDescriptor, PipelineId, RenderError,
     RenderObject, RenderResult, bindings, object::RenderPhase,
 };
@@ -240,7 +240,7 @@ pub fn submit_shapes<T: ShapeInstance>(
         {
             let geometry = crate::backend::shape::geometry(instance.mesh())
                 .ok_or_else(|| RenderError::new("shapes", "missing mesh"))?;
-            let mut object = RenderObject::new(geometry.id(), material)
+            let mut object = RenderObject::new(geometry, material)
                 .with_instances(stream.clone(), i as u32..i as u32 + 1);
             object.phase    = phase.id;
             object.sort_key = instance.sort_key();
@@ -255,15 +255,12 @@ pub fn submit_shapes<T: ShapeInstance>(
 }
 pub fn submit_sprites<T: SpriteInstance>(
     instances: &[T],
-    geometry: GeometryId,
+    geometry: std::sync::Arc<Geometry>,
     binding: InstanceBinding,
     phase: &mut RenderPhase,
     mut material: impl FnMut(&Sprite) -> RenderResult<MaterialId>,
 ) -> RenderResult<()>
 {
-    let context = super::geometry::get(geometry)
-        .ok_or_else(|| RenderError::new("sprites", "missing geometry"))?
-        .context;
     let mut pending = vec![];
     for chunk in instances.chunks(max_instances())
     {
@@ -271,10 +268,21 @@ pub fn submit_sprites<T: SpriteInstance>(
             .iter()
             .map(resolve_sprite)
             .collect::<RenderResult<Vec<_>>>()?;
-        let stream = InstanceStream::upload_as(context, &data, binding.clone())?;
+        let mut streams = std::collections::HashMap::new();
         for (i, instance) in chunk.iter().enumerate()
         {
-            let mut object = RenderObject::new(geometry, material(instance.sprite())?)
+            let material = material(instance.sprite())?;
+            let context = super::material::get(material)
+                .and_then(|m| super::pipeline::get(m.context.id()))
+                .ok_or_else(|| RenderError::new("sprites", "missing material/pipeline"))?
+                .description.gpu_context;
+            let stream = match streams.entry(context)
+            {
+                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::hash_map::Entry::Vacant(entry) =>
+                    entry.insert(InstanceStream::upload_as(context, &data, binding.clone())?),
+            };
+            let mut object = RenderObject::new(geometry.clone(), material)
                 .with_instances(stream.clone(), i as u32..i as u32 + 1);
             object.phase    = phase.id;
             object.sort_key = instance.sort_key();

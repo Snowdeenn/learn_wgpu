@@ -13,7 +13,7 @@
 //!     SortPolicy,
 //! };
 //!
-//! let geometry = Geometry::generated(None, 0..3);
+//! let geometry = Geometry::generated( 0..3);
 //! let phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
 //! ```
 
@@ -54,7 +54,7 @@ pub use bindings::{
     BindingEntry, BindingResource, BindingSchema, BindingSet, BindingSetId, BindingUse, GroupSchema,
 };
 pub use buffer::BufferRegion;
-pub use geometry::{Geometry, GeometryId, IndexBuffer, VertexBuffer};
+pub use geometry::{Geometry, IndexBuffer, VertexBuffer};
 pub use instances::{GpuInstance, InstanceBinding, InstanceSource, InstanceStream, ObjectInstance};
 pub use material::{Material, MaterialId};
 pub use object::{PhaseId, PhaseOperation, RenderObject, RenderPhase};

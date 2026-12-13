@@ -21,32 +21,36 @@ texte et composition dans un même planning Velum. Il n'ouvre pas de fenêtre.
 `cargo run --example custom_instances` montre des objets CPU applicatifs
 avec un payload GPU de 32 octets et un binding au groupe 3, binding 7.
 
-Les nouvelles fonctions de création retournent `Result<OwnedResource<Id>>`.
+Les fonctions de création des matériaux et pipelines retournent `Result<OwnedResource<Id>>`.
 Conserver le propriétaire ou appeler `share()` pour partager entre scènes.
 Les IDs seuls ne retiennent aucune ressource. Les registres sont générationnels.
 
 ```rust
 use velum::backend::{
-    geometry::{self, Geometry},
+    geometry::Geometry,
     material::{self, Material},
     object::RenderObject,
 };
 
 // Après initialisation du contexte GPU et création du contexte de pipeline :
-let geometry = geometry::try_register(Geometry::generated(None, 0..3))?;
+let geometry = std::sync::Arc::new(Geometry::generated(0..3));
 let material = material::try_register(Material {
     context: pipeline.share(),
     bindings: vec![],
 })?;
-let object = RenderObject::new(geometry.id(), material.id());
+let object = RenderObject::new(geometry.clone(), material.id());
 ```
 
 Les géométries comportent des vertex buffers à slots explicites, des régions,
 un index buffer optionnel (`Uint16` ou `Uint32`), une plage et un `base_vertex`.
 `Geometry::generated` représente les sommets produits par le shader.
-`backend::geometry::try_mesh` utilise le format `velum::geometry::mesh::Vertex`.
+`backend::geometry::from_mesh(&allocator, &mesh)` construit une géométrie avec
+un `BufferAllocator` explicite et le format de vertex du mesh.
 L'enregistrement historique d'un mesh prépare aussi cette géométrie ;
-`backend::shape::geometry(id)` en fournit un propriétaire partagé.
+`backend::shape::geometry(id)` en fournit un `Arc<Geometry>`.
+Les géométries ne passent plus par un registre : les objets partagent leur `Arc`,
+qui conserve les allocations. `validate_for(&context)` vérifie la compatibilité
+des buffers avec le device ; la préparation du dessin utilise le contexte du pipeline.
 
 `Buffer::region()` et `BufferRegion::from_buffer(&buffer)` partagent le bail de l’allocation typée. `subregion` reçoit une
 plage **relative à l'allocation**, vérifiée avant toute liaison. Le dessin

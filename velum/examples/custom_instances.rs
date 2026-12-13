@@ -5,8 +5,8 @@
 
 //! Application CPU objects and a custom GPU format, without `RenderInstance`.
 use velum::backend::{
-    Geometry, GeometryId, InstanceBinding, InstanceSource, MaterialId, ObjectInstance, PhaseId,
-    SortPolicy, bindings, context, geometry,
+    Geometry, InstanceBinding, InstanceSource, MaterialId, ObjectInstance, PhaseId,
+    SortPolicy, bindings, context,
     instances::{self, Instance},
     object::{self, RenderPhase},
     pass,
@@ -22,7 +22,7 @@ struct Payload {
 }
 struct Body
 {
-    geometry: GeometryId,
+    geometry: std::sync::Arc<Geometry>,
     material: MaterialId,
     payload:  Payload,
 }
@@ -47,9 +47,9 @@ impl InstanceSource for Body
 }
 impl ObjectInstance for Body
 {
-    fn geometry(&self) -> GeometryId
+    fn geometry(&self) -> std::sync::Arc<Geometry>
     {
-        self.geometry
+        self.geometry.clone()
     }
     fn material(&self) -> MaterialId
     {
@@ -90,11 +90,11 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
     }?
         .share();
     let material = velum::try_material! {context:pipeline_context,bindings:[]}?;
-    let geometry = geometry::try_register(Geometry::generated(None, 0..3))?;
+    let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let objects = [
         Body
     {
-        geometry: geometry.id(),
+        geometry: geometry.clone(),
         material: material.id(),
         payload: Payload
         {
@@ -104,7 +104,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
     },
         Body
     {
-        geometry: geometry.id(),
+        geometry: geometry.clone(),
         material: material.id(),
         payload: Payload
         {

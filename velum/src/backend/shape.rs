@@ -11,7 +11,8 @@
 
 use crate::backend::DrawSortKey;
 use crate::core::ResourceHandle;
-use crate::core::{OwnedResource, SharedResource};
+use crate::core::OwnedResource;
+use std::sync::Arc;
 use std::ops::Range;
 use std::sync::{OnceLock, RwLock};
 
@@ -29,7 +30,7 @@ pub struct MeshResource
     vertices:    BufferRegion,
     indices:     Buffer<u32, Index>,
     index_count: u32,
-    geometry:    SharedResource<super::GeometryId>,
+    geometry:    Arc<super::Geometry>,
 }
 
 static MESHES: OnceLock<RwLock<Arena<MeshResource>>> = OnceLock::new();
@@ -99,9 +100,8 @@ where
     buffer::write_buffer(&indices, 0, mesh.indices());
 
     let vertices = BufferRegion::from_buffer(&vertices).expect("Valid mesh allocation");
-    let geometry = super::geometry::try_register(super::Geometry
+    let geometry = Arc::new(super::Geometry
         {
-            context: context_id,
             vertices: vec![super::VertexBuffer {
                 slot: 0,
                 region: vertices.clone(),
@@ -114,9 +114,7 @@ where
                 }),
             elements:    0..index_count,
             base_vertex: 0,
-        })
-        .expect("Valid mesh geometry")
-        .share();
+        });
     let id = MESHES
         .get_or_init(Default::default)
         .write()
@@ -132,7 +130,7 @@ where
 }
 
 /// Shared geometry for both the historical shape API and described materials.
-pub fn geometry(id: Id<MeshResource>) -> Option<SharedResource<super::GeometryId>>
+pub fn geometry(id: Id<MeshResource>) -> Option<Arc<super::Geometry>>
 {
     Some(MESHES.get()?.read().unwrap().get(id)?.geometry.clone())
 }

@@ -11,13 +11,11 @@
 
 use super::{
     RenderError, RenderResult,
-    storage::{self, ResourceId},
 };
 use crate::{backend::{
-    buffer::{self, BufferRegion},
-    context::ContextId,
+    buffer::{self, BufferAllocator, BufferRegion},
+    context::Context,
 }, geometry::VertexFormat};
-use crate::OwnedResource;
 use std::ops::Range;
 
 #[derive(Clone)]
@@ -35,33 +33,27 @@ pub struct IndexBuffer
 #[derive(Clone)]
 pub struct Geometry
 {
-    pub context:     Option<ContextId>,
     pub vertices:    Vec<VertexBuffer>,
     pub indices:     Option<IndexBuffer>,
     pub elements:    Range<u32>,
     pub base_vertex: i32,
 }
-pub type GeometryId = ResourceId<Geometry>;
-storage::stored!(Geometry);
-pub use storage::{get, remove};
 
 impl Geometry
 {
-    pub fn generated(context: Option<ContextId>, elements: Range<u32>) -> Self
+    pub fn generated(elements: Range<u32>) -> Self
     {
         Self
         {
-            context,
             vertices: vec![],
             indices:  None,
             elements,
             base_vertex: 0,
         }
     }
-    pub fn validate(&self) -> RenderResult<()>
+    pub fn validate_for(&self, context: &Context) -> RenderResult<()>
     {
-        let gpu    = super::gpu(self.context)?;
-        let device = &gpu.device;
+        let device = &context.device;
         if self.elements.start > self.elements.end
         {
             return Err(RenderError::new("geometry", "reversed element range"));
@@ -71,7 +63,7 @@ impl Geometry
         {
             vertex
                 .region
-                .validate_device(&gpu, wgpu::BufferUsages::VERTEX)?;
+                .validate_device(context, wgpu::BufferUsages::VERTEX)?;
             if vertex.slot >= device.limits().max_vertex_buffers
                 || !slots.insert(vertex.slot)
                 || vertex.region.bytes.start % 4 != 0
@@ -86,7 +78,7 @@ impl Geometry
         {
             index
                 .region
-                .validate_device(&gpu, wgpu::BufferUsages::INDEX)?;
+                .validate_device(context, wgpu::BufferUsages::INDEX)?;
             let stride = match index.format
             {
                 wgpu::IndexFormat::Uint16 => 2,
@@ -111,26 +103,26 @@ impl Geometry
         Ok(())
     }
 }
-pub fn try_register(geometry: Geometry) -> RenderResult<OwnedResource<GeometryId>>
+
+pub fn from_regions(
+    vertices: Vec<VertexBuffer>,
+    indices: Option<IndexBuffer>,
+    elements: Range<u32>,
+    base_vertex: i32,
+) -> Geometry
 {
-    geometry.validate()?;
-    Ok(storage::insert(geometry))
-}
-pub fn try_update(id: GeometryId, geometry: Geometry) -> RenderResult<()>
-{
-    geometry.validate()?;
-    if !storage::replace(id, geometry)
+    Geometry
     {
-        return Err(RenderError::new("geometry", "missing resource"));
+        vertices,
+        indices,
+        elements,
+        base_vertex
     }
-    Ok(())
 }
 
+
 /// Meshes use Velum's established vertex format, shared by sprites and tessellation.
-pub fn try_mesh<V>(
-    context: Option<ContextId>,
-    mesh: &crate::geometry::Mesh<V>
-) -> RenderResult<OwnedResource<GeometryId>>
+pub fn from_mesh<V>(allocator: &BufferAllocator, mesh: &crate::geometry::Mesh<V>) -> RenderResult<Geometry>
 where
     V: bytemuck::Pod + bytemuck::Zeroable + Send + Sync + VertexFormat
 {
@@ -146,18 +138,17 @@ where
                 "empty mesh or invalid vertex index",
             ));
     }
-    let allocator = buffer::BufferAllocator::new(super::gpu(context)?.as_ref());
-    let vertices = buffer::allocate_in::<V, buffer::Vertex>(&allocator,
-        mesh.vertices().len() as u64,
-    )
+    let vertices = buffer::vertex::<V>(allocator, mesh.vertices().len() as u64)
         .map_err(|e| RenderError::new("mesh vertices", e.to_string()))?;
-    let indices = buffer::allocate_in::<u32, buffer::Index>(&allocator, mesh.indices().len() as u64)
+
+    let indices = buffer::index::<u32>(allocator, mesh.indices().len() as u64)
         .map_err(|e| RenderError::new("mesh indices", e.to_string()))?;
+
     buffer::write_buffer(&vertices, 0, mesh.vertices());
     buffer::write_buffer(&indices, 0, mesh.indices());
-    try_register(Geometry
+
+    Ok(Geometry
         {
-            context,
             vertices: vec![VertexBuffer {
             slot: 0,
             region: BufferRegion::from_buffer(&vertices)?,

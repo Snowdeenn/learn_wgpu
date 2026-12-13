@@ -82,7 +82,7 @@ d'instances, bindings et clé de tri. Le chemin historique `DrawCommand` est sup
 ```rust
 use velum::backend::{RenderPhase, RenderObject, PhaseId, SortPolicy};
 let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::BackToFront);
-let mut object = RenderObject::new(geometry_id, material_id);
+let mut object = RenderObject::new(geometry.clone(), material_id);
 object.phase = phase.id;
 phase.push(object);
 phase.execute(pass)?;

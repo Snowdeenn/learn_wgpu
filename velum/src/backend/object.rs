@@ -10,7 +10,7 @@
 //! avec la transparence et les contraintes d’ordre du contenu.
 
 use super::{
-    BindingUse, Geometry, GeometryId, InstanceBinding, InstanceStream, Material, MaterialId,
+    BindingUse, Geometry, InstanceBinding, InstanceStream, Material, MaterialId,
     RenderError, RenderResult,
     bindings::{self, BindingResource, BindingSet, ResolvedGroup},
     material::{self},
@@ -34,7 +34,7 @@ impl PhaseId
 #[derive(Clone)]
 pub struct RenderObject
 {
-    pub geometry:        GeometryId,
+    pub geometry:        Arc<Geometry>,
     pub material:        MaterialId,
     pub instances:       Range<u32>,
     pub instance_stream: Option<InstanceStream>,
@@ -44,7 +44,7 @@ pub struct RenderObject
 }
 impl RenderObject
 {
-    pub fn new(geometry: GeometryId, material: MaterialId) -> Self
+    pub fn new(geometry: Arc<Geometry>, material: MaterialId) -> Self
     {
         Self
         {
@@ -65,8 +65,7 @@ impl RenderObject
     }
     fn compatible(&self, other: &Self) -> bool
     {
-        self.geometry
-        == other.geometry
+        Arc::ptr_eq(&self.geometry, &other.geometry)
         && self.material
         == other.material
         && self.phase
@@ -123,18 +122,13 @@ pub fn prepare(object: &RenderObject, common: &[BindingUse]) -> RenderResult<Pre
 }
 fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<PreparedDraw>
 {
-    let geometry = super::geometry::get(object.geometry)
-        .ok_or_else(|| RenderError::new("render object", "missing geometry"))?;
+    let geometry = object.geometry.clone();
     let material = material::get(object.material)
         .ok_or_else(|| RenderError::new("render object", "missing material"))?;
     let context = super::pipeline::get(material.context.id())
         .ok_or_else(|| RenderError::new("render object", "missing pipeline context"))?;
     let desc = &context.description;
-    if geometry.context != desc.gpu_context
-    {
-        return Err(RenderError::new("render object", "GPU context mismatch"));
-    }
-    geometry.validate()?;
+    geometry.validate_for(super::gpu(desc.gpu_context)?.as_ref())?;
     if object.instances.start > object.instances.end
     {
         return Err(RenderError::new("render object", "reversed instance range"));

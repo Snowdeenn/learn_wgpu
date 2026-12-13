@@ -23,7 +23,7 @@ pub trait InstanceSource: Instance
 }
 pub trait ObjectInstance: InstanceSource
 {
-    fn geometry(&self) -> crate::backend::GeometryId;
+    fn geometry(&self) -> std::sync::Arc<crate::backend::Geometry>;
     fn material(&self) -> crate::backend::MaterialId;
     fn sort_key(&self) -> crate::backend::DrawSortKey
     {

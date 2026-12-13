@@ -85,19 +85,16 @@ fn allocation_owners_devices_and_imports()
     let vertex = buffer::vertex::<u32>(&allocator, 4).unwrap();
     let geometry = velum::backend::geometry::Geometry
     {
-        context: Some(registered.id()),
         vertices: vec![velum::backend::VertexBuffer { slot: 0, region: vertex.region().unwrap() }],
         indices: Some(velum::backend::IndexBuffer { region: indices.region().unwrap(), format: wgpu::IndexFormat::Uint32 }),
         elements: 0..4,
         base_vertex: 0,
     };
-    geometry.validate().unwrap();
+    geometry.validate_for(&gpu).unwrap();
     let uniform = buffer::uniform::<u32>(&allocator, 1).unwrap();
     assert!(velum::try_bind_group! { context_id: Some(registered.id()), wgpu::ShaderStages::VERTEX => uniform }.is_ok());
     assert!(velum::try_bind_group! { context_id: Some(foreign_id.id()), wgpu::ShaderStages::VERTEX => uniform }.is_err());
-    let mut invalid = geometry.clone();
-    invalid.context = Some(foreign_id.id());
-    assert!(invalid.validate().is_err());
+    assert!(geometry.validate_for(&foreign).is_err());
 
     // Aucun registre : l'allocation conserve seule l'allocateur et le contexte.
     let survivor = {

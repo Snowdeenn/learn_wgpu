@@ -236,10 +236,10 @@ fn unified_context_defaults_materials_and_direct_drawing()
     drop(pipeline_owner);
     drop(default);
     assert!(pipeline::get(pipeline_id).is_some());
-    let geometry = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
+    let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let stream   = InstanceStream::upload(None, &[Tint([1.; 4])]).unwrap();
     let object =
-        RenderObject::new(geometry.id(), material.id()).with_instances(stream.clone(), 0..1);
+        RenderObject::new(geometry.clone(), material.id()).with_instances(stream.clone(), 0..1);
     let output    = output(4, 4);
     let expected  = [64, 128, 255, 255];
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
@@ -332,12 +332,10 @@ fn custom_instances_and_ownership()
         velum::try_material! { context: template.clone(), bindings: [multiplier.clone()] }
             .unwrap()
             .share();
-    let geometry = geometry::try_register(Geometry::generated(None, 0..3))
-        .unwrap()
-        .share();
+    let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let stream =
         InstanceStream::upload(None, &[Tint([1., 0., 0., 1.]), Tint([0., 1., 0., 1.])]).unwrap();
-    let object      = RenderObject::new(geometry.id(), material.id()).with_instances(stream, 1..2);
+    let object      = RenderObject::new(geometry.clone(), material.id()).with_instances(stream, 1..2);
     let mut invalid = object.clone();
     invalid.instances = 0..3;
     assert!(object::prepare(&invalid, &[]).is_err());
@@ -380,11 +378,9 @@ fn custom_instances_and_ownership()
             })
             .unwrap()
             .share();
-        let owned_geometry = geometry::try_register(Geometry::generated(None, 0..3))
-            .unwrap()
-            .share();
+        let owned_geometry = std::sync::Arc::new(Geometry::generated(0..3));
         let mid       = owned_material.id();
-        let gid       = owned_geometry.id();
+        let gid       = std::sync::Arc::downgrade(&owned_geometry);
         let mut velum = Velum::new();
         let scene = ||
         {
@@ -410,10 +406,10 @@ fn custom_instances_and_ownership()
         };
         velum.remove_scene(first).unwrap();
         assert!(material::get(mid).is_some());
-        assert!(geometry::get(gid).is_some());
+        assert!(gid.upgrade().is_some());
         velum.remove_scene(last).unwrap();
         assert!(material::get(mid).is_none());
-        assert!(geometry::get(gid).is_none());
+        assert!(gid.upgrade().is_none());
     }
     let stale = material.id();
     drop(material);
@@ -440,7 +436,10 @@ fn sprite_kinds_and_stable_blending()
     cameras
         .update(&velum::camera::Camera2D::new(), [4, 4], 1.)
         .unwrap();
-    let geometry = geometry::try_mesh(None, &velum::geometry::create_rect_vertices().0).unwrap();
+    let geometry = std::sync::Arc::new(geometry::from_mesh(
+        &buffer::BufferAllocator::new(&context::context(None)),
+        &velum::geometry::create_rect_vertices().0,
+    ).unwrap());
     let output   = output(4, 4);
     for kind in 0..3
     {
@@ -580,7 +579,7 @@ fn sprite_kinds_and_stable_blending()
         phase.common = vec![cameras.world_bindings.id().into()];
         standard::submit_sprites(
             &instances,
-            geometry.id(),
+            geometry.clone(),
             slots.instance_binding(),
             &mut phase,
             |_| Ok(material.id()),
@@ -601,7 +600,7 @@ fn sprite_kinds_and_stable_blending()
             }, 0, false);
         let direct_pipeline = pipeline::try_register(direct_desc, vec![direct_cameras.world_bindings.clone()]).unwrap();
         let direct_context  = pipeline::get(direct_pipeline.id()).unwrap();
-        let mesh            = geometry::get(geometry.id()).unwrap();
+        let mesh            = geometry.clone();
         let mut frame       = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
         {
             let (encoder, view) = frame.render_parts();
@@ -681,7 +680,7 @@ fn sprite_kinds_and_stable_blending()
             bindings: vec![set],
         })
         .unwrap();
-    let geometry = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
+    let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let stream = InstanceStream::upload(
         None,
         &[
@@ -701,7 +700,7 @@ fn sprite_kinds_and_stable_blending()
         let mut phase = RenderPhase::new(PhaseId::OPAQUE, policy);
         for i in 0..3
         {
-            let mut object = RenderObject::new(geometry.id(), material.id())
+            let mut object = RenderObject::new(geometry.clone(), material.id())
                 .with_instances(stream.clone(), i..i + 1);
             object.sort_key = DrawSortKey
             {
@@ -759,7 +758,7 @@ fn frame_leases_and_contexts()
             bindings: vec![set],
         })
         .unwrap();
-    let geometry  = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
+    let geometry  = std::sync::Arc::new(Geometry::generated(0..3));
     let output    = output(4, 4);
     let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
     let mut first = None;
@@ -779,7 +778,7 @@ fn frame_leases_and_contexts()
             first = Some(region);
         }
         let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
-        phase.push(RenderObject::new(geometry.id(), material.id()).with_instances(stream, 0..1));
+        phase.push(RenderObject::new(geometry.clone(), material.id()).with_instances(stream, 0..1));
         let (encoder, view) = frame.render_parts();
         let mut pass = pass::RenderPassBuilder::new()
             .with_color_attachment(view, |a|
@@ -827,7 +826,7 @@ fn frame_leases_and_contexts()
             bindings: vec![],
         })
         .unwrap();
-    let geometry = geometry::try_register(Geometry::generated(Some(ctx.id()), 0..3)).unwrap();
+    let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let mut frame =
         OffscreenFrame::new(Some(ctx.id()), output.create_view(&Default::default())).unwrap();
     {
@@ -839,7 +838,7 @@ fn frame_leases_and_contexts()
             })
             .begin(encoder);
         object::draw(
-            &RenderObject::new(geometry.id(), material.id()),
+            &RenderObject::new(geometry.clone(), material.id()),
             &[],
             &mut pass,
         )
@@ -898,13 +897,13 @@ fn frame_leases_and_contexts()
     assert!(buffer::try_write_buffer(&buffer, 4, &[1, 2, 3, 4]).is_err());
     let region = BufferRegion::from_buffer(&buffer).unwrap();
     assert!(
-        geometry::try_register(Geometry {
-            context: None,
+        std::sync::Arc::new(Geometry {
             vertices: vec![VertexBuffer { slot: 0, region }],
             indices: None,
             elements: 0..1,
             base_vertex: 0
         })
+        .validate_for(&context::context(None))
         .is_err()
     );
     let stale = ctx.id();
@@ -1045,8 +1044,8 @@ fn graphics_dynamic_offsets()
             bindings: vec![],
         })
         .unwrap();
-    let geometry   = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
-    let mut object = RenderObject::new(geometry.id(), material.id());
+    let geometry   = std::sync::Arc::new(Geometry::generated(0..3));
+    let mut object = RenderObject::new(geometry.clone(), material.id());
     object
         .bindings
         .push(BindingUse::from(set.id()).with_offsets(vec![alignment as u32]));
@@ -1072,9 +1071,8 @@ fn geometry_regions_and_vertex_instances()
     let region = BufferRegion::from_buffer(&vertices).unwrap();
     assert!(region.raw_region().1.start > 0);
     assert!(region.subregion(0..region.len() + 1).is_err());
-    let geometry = geometry::try_register(Geometry
+    let geometry = std::sync::Arc::new(Geometry
         {
-            context:  None,
             vertices: vec![VertexBuffer { slot: 2, region }],
             indices: Some(IndexBuffer
                 {
@@ -1083,8 +1081,7 @@ fn geometry_regions_and_vertex_instances()
                 }),
             elements:    3..6,
             base_vertex: 0,
-        })
-        .unwrap();
+        });
     let shader = velum::backend::try_shader(None, "vertex instances", r#"
 struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
 @vertex fn vs_main(@location(4) p:vec2f, @location(8) color:vec4f)->Out {return Out(vec4f(p,0.,1.),color);}
@@ -1130,16 +1127,16 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         },
     )
         .unwrap();
-    let object    = RenderObject::new(geometry.id(), material.id()).with_instances(stream, 0..1);
+    let object    = RenderObject::new(geometry.clone(), material.id()).with_instances(stream, 0..1);
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     phase.push(object);
     let texture = output(4, 4);
     render(&texture, phase);
     assert_eq!(pixel(&texture), [0, 0, 255, 255]);
-    let mut invalid = geometry::get(geometry.id()).unwrap().as_ref().clone();
+    let mut invalid = geometry.as_ref().clone();
     invalid.elements = 0..7;
-    assert!(geometry::try_update(geometry.id(), invalid).is_err());
-    assert_eq!(geometry::get(geometry.id()).unwrap().elements, 3..6);
+    assert!(invalid.validate_for(&context::context(None)).is_err());
+    assert_eq!(geometry.elements, 3..6);
 }
 
 fn standard_materials_particles_and_cameras()
@@ -1152,14 +1149,14 @@ fn standard_materials_particles_and_cameras()
     let mesh_3d     = shape::register(None, mesh_3d);
     let geometry_2d = shape::geometry(mesh_2d.id()).unwrap();
     let geometry_3d = shape::geometry(mesh_3d.id()).unwrap();
-    assert_eq!(geometry::get(geometry_2d.id()).unwrap().vertices[0].region.len(),
+    assert_eq!(geometry_2d.vertices[0].region.len(),
         3 * std::mem::size_of::<velum::geometry::Vertex2D>() as u64);
-    assert_eq!(geometry::get(geometry_3d.id()).unwrap().vertices[0].region.len(),
+    assert_eq!(geometry_3d.vertices[0].region.len(),
         3 * std::mem::size_of::<velum::geometry::Vertex3D>() as u64);
     let id_3d = mesh_3d.id();
     drop(mesh_3d);
     assert!(shape::geometry(id_3d).is_none());
-    geometry::get(geometry_3d.id()).unwrap().validate().unwrap();
+    geometry_3d.validate_for(&context::context(None)).unwrap();
     drop((mesh_2d, geometry_2d, geometry_3d));
 
     let slots = standard::Slots
@@ -1285,7 +1282,7 @@ fn target_revisions()
             bindings: vec![set],
         })
         .unwrap();
-    let geometry = geometry::try_register(Geometry::generated(None, 0..3)).unwrap();
+    let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let texture  = output(4, 4);
     for (size, color) in [(2, [255, 0, 0, 255]), (4, [0, 255, 0, 255])]
     {
@@ -1304,7 +1301,7 @@ fn target_revisions()
             raw.texture().as_raw().size(),
         );
         let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
-        phase.push(RenderObject::new(geometry.id(), material.id()));
+        phase.push(RenderObject::new(geometry.clone(), material.id()));
         render(&texture, phase);
         assert_eq!(pixel(&texture), color);
     }

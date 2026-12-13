@@ -3,7 +3,7 @@ use velum::camera::Camera3d;
 use new_collection::Id;
 use super::render::CubeOperation;
 use velum::{
-    OwnedResource, RenderData, ResourceHandle, backend::{self, PhaseId, buffer::{self, BufferRegion, Uniform}, pass::{self, PassTarget}}, geometry::{Mesh, Vertex3D, VertexFormat}, scene_renderer::PassId
+    RenderData, backend::{self, PhaseId, buffer::{self, BufferRegion, Uniform}, pass::{self, PassTarget}}, geometry::{Mesh, Vertex3D, VertexFormat}, scene_renderer::PassId
 };
 use crate::{core::Resources, scene::SceneResult};
 
@@ -224,8 +224,9 @@ pub fn setup_3d_scene(
         cube_mesh.push_triangle(base, base + 2, base + 3);
     }
 
-    let cube_geo = backend::geometry::try_mesh(None, &cube_mesh).unwrap();
-    let cube_geo = keep(&mut data, cube_geo);
+    let allocator = buffer::BufferAllocator::new(&backend::context::context(None));
+    let cube_geo = backend::geometry::from_mesh(&allocator, &cube_mesh).unwrap();
+    let cube_geo = std::sync::Arc::new(cube_geo);
 
     let cam = Camera3d
     {
@@ -350,11 +351,4 @@ pub fn setup_3d_scene(
         });
 
     Ok(())
-}
-
-fn keep<H: ResourceHandle>(data: &mut RenderData, owner: OwnedResource<H>) -> H
-{
-    let id = owner.id();
-    data.insert(owner);
-    id
 }

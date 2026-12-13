@@ -17,7 +17,7 @@ crate::define_render_operation! {
     Scene {
         mode: crate::api::scene::RenderDataId<ScenePipeline>,
         materials: SceneMaterials,
-        geometry: backend::GeometryId,
+        geometry: std::sync::Arc<backend::Geometry>,
         instances: crate::api::scene::RenderDataId<InstanceData>,
         phase: RenderPhase,
     }
@@ -32,7 +32,7 @@ crate::define_render_operation! {
                 instances, this.materials.mesh, binding, &mut this.phase,
             )?,
             ScenePipeline::Texture => standard::submit_sprites(
-                instances, this.geometry, binding, &mut this.phase,
+                instances, this.geometry.clone(), binding, &mut this.phase,
                 |sprite| {
                     let texture = match sprite {
                         Sprite::Separate { texture, .. }
@@ -53,7 +53,7 @@ crate::define_render_operation! {
 crate::define_render_operation! {
     Particle {
         pipelines: ScenePipelines,
-        geometry: backend::GeometryId,
+        geometry: std::sync::Arc<backend::Geometry>,
     }
 
     execute(this, pass, _frame) {
@@ -77,8 +77,7 @@ crate::define_render_operation! {
             }
         });
         draw_result?;
-        let geometry = backend::geometry::get(this.geometry)
-            .ok_or_else(|| backend::RenderError::new("particles", "missing quad geometry"))?;
+        let geometry = &this.geometry;
         for vertex in &geometry.vertices {
             let (buffer, range) = vertex.region.raw_region();
             pass.set_vertex_buffer(vertex.slot, buffer.slice(range));

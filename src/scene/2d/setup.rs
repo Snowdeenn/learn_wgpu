@@ -351,9 +351,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         mesh:    mesh_material,
         sprites: sprite_materials,
     };
-    let geometry    = backend::shape::geometry(rectangle).expect("Registered quad");
-    let geometry_id = geometry.id();
-    data.insert(geometry);
+    let geometry = backend::shape::geometry(rectangle).expect("Registered quad");
 
     resources.insert(CamBuffer(cam_buff));
     resources.insert(cam);
@@ -451,7 +449,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         ),
         mode,
         materials,
-        geometry:  geometry_id,
+        geometry:  geometry.clone(),
         instances: instances,
     };
 
@@ -464,7 +462,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     let particle_op = ParticleOperation
     {
         pipelines: particle_pipelines,
-        geometry:  geometry_id,
+        geometry:  geometry.clone(),
     };
 
     let composition_op = CompositionOperation
