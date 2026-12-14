@@ -78,7 +78,7 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order()
 #[test]
 fn global_resource_handles_support_ownership()
 {
-    use velum::backend::{binding_set, buffer, pipeline, shape, target, text, texture};
+    use velum::backend::{bindings, buffer, pipeline, shape, target, text, texture};
     use velum::core::ResourceHandle;
     fn supports<H: ResourceHandle>()
     {
@@ -90,7 +90,7 @@ fn global_resource_handles_support_ownership()
     owned::<texture::TextureView>();
     supports::<new_collection::Id<shape::MeshResource>>();
     supports::<target::RenderTargetId>();
-    supports::<binding_set::TextureBindingSetId>();
+    owned::<bindings::BindingSet>();
     supports::<text::TextId>();
     supports::<pipeline::PipelineId>();
     fn owns_allocation<T: Clone + Send + Sync>()

@@ -93,11 +93,10 @@ modifier la luminositÃ© mÃªme sans Ã©talement.
 
 ## Bindings et resize
 
-`binding_set::update(id, entries)` remplace les entrÃ©es d'un ensemble en gardant
-son ID : les opÃ©rations peuvent conserver leurs handles sans Ãªtre reconstruites.
-`binding_set::group` rafraÃ®chit ensuite les vues si les rÃ©visions changent.
-Un effet qui change de source peut reconstruire son binding dans prepare,
-uniquement lorsque le raccord change.
+`BindingSet::replace_entries(entries)` valide puis remplace les ressources partagées.
+Les opérations conservent un clone du même set et observent le changement de source.
+La résolution dans `bindings.rs` récupère la texture actuelle des render targets à
+chaque préparation : les redimensionnements ne laissent pas de vue périmée.
 
 ## Validation : portÃ©e et limites
 

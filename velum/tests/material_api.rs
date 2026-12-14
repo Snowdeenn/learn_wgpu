@@ -70,7 +70,7 @@ fn schemas_keep_sparse_locations_and_reject_conflicts()
 fn fallible_construction_never_requires_a_default_context()
 {
     assert!(velum::backend::try_shader(None, "missing GPU", "").is_err());
-    assert!(velum::try_binding_set! {context: None, group: 3, entries: []}.is_err());
+    assert!(velum::try_binding_set! {group: 3, entries: []}.is_err());
 }
 
 #[test]

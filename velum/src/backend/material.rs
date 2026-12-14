@@ -9,7 +9,7 @@
 //! et leurs ressources. Conserver les propriétaires des ressources référencées.
 
 use super::{
-    BindingSetId, RenderError, RenderResult,
+    BindingSet, RenderError, RenderResult,
     pipeline::{self, PipelineId},
     storage::{self, ResourceId},
 };
@@ -22,7 +22,7 @@ pub struct Material
     pub context: SharedResource<PipelineId>,
     /// Parameters are persistent uniform bindings, created with `BindingResource::uniform`.
 
-    pub bindings: Vec<SharedResource<BindingSetId>>,
+    pub bindings: Vec<BindingSet>,
 }
 pub type MaterialId = ResourceId<Material>;
 storage::stored!(Material);

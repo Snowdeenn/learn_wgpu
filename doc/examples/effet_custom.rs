@@ -56,7 +56,7 @@ impl OverlayEffect
                 CompositionOperation
                 {
                     pipeline: composition.pipeline.id(),
-                    source:   composition.source.id(),
+                    source:   composition.source.clone(),
                 },
                 true,
             ));

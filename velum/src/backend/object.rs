@@ -12,7 +12,7 @@
 use super::{
     BindingUse, Geometry, InstanceBinding, InstanceStream, Material, MaterialId,
     RenderError, RenderResult,
-    bindings::{self, BindingResource, BindingSet, ResolvedGroup},
+    bindings::{self, BindingResource, ResolvedGroup},
     material::{self},
     pipeline::PipelineContext,
 };
@@ -75,11 +75,11 @@ impl RenderObject
         && self
             .bindings
             .iter()
-            .map(|b| (b.set, &b.dynamic_offsets, b.replace))
+            .map(|b| (&b.set, &b.dynamic_offsets, b.replace))
             .eq(other
                 .bindings
                 .iter()
-                .map(|b| (b.set, &b.dynamic_offsets, b.replace)))
+                .map(|b| (&b.set, &b.dynamic_offsets, b.replace)))
         && match (&self.instance_stream, &other.instance_stream)
         {
             (None, None) => true,
@@ -138,7 +138,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
     uses.extend(material
         .bindings
         .iter()
-        .map(|owner| owner.id().into()));
+        .map(|owner| owner.clone().into()));
     uses.extend(object.bindings.iter().cloned());
     let mut instance_owner = None;
     if let Some(stream) = &object.instance_stream
@@ -173,13 +173,8 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
                             "storage instances require a read-only non-dynamic storage entry",
                         ));
                 }
-                let owner = bindings::try_register(BindingSet
-                    {
-                        context: desc.gpu_context,
-                        group:   *group,
-                        entries: vec![(*binding, BindingResource::buffer(stream.region.clone()))],
-                    })?;
-                uses.push(owner.id().into());
+                let owner = crate::backend::bindings::create(&crate::backend::context::context(desc.gpu_context), *group, vec![(*binding, BindingResource::buffer(stream.region.clone()))])?;
+                uses.push(owner.clone().into());
                 instance_owner = Some(owner);
             }
             InstanceBinding::Vertex { slot, layout } =>

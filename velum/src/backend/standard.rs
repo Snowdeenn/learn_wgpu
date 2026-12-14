@@ -5,7 +5,7 @@
 
 //! Ready-made Velum shape/sprite format, using the same objects as custom materials.
 use super::{
-    BindingResource, BindingSchema, BindingSet, BindingSetId, Geometry, InstanceBinding,
+    BindingResource, BindingSchema, BindingSet, Geometry, InstanceBinding,
     InstanceStream, Material, MaterialId, PipelineDescriptor, PipelineId, RenderError,
     RenderObject, RenderResult, bindings, object::RenderPhase,
 };
@@ -202,13 +202,7 @@ pub fn try_sprite_material(
         .into_iter()
         .map(|(group, entries)|
         {
-            bindings::try_register(BindingSet
-                {
-                    context,
-                    group,
-                    entries,
-                })
-                .map(OwnedResource::share)
+            crate::backend::bindings::create(&crate::backend::context::context(context), group, entries)
         })
         .collect::<RenderResult<Vec<_>>>()?;
     super::material::try_register(Material
@@ -275,7 +269,8 @@ pub fn submit_sprites<T: SpriteInstance>(
             let context = super::material::get(material)
                 .and_then(|m| super::pipeline::get(m.context.id()))
                 .ok_or_else(|| RenderError::new("sprites", "missing material/pipeline"))?
-                .description.gpu_context;
+                .description
+                .gpu_context;
             let stream = match streams.entry(context)
             {
                 std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
@@ -365,8 +360,8 @@ pub struct Cameras
         crate::backend::buffer::Buffer<math::Mat4, crate::backend::buffer::Uniform>,
     screen:
         crate::backend::buffer::Buffer<math::Mat4, crate::backend::buffer::Uniform>,
-    pub world_bindings:  SharedResource<BindingSetId>,
-    pub screen_bindings: SharedResource<BindingSetId>,
+    pub world_bindings:  BindingSet,
+    pub screen_bindings: BindingSet,
 }
 impl Cameras
 {
@@ -380,16 +375,10 @@ impl Cameras
             .map_err(|e| RenderError::new("screen camera", e.to_string()))?;
         let bindings = |buffer|
         {
-            bindings::try_register(BindingSet
-                {
-                    context,
-                    group: location.0,
-                    entries: vec![(
+            crate::backend::bindings::create(&crate::backend::context::context(context), location.0, vec![(
                     location.1,
                     BindingResource::buffer(super::BufferRegion::from_buffer(&buffer)?),
-                )],
-                })
-                .map(OwnedResource::share)
+                )])
         };
         let world_bindings  = bindings(world.clone())?;
         let screen_bindings = bindings(screen.clone())?;

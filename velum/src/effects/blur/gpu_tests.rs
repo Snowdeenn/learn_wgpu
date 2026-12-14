@@ -118,11 +118,11 @@ pub(crate) fn gpu_regression()
     blur.set_input(BlurEffect::SOURCE, red.id()).unwrap();
     blur.settings.radius = 0;
     assert_eq!(&render(&mut blur)[..4], &[255, 0, 0, 255]);
-    let stable_binding = blur.source_a.id();
+    let stable_binding = blur.source_a.clone();
     // Both sources have the same revision: changing the ID must still reconnect.
     blur.set_input(BlurEffect::SOURCE, blue.id()).unwrap();
     assert_eq!(&render(&mut blur)[..4], &[0, 0, 255, 255]);
-    assert_eq!(stable_binding, blur.source_a.id());
+    assert!(stable_binding.same_set(&blur.source_a));
 
     // A single red pixel must spread in both axes through the owned H/V passes.
     let mut impulse = vec![0_u8; 5 * 5 * 4];

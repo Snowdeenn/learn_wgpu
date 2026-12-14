@@ -255,19 +255,13 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     let cam_buff   = cam_shared.clone();
     data.insert(cam_shared.clone());
 
-    let camera = backend::bindings::try_register(backend::BindingSet
-        {
-            context: None,
-            group:   1,
-            entries: vec![(
+    let camera = backend::bindings::create(&context::context(None), 1, vec![(
             0,
             backend::BindingResource::buffer(
                 backend::BufferRegion::from_buffer(&cam_shared).expect("Valid camera allocation"),
             ),
-        )],
-        })
-        .expect("Valid camera binding")
-        .share();
+        )])
+        .expect("Valid camera binding");
     let mesh_pipe_ctx = scene_context(
         format,
         mesh_shader.module(),
@@ -454,7 +448,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     let present_operation = PresentOperation
     {
         pipeline: present.pipeline.id(),
-        source:   present.source.id(),
+        source:   present.source.clone(),
     };
 
     let particle_op = ParticleOperation
@@ -466,7 +460,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     let composition_op = CompositionOperation
     {
         pipeline: composition.pipeline.id(),
-        source:   composition.source.id(),
+        source:   composition.source.clone(),
     };
 
     let depth = backend::depth::DepthTarget::new(resolution);
@@ -638,7 +632,7 @@ fn scene_context(
     shader: wgpu::ShaderModule,
     array: Option<bool>,
     cutout: bool,
-    bindings: Vec<crate::core::SharedResource<backend::BindingSetId>>,
+    bindings: Vec<backend::BindingSet>,
 ) -> crate::core::SharedResource<backend::PipelineId>
 {
     use backend::{BindingSchema, GroupSchema, bindings};

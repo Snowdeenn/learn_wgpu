@@ -72,7 +72,7 @@ pub fn build_scene(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Result<
             CompositionOperation
             {
                 pipeline: presenter.pipeline.id(),
-                source:   presenter.source.id(),
+                source:   presenter.source.clone(),
             },
             true,
         ));

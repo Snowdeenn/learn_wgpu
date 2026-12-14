@@ -36,6 +36,7 @@ pub fn create(context: &Context, source: ShaderSource) -> Result<Shader, ShaderE
                     context: context.clone(),
                     module,
                     reflection,
+                    source,
                 }),
         })
 }

@@ -7,7 +7,7 @@ use super::*;
 use crate::api::scene::{RenderData, RenderDataId};
 use crate::backend::{
     self,
-    binding_set::{self, TextureBinding},
+    bindings::{self, BindingSet, BindingResource},
     context,
     instances::Instance,
     pipeline::{self, compute},
@@ -32,14 +32,16 @@ crate::define_render_operation! {
 crate::define_compute_operation! {
     CopyTarget {
         pipeline: compute::ComputePipelineId<CopyTargetComputePipelineContext>,
-        bindings: binding_set::TextureBindingSetId,
+        bindings: BindingSet,
+        layout: wgpu::BindGroupLayout,
         trace: RenderDataId<Vec<Step>>,
     }
     execute(this, pass, frame) {
         let context = compute::get(this.pipeline).ok_or(PassError::MissingPipeline)?;
         compute::bind(&*context, pass);
-        let group = binding_set::group(this.bindings)?;
-        pass.set_bind_group(0, &group, &[]);
+        let group = bindings::resolve_group(&this.bindings, &this.layout)?;
+        pass.set_bind_group(0, &group.group, &[]);
+        backend::retain(group._resources);
         pass.dispatch_workgroups(8, 8, 1);
         frame.get_mut(this.trace).ok_or(PassError::MissingInstances)?.push(Step(3));
         Ok(())
@@ -49,14 +51,16 @@ crate::define_compute_operation! {
 crate::define_render_operation! {
     Readback {
         pipeline: pipeline::PipelineId,
-        bindings: binding_set::TextureBindingSetId,
+        bindings: BindingSet,
+        layout: wgpu::BindGroupLayout,
         trace: RenderDataId<Vec<Step>>,
     }
     execute(this, pass, frame) {
         let context = pipeline::get(this.pipeline).ok_or(PassError::MissingPipeline)?;
         backend::bind(&*context, pass)?;
-        let group = binding_set::group(this.bindings)?;
-        pass.set_bind_group(0, &group, &[]);
+        let group = bindings::resolve_group(&this.bindings, &this.layout)?;
+        pass.set_bind_group(0, &group.group, &[]);
+        backend::retain(group._resources);
         pass.draw(0..3, 0..1);
         frame.get_mut(this.trace).ok_or(PassError::MissingInstances)?.push(Step(4));
         Ok(())
@@ -162,27 +166,16 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             wgpu::StorageTextureAccess::WriteOnly,
         )
         .build();
-    let copy_bindings = binding_set::register(
-        None,
-        &copy_layout,
+    let copy_bindings = bindings::create(&backend::context::context(None), 0,
         vec![
-            TextureBinding::Texture {
-                binding: 0,
-                target: source,
-            },
-            TextureBinding::Sampler {
-                binding: 1,
-                sampler: sampler.clone(),
-            },
-            TextureBinding::Texture {
-                binding: 2,
-                target: output,
-            },
+            (0, BindingResource::TargetReference(source)),
+            (1, BindingResource::Sampler(sampler.clone())),
+            (2, BindingResource::TargetReference(output)),
         ],
     )
     .unwrap();
     let copy_bindings_owner = copy_bindings;
-    let copy_bindings = copy_bindings_owner.id();
+    let copy_bindings = copy_bindings_owner.clone();
     let copy_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
         source: wgpu::ShaderSource::Wgsl(
@@ -226,23 +219,15 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             wgpu::ShaderStages::FRAGMENT => read_sampler,
         }
     };
-    let read_bindings = binding_set::register(
-        None,
-        &read_layout,
+    let read_bindings = bindings::create(&backend::context::context(None), 0,
         vec![
-            TextureBinding::Texture {
-                binding: 0,
-                target: output,
-            },
-            TextureBinding::Sampler {
-                binding: 1,
-                sampler: read_sampler.as_raw().clone(),
-            },
+            (0, BindingResource::TargetReference(output)),
+            (1, BindingResource::Sampler(read_sampler.as_raw().clone())),
         ],
     )
     .unwrap();
     let read_bindings_owner = read_bindings;
-    let read_bindings = read_bindings_owner.id();
+    let read_bindings = read_bindings_owner.clone();
     let read_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
         source: wgpu::ShaderSource::Wgsl(
@@ -293,7 +278,8 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                 Some("Compute copy"),
                 CopyTargetOperation {
                     pipeline: copy_pipeline,
-                    bindings: copy_bindings,
+                    bindings: copy_bindings.clone(),
+                    layout: copy_layout.clone(),
                     trace,
                 },
                 true,
@@ -304,7 +290,8 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                 wgpu::LoadOp::Clear(wgpu::Color::BLACK),
                 ReadbackOperation {
                     pipeline: read_pipeline,
-                    bindings: read_bindings,
+                    bindings: read_bindings.clone(),
+                    layout: read_layout.clone(),
                     trace,
                 },
                 true,
@@ -455,8 +442,8 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     let replacement = replacement_owner.id();
     assert_ne!(source, replacement);
     assert!(matches!(
-        binding_set::group(copy_bindings),
-        Err(binding_set::BindingSetError::MissingTarget(_))
+        bindings::resolve_group(&copy_bindings, &copy_layout),
+        Err(_)
     ));
     let mut encoder = device.create_command_encoder(&Default::default());
     assert!(matches!(
@@ -470,13 +457,8 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     ));
     drop(encoder);
 
-    assert!(binding_set::remove(copy_bindings));
-    assert!(!binding_set::remove(copy_bindings));
-    assert!(matches!(
-        binding_set::group(copy_bindings),
-        Err(binding_set::BindingSetError::MissingSet(_))
-    ));
-    assert!(binding_set::remove(read_bindings));
+    drop(copy_bindings);
+    drop(read_bindings);
     assert!(pipeline::remove(read_pipeline));
     assert!(!pipeline::remove(read_pipeline));
     assert!(pipeline::get(read_pipeline).is_none());

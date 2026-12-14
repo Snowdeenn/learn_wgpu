@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::backend::{context::Context, shader::reflection::ShaderReflection};
+use crate::backend::{context::Context, shader::{reflection::ShaderReflection, source::ShaderSource}};
 
 #[derive(Clone)]
 pub struct Shader
@@ -36,5 +36,6 @@ pub(super) struct ShaderInner
     pub(super) context:    Context,
     pub(super) module:     wgpu::ShaderModule,
     pub(super) reflection: ShaderReflection,
+    pub(super) source:     ShaderSource
 }
 

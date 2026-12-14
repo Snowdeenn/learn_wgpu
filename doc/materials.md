@@ -82,7 +82,7 @@ let schema = velum::binding_schema! {
 let parameters = velum::try_binding_set! {
     context: None,
     group: 0,
-    entries: [5 => BindingResource::uniform(None, &[1.0_f32; 4])?],
+    entries: [5 => BindingResource::uniform(&context::context(None), &[1.0_f32; 4])?],
 }?;
 ```
 

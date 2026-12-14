@@ -8,7 +8,7 @@ use crate::backend::{
     self,
     instances::{InstanceError, cache},
     texture::{TextureAsset, TextureResource},
-    bindings::{self, BindingResource, BindingSet, ResolvedGroup},
+    bindings::{self, BindingResource, ResolvedGroup},
 };
 
 fn resolve_bindings<T: SpriteInstance>(texture: &TextureAsset, inst: &T,) -> Result<ResolvedGroup, InstanceError>
@@ -50,15 +50,10 @@ fn resolve_bindings<T: SpriteInstance>(texture: &TextureAsset, inst: &T,) -> Res
         TextureResource::Array(_) => wgpu::TextureViewDimension::D2Array,
         _                         => wgpu::TextureViewDimension::D2,
     };
-    let set = BindingSet
-    {
-        context: None,
-        group:   2,
-        entries: vec![
+    let set = bindings::create(resource.view.context(), 2, vec![
             (0, BindingResource::Texture(resource.view.clone())),
             (1, BindingResource::Sampler(resource.sampler.clone())),
-        ],
-    };
+        ])?;
     Ok(bindings::sampled_texture_group(2, dimension).try_resolve(&set)?)
 }
 

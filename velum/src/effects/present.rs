@@ -10,17 +10,17 @@
 
 use crate::backend::{
     self,
-    binding_set::{self, TextureBinding, TextureBindingSetId},
+    bindings::{self, BindingSet, BindingResource},
     pass::PassError,
     pipeline::{self, PipelineId},
-    target::{self, RenderTargetId},
+    target::RenderTargetId,
 };
 use crate::core::OwnedResource;
 
 pub struct PresentEffect
 {
     pub pipeline: OwnedResource<PipelineId>,
-    pub source:   OwnedResource<TextureBindingSetId>,
+    pub source:   BindingSet,
 }
 impl PresentEffect
 {
@@ -30,26 +30,13 @@ impl PresentEffect
             &backend::context::context(None),
             "Scene sampler",
         )
-        .expect("Impossible de créer le sampler Scene");
-        let scene_target = target::get(source).expect("Cible de scène introuvable");
+            .expect("Impossible de créer le sampler Scene");
 
-        let present_layout = crate::bind_group_layout! {
-            wgpu::ShaderStages::FRAGMENT => scene_target.texture(),
-            wgpu::ShaderStages::FRAGMENT => sampler,
-        };
 
-        let scene_bindings = binding_set::register(
-            None,
-            &present_layout,
+        let scene_bindings = bindings::create(&backend::context::context(None), 0,
             vec![
-                TextureBinding::Texture {
-                    binding: 0,
-                    target: source,
-                },
-                TextureBinding::Sampler {
-                    binding: 1,
-                    sampler: sampler.as_raw().clone(),
-                },
+                (0, BindingResource::TargetReference(source)),
+                (1, BindingResource::Sampler(sampler.as_raw().clone())),
             ],
         )
             .expect("Impossible de créer les bindings de la scène");
@@ -82,17 +69,14 @@ impl PresentEffect
 crate::define_render_operation! {
     Present {
         pipeline: PipelineId,
-        source: TextureBindingSetId,
+        source: BindingSet,
     }
 
     execute(this, pass, _frame) {
         let context = pipeline::get(this.pipeline)
             .ok_or(PassError::MissingPipeline)?;
 
-        let group = binding_set::group(this.source)?;
-
-        backend::bind(&*context, pass)?;
-        pass.set_bind_group(0, &group, &[]);
+        pipeline::bind_with(&context, &[this.source.clone().into()], pass)?;
         crate::backend::metrics::draw();
         crate::backend::report::record_instances(1);
         pass.draw(0..3, 0..1);

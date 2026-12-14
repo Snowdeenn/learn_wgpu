@@ -10,17 +10,17 @@
 
 use crate::backend::{
     self,
-    binding_set::{self, TextureBinding, TextureBindingSetId},
+    bindings::{self, BindingSet, BindingResource},
     pass::PassError,
     pipeline::{self, PipelineId},
-    target::{self, RenderTargetId},
+    target::RenderTargetId,
 };
 use crate::core::OwnedResource;
 
 pub struct CompositeEffect
 {
     pub pipeline: OwnedResource<PipelineId>,
-    pub source:   OwnedResource<TextureBindingSetId>,
+    pub source:   BindingSet,
     input:        RenderTargetId,
     sampler:      wgpu::Sampler,
 }
@@ -32,12 +32,7 @@ impl CompositeEffect
             &backend::context::context(None),
             "Composition sampler",
         )
-        .expect("Impossible de créer le sampler Composition");
-        let source_target = target::get(source).unwrap();
-        let present_layout = crate::bind_group_layout! {
-            wgpu::ShaderStages::FRAGMENT => source_target.texture(),
-            wgpu::ShaderStages::FRAGMENT => sampler,
-        };
+            .expect("Impossible de créer le sampler Composition");
         let composition_shader = backend::try_shader(
             None,
             "Composition shader",
@@ -56,18 +51,10 @@ impl CompositeEffect
             targets: vec![Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
         };
 
-        let composition_binding = binding_set::register(
-            None,
-            &present_layout,
+        let composition_binding = bindings::create(&backend::context::context(None), 0,
             vec![
-                TextureBinding::Texture {
-                    binding: 0,
-                    target: source,
-                },
-                TextureBinding::Sampler {
-                    binding: 1,
-                    sampler: sampler.as_raw().clone(),
-                },
+                (0, BindingResource::TargetReference(source)),
+                (1, BindingResource::Sampler(sampler.as_raw().clone())),
             ],
         )
             .unwrap();
@@ -81,23 +68,18 @@ impl CompositeEffect
         }
     }
 
-    pub fn set_source(&mut self, input: RenderTargetId,) -> Result<(), binding_set::BindingSetError>
+    pub fn set_source(&mut self, input: RenderTargetId,) -> Result<(), backend::RenderError>
     {
         if input == self.input
         {
             return Ok(());
         }
-        binding_set::update(
-            self.source.id(),
+        self
+            .source
+            .replace_entries(
             vec![
-                TextureBinding::Texture {
-                    binding: 0,
-                    target: input,
-                },
-                TextureBinding::Sampler {
-                    binding: 1,
-                    sampler: self.sampler.clone(),
-                },
+                (0, BindingResource::TargetReference(input)),
+                (1, BindingResource::Sampler(self.sampler.clone())),
             ],
         )?;
         self.input = input;
@@ -107,17 +89,14 @@ impl CompositeEffect
 crate::define_render_operation! {
     Composition {
         pipeline: PipelineId,
-        source: TextureBindingSetId
+        source: BindingSet
     }
 
     execute(this, pass, _frame) {
         let composition = pipeline::get(this.pipeline)
             .ok_or(PassError::MissingPipeline)?;
 
-        let group = binding_set::group(this.source)?;
-
-        backend::bind(&*composition, pass)?;
-        pass.set_bind_group(0, &group, &[]);
+        pipeline::bind_with(&composition, &[this.source.clone().into()], pass)?;
         // Binder ici les paramètres de direction verticale.
         crate::backend::metrics::draw();
         crate::backend::report::record_instances(1);

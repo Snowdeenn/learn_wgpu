@@ -53,8 +53,9 @@ dans les guides.
   PassTarget, register, get, remove, create_target, resize_window_targets}`.
   create_target produit une cible brute non inscrite ; register l'inscrit.
 - `depth::{DepthTarget, FORMAT, opaque_state, depth_from_ground_y}`.
-- `binding_set::{TextureBinding, TextureBindingSetId, BindingSetError, register,
-  group, update, remove}`.
+- `bindings::{BindingSet, BindingResource, BindingUse, create, resolve_group}`.
+  Les sets possèdent leur contexte et leurs ressources ; leurs clones partagent
+  les mises à jour via `replace_entries`, sans registre global.
 - `texture::{Texture, TextureView, TextureArray, TextureAtlas, AtlasRegionHandle,
   TextureAsset, TextureBuilder, LoadOptions, Mipmaps, ColorSpace, create, view,
   load, load_with, load_array, load_array_with, load_atlas, load_atlas_with,

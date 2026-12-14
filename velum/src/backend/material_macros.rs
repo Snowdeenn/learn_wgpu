@@ -14,13 +14,14 @@ macro_rules! binding_schema {
 macro_rules! try_binding_set {
     ($(context_id: $context_id:expr,)? group: $group:expr, entries: [$($binding:expr => $resource:expr),* $(,)?] $(,)?) => {{
         let context = None$(.or($context_id))?;
-        $crate::try_binding_set!(context: context, group: $group, entries: [$($binding => $resource),*])
+        match $crate::backend::context::try_context(context) {
+            Some(context) => $crate::backend::bindings::create(&context, $group, vec![$(($binding, $resource)),*]),
+            None => Err($crate::backend::RenderError::new("binding set", "GPU context is missing")),
+        }
     }};
 
     (context: $context:expr, group: $group:expr, entries: [$($binding:expr => $resource:expr),* $(,)?] $(,)?) => {
-        $crate::backend::bindings::try_register($crate::backend::BindingSet {
-            context: $context, group: $group, entries: vec![$(($binding, $resource)),*],
-        })
+        $crate::backend::bindings::create($context, $group, vec![$(($binding, $resource)),*])
     };
 }
 #[macro_export]

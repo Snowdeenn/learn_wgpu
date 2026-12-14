@@ -11,7 +11,7 @@
 use super::{EffectError, EffectInputDesc, EffectInputKind, RenderEffect};
 use crate::backend::{
     self,
-    binding_set::{self, TextureBinding, TextureBindingSetId},
+    bindings::{self, BindingSet, BindingResource},
     pass::{self, PassError, PassList},
     pipeline::{self, PipelineId},
     target::{self, RenderTargetId},
@@ -166,10 +166,10 @@ pub struct BlurEffect
     pub target_a:         OwnedResource<RenderTargetId>,
     pub target_b:         OwnedResource<RenderTargetId>,
     pub pipeline:         OwnedResource<PipelineId>,
-    pub source_a:         OwnedResource<TextureBindingSetId>,
-    pub source_b:         OwnedResource<TextureBindingSetId>,
-    pub vertical_group:   wgpu::BindGroup,
-    pub horizontal_group: wgpu::BindGroup,
+    pub source_a:         BindingSet,
+    pub source_b:         BindingSet,
+    pub vertical_group:   BindingSet,
+    pub horizontal_group: BindingSet,
     pub settings:         BlurSettings,
     prev_settings:        BlurSettings,
     vertical_params:      Buffer<BlurParams, Uniform>,
@@ -232,14 +232,9 @@ impl BlurEffect
             &backend::context::context(None),
             "Blur sampler",
         )
-        .expect("Impossible de créer le sampler Blur");
+            .expect("Impossible de créer le sampler Blur");
 
-        let blur_a = target::get(blur_target_a.id()).unwrap();
 
-        let blur_layout = crate::bind_group_layout! {
-            wgpu::ShaderStages::FRAGMENT => blur_a.texture(),
-            wgpu::ShaderStages::FRAGMENT => blur_sampler,
-        };
 
         let allocator       = crate::backend::buffer::BufferAllocator::new(&crate::backend::context::context(None));
         let vertical_unif   = buffer::uniform::<BlurParams>(&allocator, 1).unwrap();
@@ -249,13 +244,15 @@ impl BlurEffect
         backend::write(&horizontal_unif, 0, &[blur_settings.params([1.0, 0.0])]);
         backend::write(&vertical_unif, 0, &[blur_settings.params([0.0, 1.0])]);
 
-        let (_, vertical_group) = crate::bind_group! {
-            wgpu::ShaderStages::VERTEX_FRAGMENT => vertical_unif
-        };
+        let vertical_group = bindings::create(&backend::context::context(None), 1,
+            vec![(0, BindingResource::buffer(backend::BufferRegion::from_buffer(&vertical_unif).unwrap()))],
+        )
+            .unwrap();
 
-        let (_, horizontal_group) = crate::bind_group! {
-            wgpu::ShaderStages::VERTEX_FRAGMENT => horizontal_unif
-        };
+        let horizontal_group = bindings::create(&backend::context::context(None), 1,
+            vec![(0, BindingResource::buffer(backend::BufferRegion::from_buffer(&horizontal_unif).unwrap()))],
+        )
+            .unwrap();
 
         let blur_shader = backend::try_shader(
             None,
@@ -275,34 +272,18 @@ impl BlurEffect
             targets: vec![Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
         };
 
-        let blur_binding_a = binding_set::register(
-            None,
-            &blur_layout,
+        let blur_binding_a = bindings::create(&backend::context::context(None), 0,
             vec![
-                TextureBinding::Texture {
-                    binding: 0,
-                    target: blur_target_a.id(),
-                },
-                TextureBinding::Sampler {
-                    binding: 1,
-                    sampler: blur_sampler.as_raw().clone(),
-                },
+                (0, BindingResource::TargetReference(blur_target_a.id())),
+                (1, BindingResource::Sampler(blur_sampler.as_raw().clone())),
             ],
         )
             .unwrap();
 
-        let blur_binding_b = binding_set::register(
-            None,
-            &blur_layout,
+        let blur_binding_b = bindings::create(&backend::context::context(None), 0,
             vec![
-                TextureBinding::Texture {
-                    binding: 0,
-                    target: blur_target_b.id(),
-                },
-                TextureBinding::Sampler {
-                    binding: 1,
-                    sampler: blur_sampler.as_raw().clone(),
-                },
+                (0, BindingResource::TargetReference(blur_target_b.id())),
+                (1, BindingResource::Sampler(blur_sampler.as_raw().clone())),
             ],
         )
             .unwrap();
@@ -315,7 +296,7 @@ impl BlurEffect
                 BlurHorizontalOperation
                 {
                     pipeline:  blur_pipeline.id(),
-                    source:    blur_binding_a.id(),
+                    source:    blur_binding_a.clone(),
                     direction: horizontal_group.clone(),
                 },
                 true,
@@ -327,7 +308,7 @@ impl BlurEffect
                 BlurVerticalOperation
                 {
                     pipeline:  blur_pipeline.id(),
-                    source:    blur_binding_b.id(),
+                    source:    blur_binding_b.clone(),
                     direction: vertical_group.clone(),
                 },
                 true,
@@ -403,17 +384,12 @@ impl RenderEffect for BlurEffect
         self.validate_input(input)?;
         if self.input_dirty
         {
-            binding_set::update(
-                self.source_a.id(),
+            self
+                .source_a
+                .replace_entries(
                 vec![
-                    TextureBinding::Texture {
-                        binding: 0,
-                        target: input,
-                    },
-                    TextureBinding::Sampler {
-                        binding: 1,
-                        sampler: self.sampler.clone(),
-                    },
+                    (0, BindingResource::TargetReference(input)),
+                    (1, BindingResource::Sampler(self.sampler.clone())),
                 ],
             )
                 .map_err(|error| EffectError::IncompatibleInput
@@ -495,19 +471,15 @@ impl BlurEffect
 crate::define_render_operation! {
     BlurVertical {
         pipeline: PipelineId,
-        source: TextureBindingSetId,
-        direction: wgpu::BindGroup,
+        source: BindingSet,
+        direction: BindingSet,
     }
 
     execute(this, pass, _frame) {
         let blur = pipeline::get(this.pipeline)
             .ok_or(PassError::MissingPipeline)?;
 
-        let group = binding_set::group(this.source)?;
-
-        backend::bind(&*blur, pass)?;
-        pass.set_bind_group(0, &group, &[]);
-        pass.set_bind_group(1, &this.direction, &[]);
+        pipeline::bind_with(&blur, &[this.source.clone().into(), this.direction.clone().into()], pass)?;
         crate::backend::metrics::draw();
         crate::backend::report::record_instances(1);
         pass.draw(0..3, 0..1);
@@ -519,19 +491,15 @@ crate::define_render_operation! {
 crate::define_render_operation! {
     BlurHorizontal {
         pipeline: PipelineId,
-        source: TextureBindingSetId,
-        direction: wgpu::BindGroup,
+        source: BindingSet,
+        direction: BindingSet,
     }
 
     execute(this, pass, _frame) {
         let blur = pipeline::get(this.pipeline)
             .ok_or(PassError::MissingPipeline)?;
 
-        let group = binding_set::group(this.source)?;
-
-        backend::bind(&*blur, pass)?;
-        pass.set_bind_group(0, &group, &[]);
-        pass.set_bind_group(1, &this.direction, &[]);
+        pipeline::bind_with(&blur, &[this.source.clone().into(), this.direction.clone().into()], pass)?;
         crate::backend::metrics::draw();
         crate::backend::report::record_instances(1);
         pass.draw(0..3, 0..1);

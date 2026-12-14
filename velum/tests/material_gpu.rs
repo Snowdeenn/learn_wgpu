@@ -15,11 +15,11 @@ struct Tint([f32; 4]);
 velum::define_compute_operation! {
     TextureWrite {
         context: velum::backend::pipeline::compute::ComputePipelineId<pipeline::ComputeContext>,
-        bindings: BindingSetId,
+        bindings: BindingSet,
     }
     execute(this, pass, _data) {
         let context=velum::backend::pipeline::compute::get(this.context).ok_or(pass::PassError::MissingPipeline)?;
-        pipeline::dispatch(&context,&[this.bindings.into()],[4,4,1],pass)?;
+        pipeline::dispatch(&context,&[this.bindings.clone().into()],[4,4,1],pass)?;
         Ok(())
     }
 }
@@ -167,17 +167,15 @@ fn described_rendering_resources_ranges_phases_resize_compute_and_reporting() {
 fn unified_context_defaults_materials_and_direct_drawing()
 {
     let default = velum::try_binding_set! {
-        context: None, group: 0,
-        entries: [5 => BindingResource::uniform(None, &[0.25_f32, 0.5, 1., 1.]).unwrap()],
+        context: &velum::backend::context::context(None), group: 0,
+        entries: [5 => BindingResource::uniform(&context::context(None), &[0.25_f32, 0.5, 1., 1.]).unwrap()],
     }
-        .unwrap()
-        .share();
+        .unwrap();
     let appearance = velum::try_binding_set! {
-        context: None, group: 0,
-        entries: [6 => BindingResource::uniform(None, &[1.0_f32; 4]).unwrap()],
+        context: &velum::backend::context::context(None), group: 0,
+        entries: [6 => BindingResource::uniform(&context::context(None), &[1.0_f32; 4]).unwrap()],
     }
-        .unwrap()
-        .share();
+        .unwrap();
     let shader = try_shader(
         None,
         "unified pipeline",
@@ -209,7 +207,7 @@ fn unified_context_defaults_materials_and_direct_drawing()
     assert_eq!(evaluations.get(), 1);
     let pipeline_id = pipeline_owner.id();
     let context     = pipeline::get(pipeline_id).unwrap();
-    assert_eq!(context.bindings()[0].id(), default.id());
+    assert!(context.bindings()[0].same_set(&default));
     assert!(
         pipeline::try_register(
             context.description().clone(),
@@ -227,7 +225,8 @@ fn unified_context_defaults_materials_and_direct_drawing()
     let foreign          = context::register(context::device(None), context::queue(None));
     let mut wrong_device = context.description().clone();
     wrong_device.gpu_context = Some(foreign.id());
-    assert!(pipeline::try_register(wrong_device, vec![default.clone()]).is_err());
+    // Distinct registrations of the same device share owned binding resources.
+    assert!(pipeline::try_register(wrong_device, vec![default.clone()]).is_ok());
 
     let material = velum::try_material! {
         context: pipeline_owner.clone(), bindings: [appearance.clone()],
@@ -248,7 +247,7 @@ fn unified_context_defaults_materials_and_direct_drawing()
     assert_eq!(pixel(&output), expected);
 
     let stream_binding = velum::try_binding_set! {
-        context: None, group: 3,
+        context: &velum::backend::context::context(None), group: 3,
         entries: [7 => BindingResource::buffer(stream.region().clone())],
     }
         .unwrap();
@@ -275,7 +274,7 @@ fn unified_context_defaults_materials_and_direct_drawing()
         assert!(pipeline::bind(&context, &mut pass).is_err());
         pipeline::bind_with(
             &context,
-            &[appearance.id().into(), stream_binding.id().into()],
+            &[appearance.clone().into(), stream_binding.clone().into()],
             &mut pass,
         )
             .unwrap();
@@ -285,8 +284,8 @@ fn unified_context_defaults_materials_and_direct_drawing()
     assert_eq!(pixel(&output), expected);
 
     let replacement = velum::try_binding_set! {
-        context: None, group: 0,
-        entries: [5 => BindingResource::uniform(None, &[1.0_f32, 0., 0., 1.]).unwrap()],
+        context: &velum::backend::context::context(None), group: 0,
+        entries: [5 => BindingResource::uniform(&context::context(None), &[1.0_f32, 0., 0., 1.]).unwrap()],
     }
         .unwrap();
     let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
@@ -308,10 +307,10 @@ fn unified_context_defaults_materials_and_direct_drawing()
                 color_attachments: &attachments,
                 ..Default::default()
             });
-        assert!(object::draw(&object, &[replacement.id().into()], &mut pass).is_err());
+        assert!(object::draw(&object, &[replacement.clone().into()], &mut pass).is_err());
         object::draw(
             &object,
-            &[BindingUse::overriding(replacement.id())],
+            &[BindingUse::overriding(replacement.clone())],
             &mut pass,
         )
             .unwrap();
@@ -325,9 +324,8 @@ fn unified_context_defaults_materials_and_direct_drawing()
 fn custom_instances_and_ownership()
 {
     let template = template().share();
-    let multiplier = velum::try_binding_set! { context: None, group: 0, entries: [5 => BindingResource::uniform(None, &[1.0_f32; 4]).unwrap()] }
-        .unwrap()
-        .share();
+    let multiplier = velum::try_binding_set! { context: &velum::backend::context::context(None), group: 0, entries: [5 => BindingResource::uniform(&context::context(None), &[1.0_f32; 4]).unwrap()] }
+        .unwrap();
     let material =
         velum::try_material! { context: template.clone(), bindings: [multiplier.clone()] }
             .unwrap()
@@ -355,18 +353,18 @@ fn custom_instances_and_ownership()
     );
     assert_eq!(report.outcome, report::FrameOutcome::Submitted);
     assert!(report.diagnostics.is_empty());
-    let common = [BindingUse::from(multiplier.id())];
+    let common = [BindingUse::from(multiplier.clone())];
     assert!(
         object::prepare(&object, &common)
             .unwrap_err_string()
             .contains("conflicting")
     );
-    assert!(object::prepare(&object, &[BindingUse::overriding(multiplier.id())]).is_err());
+    assert!(object::prepare(&object, &[BindingUse::overriding(multiplier.clone())]).is_err());
     // common precedes material; substitution is per object
     let mut overridden = object.clone();
     overridden
         .bindings
-        .push(BindingUse::overriding(multiplier.id()));
+        .push(BindingUse::overriding(multiplier.clone()));
     assert!(object::prepare(&overridden, &[]).is_ok());
     // Scene owners, without any external owner, survive removal in either order.
     for reverse in [false, true]
@@ -576,7 +574,7 @@ fn sprite_kinds_and_stable_blending()
             },
         }];
         let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
-        phase.common = vec![cameras.world_bindings.id().into()];
+        phase.common = vec![cameras.world_bindings.clone().into()];
         standard::submit_sprites(
             &instances,
             geometry.clone(),
@@ -666,14 +664,8 @@ fn sprite_kinds_and_stable_blending()
         .clone();
     desc.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
     let template = pipeline::try_register(desc, vec![]).unwrap().share();
-    let set = bindings::try_register(BindingSet
-        {
-            context: None,
-            group:   0,
-            entries: vec![(5, BindingResource::uniform(None, &[1.0_f32; 4]).unwrap())],
-        })
-        .unwrap()
-        .share();
+    let set = velum::backend::bindings::create(&velum::backend::context::context(None), 0, vec![(5, BindingResource::uniform(&context::context(None), &[1.0_f32; 4]).unwrap())])
+        .unwrap();
     let material = material::try_register(Material
         {
             context:  template,
@@ -744,14 +736,8 @@ fn frame_leases_and_contexts()
         .clone();
     desc.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
     let template = pipeline::try_register(desc, vec![]).unwrap().share();
-    let set = bindings::try_register(BindingSet
-        {
-            context: None,
-            group:   0,
-            entries: vec![(5, BindingResource::uniform(None, &[1.0_f32; 4]).unwrap())],
-        })
-        .unwrap()
-        .share();
+    let set = velum::backend::bindings::create(&velum::backend::context::context(None), 0, vec![(5, BindingResource::uniform(&context::context(None), &[1.0_f32; 4]).unwrap())])
+        .unwrap();
     let material = material::try_register(Material
         {
             context:  template,
@@ -877,7 +863,7 @@ fn frame_leases_and_contexts()
     // Registration aliases of one device can share owned texture views.
     assert!(
         velum::try_binding_set! {
-            context: None,
+            context: &context::context(None),
             group: 0,
             entries: [0 => BindingResource::Texture(image_view.clone())]
         }
@@ -885,7 +871,7 @@ fn frame_leases_and_contexts()
     );
     assert!(
         velum::try_binding_set! {
-            context: context_id,
+            context: &context::context(context_id),
             group: 0,
             entries: [0 => BindingResource::Texture(image_view.clone())]
         }
@@ -910,7 +896,7 @@ fn frame_leases_and_contexts()
     drop(ctx);
     assert!(context::remove(stale).is_none());
     let replacement = context::register(context::device(None), context::queue(None));
-    assert!(context::try_context(Some(replacement.id())).is_some());
+    assert!(context::try_context(Some(replacement.clone())).is_some());
 }
 trait ErrorText
 {
@@ -930,18 +916,13 @@ fn dynamic_bindings_and_transactional_updates()
     let buffer = buffer::uniform::<[f32; 4]>(&allocator, 64)
         .unwrap();
     let region = BufferRegion::from_buffer(&buffer).unwrap();
-    let set = bindings::try_register(BindingSet
-        {
-            context: None,
-            group:   0,
-            entries: vec![(
+    let set = velum::backend::bindings::create(&velum::backend::context::context(None), 0, vec![(
             4,
             BindingResource::Buffer {
                 region: region.clone(),
                 size: 16,
             },
-        )],
-        })
+        )])
         .unwrap();
     let schema = velum::binding_schema! { 0 => [bindings::buffer_entry(4, wgpu::ShaderStages::COMPUTE, wgpu::BufferBindingType::Uniform, 16, true)] };
     let shader = velum::backend::try_shader(None, "dynamic", "@group(0) @binding(4) var<uniform> x:vec4f; @compute @workgroup_size(1) fn cs_main() { let y=x; }")
@@ -954,7 +935,7 @@ fn dynamic_bindings_and_transactional_updates()
         assert!(
             pipeline::dispatch(
                 &ctx,
-                &[BindingUse::from(set.id()).with_offsets(vec![1])],
+                &[BindingUse::from(set.clone()).with_offsets(vec![1])],
                 [1; 3],
                 &mut pass
             )
@@ -963,7 +944,7 @@ fn dynamic_bindings_and_transactional_updates()
         assert!(
             pipeline::dispatch(
                 &ctx,
-                &[BindingUse::from(set.id()).with_offsets(vec![1024])],
+                &[BindingUse::from(set.clone()).with_offsets(vec![1024])],
                 [1; 3],
                 &mut pass
             )
@@ -971,7 +952,7 @@ fn dynamic_bindings_and_transactional_updates()
         );
         pipeline::dispatch(
             &ctx,
-            &[BindingUse::from(set.id()).with_offsets(vec![256])],
+            &[BindingUse::from(set.clone()).with_offsets(vec![256])],
             [1; 3],
             &mut pass,
         )
@@ -979,20 +960,12 @@ fn dynamic_bindings_and_transactional_updates()
     }
     context::queue(None).submit([encoder.finish()]);
     velum::backend::submitted();
-    let result = bindings::try_update(
-        set.id(),
-        BindingSet
-        {
-            context: None,
-            group:   0,
-            entries: vec![
-                (4, BindingResource::buffer(region.clone())),
-                (4, BindingResource::buffer(region)),
-            ],
-        },
-    );
+    let result = set.replace_entries(vec![
+        (4, BindingResource::buffer(region.clone())),
+        (4, BindingResource::buffer(region)),
+    ]);
     assert!(result.is_err());
-    assert_eq!(bindings::get(set.id()).unwrap().entries.len(), 1);
+    assert_eq!(set.entries().len(), 1);
 }
 fn graphics_dynamic_offsets()
 {
@@ -1010,12 +983,7 @@ fn graphics_dynamic_offsets()
     buffer::write(&buffer, alignment, &[[0., 1., 0., 1.]]);
     let region = BufferRegion::from_buffer(&buffer).unwrap();
     assert!(region.raw_region().1.start > 0);
-    let set = bindings::try_register(BindingSet
-        {
-            context: None,
-            group:   2,
-            entries: vec![(7, BindingResource::Buffer { region, size: 16 })],
-        })
+    let set = velum::backend::bindings::create(&velum::backend::context::context(None), 2, vec![(7, BindingResource::Buffer { region, size: 16 })])
         .unwrap();
     let shader = velum::backend::try_shader(
         None,
@@ -1048,7 +1016,7 @@ fn graphics_dynamic_offsets()
     let mut object = RenderObject::new(geometry.clone(), material.id());
     object
         .bindings
-        .push(BindingUse::from(set.id()).with_offsets(vec![alignment as u32]));
+        .push(BindingUse::from(set.clone()).with_offsets(vec![alignment as u32]));
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     phase.push(object);
     let texture = output(4, 4);
@@ -1220,7 +1188,7 @@ fn standard_materials_particles_and_cameras()
         },
     }];
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::BackToFront);
-    phase.common = vec![cameras.world_bindings.id().into()];
+    phase.common = vec![cameras.world_bindings.clone().into()];
     standard::submit_shapes(
         &particles,
         material.id(),
@@ -1268,14 +1236,8 @@ fn target_revisions()
     );
     desc.schema = velum::binding_schema! {3 => [BindingEntry {binding:11, visibility:wgpu::ShaderStages::FRAGMENT,ty:wgpu::BindingType::Texture {sample_type:wgpu::TextureSampleType::Float {filterable:true}, view_dimension:wgpu::TextureViewDimension::D2,multisampled:false},count:None}]};
     let template = pipeline::try_register(desc, vec![]).unwrap().share();
-    let set = bindings::try_register(BindingSet
-        {
-            context: None,
-            group:   3,
-            entries: vec![(11, BindingResource::Target(target.clone()))],
-        })
-        .unwrap()
-        .share();
+    let set = velum::backend::bindings::create(&velum::backend::context::context(None), 3, vec![(11, BindingResource::Target(target.clone()))])
+        .unwrap();
     let material = material::try_register(Material
         {
             context:  template,
@@ -1316,22 +1278,17 @@ fn compute_and_abandon()
     let ctx = velum::compute_context! {context:None,shader:ShaderEntry::new(shader,"cs_main"),schema:schema};
     let buffer = buffer::storage_rw::<u32>(&allocator, 1)
         .unwrap();
-    let set = bindings::try_register(BindingSet
-        {
-            context: None,
-            group:   2,
-            entries: vec![(
+    let set = velum::backend::bindings::create(&velum::backend::context::context(None), 2, vec![(
             9,
             BindingResource::buffer(BufferRegion::from_buffer(&buffer).unwrap()),
-        )],
-        })
+        )])
         .unwrap();
     let texture   = output(4, 4);
     let mut frame = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
     {
         let (encoder, _) = frame.render_parts();
         let mut pass     = encoder.begin_compute_pass(&Default::default());
-        pipeline::dispatch(&ctx, &[set.id().into()], [1; 3], &mut pass).unwrap();
+        pipeline::dispatch(&ctx, &[set.clone().into()], [1; 3], &mut pass).unwrap();
     }
     drop(frame);
     assert_eq!(report::snapshot().outcome, report::FrameOutcome::Abandoned);
@@ -1371,7 +1328,7 @@ fn compute_storage_texture_and_text_cleanup()
     let context=velum::try_compute_context! {context:None,shader:ShaderEntry::new(shader,"cs_main"),schema:schema}
         .unwrap();
     let context = velum::backend::pipeline::compute::register(context);
-    let bindings=velum::try_binding_set! {context:None,group:2,entries:[9 => BindingResource::Texture(velum::backend::texture::view(&velum::backend::texture::Texture::from_raw(&velum::backend::context::context(None), texture.clone()), &Default::default()))]}
+    let bindings=velum::try_binding_set! {context:&context::context(None),group:2,entries:[9 => BindingResource::Texture(velum::backend::texture::view(&velum::backend::texture::Texture::from_raw(&velum::backend::context::context(None), texture.clone()), &Default::default()))]}
         .unwrap();
     let mut renderer = velum::SceneRenderer::new();
     renderer.add_pass(pass::compute(
@@ -1379,7 +1336,7 @@ fn compute_storage_texture_and_text_cleanup()
             TextureWriteOperation
             {
                 context:  context.id(),
-                bindings: bindings.id(),
+                bindings: bindings.clone(),
             },
             true,
         ));

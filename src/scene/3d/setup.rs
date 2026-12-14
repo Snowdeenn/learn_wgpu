@@ -285,8 +285,7 @@ pub fn setup_3d_scene(
             0 => backend::BindingResource::buffer(cam_buffer_region),
             1 => backend::BindingResource::buffer(transform_buffer_region),
         ],
-    }
-        .share();
+    };
 
     data.insert(cube_binding_set.clone());
 

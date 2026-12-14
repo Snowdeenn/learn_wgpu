@@ -18,7 +18,6 @@
 //! ```
 
 pub mod bind_group;
-pub mod binding_set;
 pub mod buffer;
 pub mod context;
 pub mod depth;
@@ -51,7 +50,7 @@ mod storage;
 pub mod text;
 
 pub use bindings::{
-    BindingEntry, BindingResource, BindingSchema, BindingSet, BindingSetId, BindingUse, GroupSchema,
+    BindingEntry, BindingResource, BindingSchema, BindingSet, BindingUse, GroupSchema,
 };
 pub use buffer::BufferRegion;
 pub use geometry::{Geometry, IndexBuffer, VertexBuffer};

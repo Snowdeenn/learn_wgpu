@@ -29,7 +29,7 @@ pub use list::{PassList, execute, execute_one};
 )]
 pub use operation::{ComputeOperation, RenderOperation, RenderSequence};
 
-use crate::backend::{binding_set::BindingSetError, target::RenderTargetId, text::TextError};
+use crate::backend::{target::RenderTargetId, text::TextError};
 
 pub enum PassContext
 {
@@ -103,7 +103,6 @@ pub enum PassError
     MissingInstances,
     MissingData,
     Data(RenderDataError),
-    BindingSet(BindingSetError),
     Text(TextError),
 }
 
@@ -127,7 +126,6 @@ impl std::fmt::Display for PassError
             Self::MissingInstances  => f.write_str("Unknown operation instances"),
             Self::MissingData       => f.write_str("Missing operation data"),
             Self::Data(error)       => error.fmt(f),
-            Self::BindingSet(error) => error.fmt(f),
             Self::Text(error)       => error.fmt(f),
         }
     }
@@ -152,7 +150,6 @@ impl std::error::Error for PassError
             Self::Draw(error)       => Some(error),
             Self::Instances(error)  => Some(error),
             Self::Data(error)       => Some(error),
-            Self::BindingSet(error) => Some(error),
             Self::Text(error)       => Some(error),
             _                       => None,
         }
@@ -175,13 +172,6 @@ impl From<crate::backend::RenderError> for PassError
     }
 }
 
-impl From<BindingSetError> for PassError
-{
-    fn from(error: BindingSetError) -> Self
-    {
-        Self::BindingSet(error)
-    }
-}
 
 impl From<TextError> for PassError
 {

@@ -4,7 +4,7 @@
 // See the LICENSE file for details.
 
 use super::*;
-use crate::backend::{bindings, context, BindingResource, BindingSet};
+use crate::backend::{bindings, context, BindingResource};
 
 #[test]
 fn mip_options_reject_invalid_or_unimplemented_chains()
@@ -62,15 +62,10 @@ fn owned_views_keep_resources_alive_and_validate_devices()
     let texture = create(&gpu, &descriptor());
     let weak    = std::sync::Arc::downgrade(&texture.inner);
     let view    = view(&texture, &Default::default());
-    let set = |context_id, resource| BindingSet
-    {
-        context: Some(context_id),
-        group:   0,
-        entries: vec![(0, resource)]
-    };
-    assert!(bindings::try_register(set(foreign.id(), BindingResource::Texture(view.clone()))).is_err());
-    assert!(bindings::try_register(set(foreign.id(), BindingResource::TextureArray(vec![view.clone()]))).is_err());
-    let owner = bindings::try_register(set(alias.id(), BindingResource::Texture(view.clone()))).unwrap();
+    let set     = |context_id, resource| bindings::create(&context::context(Some(context_id)), 0, vec![(0, resource)]);
+    assert!(set(foreign.id(), BindingResource::Texture(view.clone())).is_err());
+    assert!(set(foreign.id(), BindingResource::TextureArray(vec![view.clone()])).is_err());
+    let owner = set(alias.id(), BindingResource::Texture(view.clone())).unwrap();
     drop(texture);
     drop(view);
     drop(registered);
@@ -147,35 +142,35 @@ fn sprite_materials_retain_views_and_use_the_pipeline_device()
 fn group_schemas_assemble_texture_sets_and_retain_views()
 {
     let gpu        = test_context();
-    let context    = context::register(gpu.device().clone(), gpu.queue().clone());
     let texture    = create(&gpu, &descriptor());
     let weak       = std::sync::Arc::downgrade(&texture.inner);
     let sprite     = sprite_texture(texture).unwrap();
     let mut schema = bindings::sampled_texture_group(2, wgpu::TextureViewDimension::D2);
-    let mut set = BindingSet
-    {
-        context: Some(context.id()),
-        group:   2,
-        entries: vec![
+    let mut set = bindings::create(&gpu, 2, vec![
             (0, BindingResource::Texture(sprite.data().view.clone())),
             (1, BindingResource::Sampler(sprite.data().sampler.clone())),
-        ],
-    };
+        ])
+        .unwrap();
     let first = schema.try_resolve(&set).unwrap();
     assert_eq!(first.index, 2);
     // The same texture can be assembled at unrelated shader locations.
     schema.index = 3;
     assert!(schema.try_resolve(&set).is_err());
-    set.group                 = 3;
+    set                       = bindings::create(&gpu, 3, set.entries()).unwrap();
     schema.entries[0].binding = 7;
     schema.entries[1].binding = 11;
-    set.entries[0].0          = 7;
-    set.entries[1].0          = 11;
+    let mut entries = set.entries();
+    entries[0].0 = 7;
+    entries[1].0 = 11;
+    set.replace_entries(entries).unwrap();
     let second = schema.try_resolve(&set).unwrap();
     assert_eq!(second.index, 3);
-    let missing = set.entries.pop().unwrap();
+    let mut entries = set.entries();
+    let missing     = entries.pop().unwrap();
+    set.replace_entries(entries.clone()).unwrap();
     assert!(schema.try_resolve(&set).is_err());
-    set.entries.push(missing);
+    entries.push(missing);
+    set.replace_entries(entries).unwrap();
     if let wgpu::BindingType::Texture { view_dimension, .. } = &mut schema.entries[0].ty
     {
         *view_dimension = wgpu::TextureViewDimension::D2Array;

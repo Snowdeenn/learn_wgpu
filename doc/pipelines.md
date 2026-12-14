@@ -57,7 +57,7 @@ GPU, crÃ©er un nouveau contexte puis mettre Ã  jour les matÃ©riaux concernÃ©s.
 
 ## Bindings communs et matÃ©riaux
 
-Les bindings communs sont des `SharedResource<BindingSetId>`. Leur schÃ©ma,
+Les bindings communs sont des `BindingSet`. Leur schÃ©ma,
 leurs ressources, leur contexte GPU et les doublons sont vÃ©rifiÃ©s dÃ¨s la crÃ©ation.
 Ils peuvent ne remplir qu'une partie du schÃ©ma : les autres ressources viennent
 du matÃ©riau, de la phase, de l'objet ou de son stream d'instances.
@@ -123,22 +123,22 @@ outils Ã  un niveau plus explicite : textures, samplers, buffers et rÃ©gions.
 
 ## Bindings de cibles redimensionnables
 
-`binding_set::register(layout, entries)` crÃ©e un ensemble propriÃ©taire. Les
-`TextureBinding::Texture` rÃ©fÃ©rencent des RenderTargetId ; les samplers sont des
-handles wgpu conservÃ©s dans les entrÃ©es.
+`bindings::create(&context, group, entries)` crée un set propriétaire et clonable.
+Les mêmes sets sont utilisés pour les matériaux, les objets et les effets.
 
-```rust
-let owner = binding_set::register(&layout, vec![
-    TextureBinding::Texture { binding: 0, target: source_id },
-    TextureBinding::Sampler { binding: 1, sampler: sampler.as_raw().clone() },
+```rust,ignore
+let set = bindings::create(&context, 0, vec![
+    (0, BindingResource::TargetReference(source_id)),
+    (1, BindingResource::Sampler(sampler.as_raw().clone())),
 ])?;
-let group = binding_set::group(owner.id())?;
+pipeline::bind_with(&pipeline, &[set.clone().into()], pass)?;
 ```
 
-RÃ©soudre le groupe juste avant son usage permet au backend de dÃ©tecter un resize.
-Conserver Ã©ternellement la valeur `group` empÃªche de profiter de ce rafraÃ®chissement.
-`update` change les entrÃ©es sous un mÃªme ID. Les contraintes de filtrage, format,
-dimension, usage et binding shader restent Ã  respecter.
+Les références de targets sont résolues à chaque préparation, y compris après un
+resize. Leur propriétaire reste à conserver côté appelant ; `BindingResource::Target`
+accepte aussi un propriétaire partagé. `set.replace_entries(entries)` publie une
+mise à jour visible par tous les clones après validation. Les vues de textures et
+les régions de buffers sont directement possédées par les sets.
 
 ## Shaders et samplers
 

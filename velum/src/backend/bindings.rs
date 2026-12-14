@@ -10,13 +10,14 @@
 
 use super::{
     BufferRegion, RenderError, RenderResult,
-    storage::{self, ResourceId},
 };
 use crate::backend::{
     context::ContextId,
     target::{self, RenderTargetId},
 };
-use crate::{OwnedResource, SharedResource};
+use crate::SharedResource;
+use super::context::Context;
+use std::sync::{Arc, RwLock};
 use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroU32,
@@ -70,7 +71,10 @@ impl BindingSchema
     }
     pub fn try_layouts(&self, context: Option<ContextId>) -> RenderResult<ResolvedLayouts>
     {
-        let gpu        = super::gpu(context)?;
+        self.try_layouts_in(super::gpu(context)?.as_ref())
+    }
+    pub fn try_layouts_in(&self, gpu: &Context) -> RenderResult<ResolvedLayouts>
+    {
         let schema     = self.normalized()?;
         let limits     = gpu.device.limits();
         let mut groups = vec![];
@@ -153,7 +157,7 @@ impl GroupSchema
 
     pub fn try_resolve(&self, set: &BindingSet) -> RenderResult<ResolvedGroup>
     {
-        if set.group != self.index
+        if set.group() != self.index
         {
             return Err(RenderError::new("binding group", "set group differs from schema"));
         }
@@ -162,8 +166,8 @@ impl GroupSchema
         {
             groups: vec![self.clone()]
         }
-            .try_layouts(set.context)?;
-        let mut groups = resolve_sets(set.context, &layouts, [(set, &[][..], false)])?;
+            .try_layouts_in(set.context())?;
+        let mut groups = resolve_sets_in(set.context(), &layouts, [(set, &[][..], false)])?;
         Ok(groups.remove(0))
     }
 }
@@ -190,6 +194,9 @@ pub enum BindingResource
     /// Resolved every preparation; target revision/resize never leaves a stale view.
 
     Target(SharedResource<RenderTargetId>),
+    /// A target managed by the caller; refreshed on every resolution.
+
+    TargetReference(RenderTargetId),
     Texture(crate::backend::texture::TextureView),
     TextureArray(Vec<crate::backend::texture::TextureView>),
     SamplerArray(Vec<wgpu::Sampler>),
@@ -206,34 +213,88 @@ impl BindingResource
             size
         }
     }
-    pub fn uniform<T: bytemuck::Pod + Send + Sync + 'static>(
-        context: Option<ContextId>,
-        value: &T,
-    ) -> RenderResult<Self>
+    pub fn uniform<T: bytemuck::Pod + Send + Sync + 'static>(context: &Context, value: &T,) -> RenderResult<Self>
     {
-        let allocator = crate::backend::buffer::BufferAllocator::new(super::gpu(context)?.as_ref());
+        let allocator = crate::backend::buffer::BufferAllocator::new(context);
         let buffer = crate::backend::buffer::uniform::<T>(&allocator, 1)
             .map_err(|e| RenderError::new("material parameter", e.to_string()))?;
+
         crate::backend::buffer::try_write(&buffer, 0, std::slice::from_ref(value))
             .map_err(|e| RenderError::new("material parameter", e.to_string()))?;
+
         Ok(Self::buffer(BufferRegion::from_buffer(&buffer)?))
     }
 }
+/// A shared owner of binding resources, independent of any registry.
 #[derive(Clone)]
 pub struct BindingSet
 {
-    pub context: Option<ContextId>,
-    pub group:   u32,
-    pub entries: Vec<(u32, BindingResource)>,
+    inner: Arc<BindingSetInner>,
 }
-pub type BindingSetId = ResourceId<BindingSet>;
-storage::stored!(BindingSet);
-pub use storage::{get, remove};
+struct BindingSetInner
+{
+    context: Context,
+    group:   u32,
+    entries: RwLock<Vec<(u32, BindingResource)>>,
+}
+impl PartialEq for BindingSet
+{
+    fn eq(&self, other: &Self) -> bool
+    {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+}
+impl Eq for BindingSet
+{
+}
+impl BindingSet
+{
+    pub fn context(&self) -> &Context
+    {
+        &self.inner.context
+    }
+    pub fn group(&self) -> u32
+    {
+        self.inner.group
+    }
+    /// A consistent snapshot; no resource lock is held during GPU work.
+
+    pub fn entries(&self) -> Vec<(u32, BindingResource)>
+    {
+        self.inner.entries.read().unwrap().clone()
+    }
+    pub fn same_set(&self, other: &Self) -> bool
+    {
+        self == other
+    }
+    /// Validates before publishing. Existing clones observe the replacement.
+
+    pub fn replace_entries(&self, entries: Vec<(u32, BindingResource)>) -> RenderResult<()>
+    {
+        let validated = create(self.context(), self.group(), entries)?;
+        *self.inner.entries.write().unwrap() = validated.entries();
+        Ok(())
+    }
+}
+pub fn create(context: &Context, group: u32, entries: Vec<(u32, BindingResource)>) -> RenderResult<BindingSet>
+{
+    let set = BindingSet
+    {
+        inner: Arc::new(BindingSetInner
+            {
+                context: context.clone(),
+                group,
+                entries: RwLock::new(entries),
+            })
+    };
+    validate_set(&set)?;
+    Ok(set)
+}
 
 #[derive(Clone)]
 pub struct BindingUse
 {
-    pub set: BindingSetId,
+    pub set: BindingSet,
     /// Dynamic offsets in increasing binding order within this set.
 
     pub dynamic_offsets: Vec<u32>,
@@ -241,9 +302,9 @@ pub struct BindingUse
 
     pub replace: bool,
 }
-impl From<BindingSetId> for BindingUse
+impl From<BindingSet> for BindingUse
 {
-    fn from(set: BindingSetId) -> Self
+    fn from(set: BindingSet) -> Self
     {
         Self
         {
@@ -255,7 +316,7 @@ impl From<BindingSetId> for BindingUse
 }
 impl BindingUse
 {
-    pub fn overriding(set: BindingSetId) -> Self
+    pub fn overriding(set: BindingSet) -> Self
     {
         Self
         {
@@ -272,8 +333,8 @@ impl BindingUse
 
 fn validate_set(set: &BindingSet) -> RenderResult<()>
 {
-    let gpu = super::gpu(set.context)?;
-    if set.group >= gpu.device.limits().max_bind_groups
+    let gpu = set.context();
+    if set.group() >= gpu.device.limits().max_bind_groups
     {
         return Err(RenderError::new(
                 "binding set",
@@ -281,7 +342,7 @@ fn validate_set(set: &BindingSet) -> RenderResult<()>
             ));
     }
     let mut seen = BTreeSet::new();
-    for (binding, resource) in &set.entries
+    for (binding, resource) in &set.entries()
     {
         if !seen.insert(*binding)
             || *binding >= gpu.device.limits().max_bindings_per_bind_group
@@ -309,7 +370,19 @@ fn validate_set(set: &BindingSet) -> RenderResult<()>
             {
                 let target = target::get(owner.id())
                     .ok_or_else(|| RenderError::new("binding set", "missing target"))?;
-                if target.context_id() != set.context
+                if !target.texture().context().same_device(set.context())
+                {
+                    return Err(RenderError::new(
+                            "binding set",
+                            "target belongs to a different context",
+                        ));
+                }
+            }
+            BindingResource::TargetReference(id) =>
+            {
+                let target = target::get(*id)
+                    .ok_or_else(|| RenderError::new("binding set", "missing target"))?;
+                if !target.texture().context().same_device(set.context())
                 {
                     return Err(RenderError::new(
                             "binding set",
@@ -351,27 +424,12 @@ fn validate_set(set: &BindingSet) -> RenderResult<()>
     }
     Ok(())
 }
-pub fn try_register(set: BindingSet) -> RenderResult<OwnedResource<BindingSetId>>
-{
-    validate_set(&set)?;
-    Ok(storage::insert(set))
-}
-pub fn try_update(id: BindingSetId, set: BindingSet) -> RenderResult<()>
-{
-    validate_set(&set)?;
-    if !storage::replace(id, set)
-    {
-        return Err(RenderError::new("binding set", "missing resource"));
-    }
-    Ok(())
-}
-
 pub struct ResolvedGroup
 {
     pub index:   u32,
     pub group:   wgpu::BindGroup,
     pub offsets: Vec<u32>,
-    // Retain allocations and target owners through encoding, even if their sets are removed.
+    // Retain resource snapshots through encoding, even after the set changes.
     pub(crate) _resources: Vec<BindingResource>,
 }
 pub(crate) fn resolve(
@@ -380,20 +438,10 @@ pub(crate) fn resolve(
     uses: &[BindingUse],
 ) -> RenderResult<Vec<ResolvedGroup>>
 {
-    let sets = uses
+    resolve_sets(context, layouts, uses
         .iter()
         .map(|usage|
-        {
-            get(usage.set).ok_or_else(|| RenderError::new("binding set", "missing resource"))
-        })
-        .collect::<RenderResult<Vec<_>>>()?;
-    resolve_sets(context, layouts, sets
-        .iter()
-        .zip(uses)
-        .map(|(set, usage)|
-            {
-                (set.as_ref(), usage.dynamic_offsets.as_slice(), usage.replace)
-            }))
+        (&usage.set, usage.dynamic_offsets.as_slice(), usage.replace)))
 }
 
 fn resolve_sets<'a>(
@@ -402,20 +450,28 @@ fn resolve_sets<'a>(
     sets: impl IntoIterator<Item = (&'a BindingSet, &'a [u32], bool)>,
 ) -> RenderResult<Vec<ResolvedGroup>>
 {
-    let gpu = super::gpu(context)?;
+    resolve_sets_in(super::gpu(context)?.as_ref(), layouts, sets)
+}
+fn resolve_sets_in<'a>(
+    gpu: &Context,
+    layouts: &ResolvedLayouts,
+    sets: impl IntoIterator<Item = (&'a BindingSet, &'a [u32], bool)>
+) -> RenderResult<Vec<ResolvedGroup>>
+{
     let mut merged: BTreeMap<(u32, u32), (BindingResource, u32)> = BTreeMap::new();
     for (set, dynamic_offsets, replace) in sets
     {
-        if set.context != context
+        if !set.context().same_device(gpu)
         {
             return Err(RenderError::new("binding set", "GPU context mismatch"));
         }
-        let mut entries: Vec<_> = set.entries.iter().collect();
+        let snapshot = set.entries();
+        let mut entries: Vec<_> = snapshot.iter().collect();
         entries.sort_by_key(|e| e.0);
         let mut offsets = dynamic_offsets.iter();
         for (binding, resource) in entries
         {
-            let entry = layouts.schema.entry(set.group, *binding)?;
+            let entry = layouts.schema.entry(set.group(), *binding)?;
             let dynamic = matches!(
                 entry.ty,
                 wgpu::BindingType::Buffer {
@@ -433,16 +489,16 @@ fn resolve_sets<'a>(
             {
                 0
             };
-            if merged.contains_key(&(set.group, *binding))
+            if merged.contains_key(&(set.group(), *binding))
                 && !replace
             {
                 return Err(RenderError::new(
-                        format!("group {} binding {}", set.group, binding),
+                        format!("group {} binding {}", set.group(), binding),
                         "conflicting binding contributions",
                     ));
             }
-            validate_resource(context, &gpu.device, entry, resource, offset)?;
-            merged.insert((set.group, *binding), (resource.clone(), offset));
+            validate_resource(gpu, &gpu.device, entry, resource, offset)?;
+            merged.insert((set.group(), *binding), (resource.clone(), offset));
         }
         if offsets.next().is_some()
         {
@@ -478,96 +534,11 @@ fn resolve_sets<'a>(
                 offsets.push(offset);
             }
             retained.push(resource.clone());
-            resources.push(match resource
-                {
-                    BindingResource::Target(ref owner) => BindingResource::Texture(
-                        crate::backend::texture::view(target::get(owner.id())
-                            .ok_or_else(|| RenderError::new("binding target", "missing resource"))?
-                            .texture(), &Default::default())
-                    ),
-                    _ => resource.clone(),
-                });
+            resources.push(resolve_target(&resource)?);
         }
-        let texture_arrays: Vec<Vec<&wgpu::TextureView>> = resources
-            .iter()
-            .map(|r| match r
-            {
-                BindingResource::TextureArray(a) => a.iter().map(|view| view.as_raw()).collect(),
-                _                                => vec![],
-            })
-            .collect();
-        let sampler_arrays: Vec<Vec<&wgpu::Sampler>> = resources
-            .iter()
-            .map(|r| match r
-            {
-                BindingResource::SamplerArray(a) => a.iter().collect(),
-                _                                => vec![],
-            })
-            .collect();
-        let buffer_arrays: Vec<Vec<wgpu::BufferBinding<'_>>> = resources
-            .iter()
-            .map(|r| match r
-            {
-                BindingResource::BufferArray(a) => a
-                    .iter()
-                    .map(|r| wgpu::BufferBinding
-                    {
-                        buffer: &r.buffer,
-                        offset: r.bytes.start,
-                        size:   wgpu::BufferSize::new(r.len()),
-                    })
-                    .collect(),
-                _ => vec![],
-            })
-            .collect();
-        let entries: Vec<_> = schema
-            .entries
-            .iter()
-            .zip(&resources)
-            .enumerate()
-            .map(|(i, (entry, resource))| wgpu::BindGroupEntry
-            {
-                binding: entry.binding,
-                resource: match resource
-                {
-                    BindingResource::Buffer { region, size } =>
-                    {
-                        wgpu::BindingResource::Buffer(wgpu::BufferBinding
-                            {
-                                buffer: &region.buffer,
-                                offset: region.bytes.start,
-                                size:   wgpu::BufferSize::new(*size),
-                            })
-                    }
-                    BindingResource::Texture(view)    => wgpu::BindingResource::TextureView(view.as_raw()),
-                    BindingResource::Sampler(sampler) => wgpu::BindingResource::Sampler(sampler),
-                    BindingResource::TextureArray(_) =>
-                    {
-                        wgpu::BindingResource::TextureViewArray(&texture_arrays[i])
-                    }
-                    BindingResource::SamplerArray(_) =>
-                    {
-                        wgpu::BindingResource::SamplerArray(&sampler_arrays[i])
-                    }
-                    BindingResource::BufferArray(_) =>
-                    {
-                        wgpu::BindingResource::BufferArray(&buffer_arrays[i])
-                    }
-                    BindingResource::Target(_) => unreachable!(),
-                },
-            })
-            .collect();
-        let group = super::checked(&gpu.device, "binding group", ||
-            {
-                gpu
-                    .device
-                    .create_bind_group(&wgpu::BindGroupDescriptor
-                    {
-                        label:   Some("Velum resolved resources"),
-                        layout:  layouts.groups[schema.index as usize].as_ref().unwrap(),
-                        entries: &entries,
-                    })
-            })?;
+        let bindings: Vec<_> = schema.entries.iter().map(|entry| entry.binding).collect();
+        let group = build_group(gpu, layouts.groups[schema.index as usize].as_ref().unwrap(), &bindings, &resources)?;
+        retained.extend(resources);
         // Use the original resources so target owners are retained as well.
         result.push(ResolvedGroup
             {
@@ -581,7 +552,7 @@ fn resolve_sets<'a>(
 }
 
 pub(crate) fn validate_resource(
-    context: Option<ContextId>,
+    context: &Context,
     device: &wgpu::Device,
     entry: &BindingEntry,
     resource: &BindingResource,
@@ -637,7 +608,7 @@ pub(crate) fn validate_resource(
                     limits.max_storage_buffer_binding_size,
                 ),
             };
-            region.validate_device(super::gpu(context)?.as_ref(), usage)?;
+            region.validate_device(context, usage)?;
             if *size == 0
                 || *size > max_size
                 || *size < min_binding_size.map_or(0, |s| s.get())
@@ -689,18 +660,28 @@ pub(crate) fn validate_resource(
         ) =>
         {
             let target = target::get(owner.id()).ok_or_else(|| fail("missing target"))?;
-            if target.context_id() != context
+            if !target.texture().context().same_device(context)
             {
                 return Err(fail("target belongs to a different context"));
             }
         }
-        (wgpu::BindingType::Texture { .. } | wgpu::BindingType::StorageTexture { .. }, BindingResource::Texture(view)) => validate_texture_device(super::gpu(context)?
-            .as_ref(), view)?,
+        (
+            wgpu::BindingType::Texture { .. } | wgpu::BindingType::StorageTexture { .. },
+            BindingResource::TargetReference(id),
+        ) =>
+        {
+            let target = target::get(*id).ok_or_else(|| fail("missing target"))?;
+            if !target.texture().context().same_device(context)
+            {
+                return Err(fail("target belongs to a different context"));
+            }
+        }
+        (wgpu::BindingType::Texture { .. } | wgpu::BindingType::StorageTexture { .. }, BindingResource::Texture(view)) => validate_texture_device(context, view)?,
         (wgpu::BindingType::Texture { .. } | wgpu::BindingType::StorageTexture { .. }, BindingResource::TextureArray(views)) =>
         {
             for view in views
             {
-                validate_texture_device(super::gpu(context)?.as_ref(), view)?;
+                validate_texture_device(context, view)?;
             }
         }
         (
@@ -758,24 +739,24 @@ pub fn array_entry(mut entry: BindingEntry, count: NonZeroU32) -> BindingEntry
 pub(crate) fn validate_contributions<'a>(
     context: Option<ContextId>,
     layouts: &ResolvedLayouts,
-    owners: impl IntoIterator<Item = &'a SharedResource<BindingSetId>>,
+    owners: impl IntoIterator<Item = &'a BindingSet>,
 ) -> RenderResult<()>
 {
-    let gpu      = super::gpu(context)?;
-    let mut seen = BTreeSet::new();
+    let gpu_owner = super::gpu(context)?;
+    let gpu       = gpu_owner.as_ref();
+    let mut seen  = BTreeSet::new();
     for owner in owners
     {
-        let set =
-            get(owner.id()).ok_or_else(|| RenderError::new("bindings", "missing binding set"))?;
-        if set.context != context
+        let set = owner;
+        if !set.context().same_device(gpu)
         {
             return Err(RenderError::new("bindings", "GPU context mismatch"));
         }
-        for (binding, resource) in &set.entries
+        for (binding, resource) in &set.entries()
         {
-            let entry = layouts.schema.entry(set.group, *binding)?;
-            validate_resource(context, &gpu.device, entry, resource, 0)?;
-            if !seen.insert((set.group, *binding))
+            let entry = layouts.schema.entry(set.group(), *binding)?;
+            validate_resource(gpu, &gpu.device, entry, resource, 0)?;
+            if !seen.insert((set.group(), *binding))
             {
                 return Err(RenderError::new(
                         "bindings",
@@ -811,5 +792,172 @@ pub fn sampled_texture_group(index: u32, dimension: wgpu::TextureViewDimension) 
                 count: None,
             },
         ],
+    }
+}
+
+/// Resolve a set against an existing layout, retaining all bound resources.
+pub fn resolve_group(set: &BindingSet, layout: &wgpu::BindGroupLayout) -> RenderResult<ResolvedGroup>
+{
+    validate_set(set)?;
+    let snapshot = set.entries();
+    let bindings: Vec<_> = snapshot.iter().map(|(binding, _)| *binding).collect();
+    let resources = snapshot.iter().map(|(_, resource)| resolve_target(resource)).collect::<RenderResult<Vec<_>>>()?;
+    let group     = build_group(set.context(), layout, &bindings, &resources)?;
+    Ok(ResolvedGroup
+        {
+            index: set.group(),
+            group,
+            offsets:    vec![],
+            _resources: snapshot.into_iter().map(|(_, resource)| resource).chain(resources).collect()
+        })
+}
+fn resolve_target(resource: &BindingResource) -> RenderResult<BindingResource>
+{
+    let id = match resource
+    {
+        BindingResource::Target(owner) => owner.id(),
+        BindingResource::TargetReference(id) => *id,
+        _ => return Ok(resource.clone()),
+    };
+    let target = target::get(id).ok_or_else(|| RenderError::new("binding target", "missing target"))?;
+    Ok(BindingResource::Texture(crate::backend::texture::view(target.texture(), &Default::default())))
+}
+fn build_group(
+    gpu: &Context,
+    layout: &wgpu::BindGroupLayout,
+    bindings: &[u32],
+    resources: &[BindingResource]
+) -> RenderResult<wgpu::BindGroup>
+{
+    let texture_arrays: Vec<Vec<&wgpu::TextureView>> = resources
+        .iter()
+        .map(|r| match r
+        {
+            BindingResource::TextureArray(a) => a.iter().map(|view| view.as_raw()).collect(),
+            _                                => vec![],
+        })
+        .collect();
+    let sampler_arrays: Vec<Vec<&wgpu::Sampler>> = resources
+        .iter()
+        .map(|r| match r
+        {
+            BindingResource::SamplerArray(a) => a.iter().collect(),
+            _                                => vec![],
+        })
+        .collect();
+    let buffer_arrays: Vec<Vec<wgpu::BufferBinding<'_>>> = resources
+        .iter()
+        .map(|r| match r
+        {
+            BindingResource::BufferArray(a) => a
+                .iter()
+                .map(|r| wgpu::BufferBinding
+                {
+                    buffer: &r.buffer,
+                    offset: r.bytes.start,
+                    size:   wgpu::BufferSize::new(r.len()),
+                })
+                .collect(),
+            _ => vec![],
+        })
+        .collect();
+    let entries: Vec<_> = bindings
+        .iter()
+        .zip(resources)
+        .enumerate()
+        .map(|(i, (entry, resource))| wgpu::BindGroupEntry
+        {
+            binding: *entry,
+            resource: match resource
+            {
+                BindingResource::Buffer { region, size } =>
+                {
+                    wgpu::BindingResource::Buffer(wgpu::BufferBinding
+                        {
+                            buffer: &region.buffer,
+                            offset: region.bytes.start,
+                            size:   wgpu::BufferSize::new(*size),
+                        })
+                }
+                BindingResource::Texture(view)    => wgpu::BindingResource::TextureView(view.as_raw()),
+                BindingResource::Sampler(sampler) => wgpu::BindingResource::Sampler(sampler),
+                BindingResource::TextureArray(_) =>
+                {
+                    wgpu::BindingResource::TextureViewArray(&texture_arrays[i])
+                }
+                BindingResource::SamplerArray(_) =>
+                {
+                    wgpu::BindingResource::SamplerArray(&sampler_arrays[i])
+                }
+                BindingResource::BufferArray(_) =>
+                {
+                    wgpu::BindingResource::BufferArray(&buffer_arrays[i])
+                }
+                BindingResource::Target(_) | BindingResource::TargetReference(_) => unreachable!(),
+            },
+        })
+        .collect();
+    super::checked(&gpu.device, "binding group", ||
+        {
+            gpu
+                .device
+                .create_bind_group(&wgpu::BindGroupDescriptor
+                {
+                    label:   Some("Velum resolved resources"),
+                    layout,
+                    entries: &entries,
+                })
+        })
+}
+
+#[cfg(test)]
+mod ownership_tests
+{
+    use super::*;
+
+    fn context() -> Context
+    {
+        let (device, queue) = wgpu::Device::noop(&Default::default());
+        super::super::context::from_raw(device, queue)
+    }
+
+    #[test]
+    fn clones_own_resources_and_updates_are_transactional()
+    {
+        let gpu       = context();
+        let allocator = super::super::buffer::BufferAllocator::new(&gpu);
+        let buffer    = super::super::buffer::uniform::<[f32; 4]>(&allocator, 1).unwrap();
+        let region    = BufferRegion::from_buffer(&buffer).unwrap();
+        let set       = create(&gpu, 0, vec![(0, BindingResource::buffer(region.clone()))]).unwrap();
+        let retained  = set.clone();
+        drop(set);
+        drop(buffer);
+        drop(allocator);
+        drop(gpu);
+        let schema = GroupSchema
+        {
+            index: 0,
+            entries: vec![buffer_entry(0,
+            wgpu::ShaderStages::VERTEX, wgpu::BufferBindingType::Uniform, 16, false)]
+        };
+        assert!(schema.try_resolve(&retained).is_ok());
+        assert!(retained.replace_entries(vec![(0, BindingResource::buffer(region.clone())),
+            (0, BindingResource::buffer(region.clone()))]).is_err());
+        assert_eq!(retained.entries().len(), 1);
+        let observer = retained.clone();
+        retained.replace_entries(vec![]).unwrap();
+        assert!(observer.entries().is_empty());
+        assert!(schema.try_resolve(&observer).is_err());
+    }
+
+    #[test]
+    fn sets_validate_devices_without_registered_contexts()
+    {
+        let gpu      = context();
+        let other    = context();
+        let alias    = super::super::context::from_raw(gpu.device().clone(), gpu.queue().clone());
+        let resource = BindingResource::uniform(&gpu, &[1.0_f32; 4]).unwrap();
+        assert!(create(&other, 0, vec![(0, resource.clone())]).is_err());
+        assert!(create(&alias, 0, vec![(0, resource)]).is_ok());
     }
 }

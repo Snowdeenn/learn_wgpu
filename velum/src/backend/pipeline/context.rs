@@ -5,7 +5,7 @@
 
 use super::{PipelineDescriptor, material::build_gpu_pipeline};
 use crate::backend::{
-    BindingSetId, BindingUse, RenderError, RenderResult,
+    BindingSet, BindingUse, RenderError, RenderResult,
     bindings::{self, ResolvedLayouts},
     storage::{self, ResourceId},
 };
@@ -17,7 +17,7 @@ pub struct PipelineContext
     pub(crate) description: PipelineDescriptor,
     pub(crate) layouts:     ResolvedLayouts,
     pub(crate) pipeline:    wgpu::RenderPipeline,
-    pub(crate) bindings:    Vec<SharedResource<BindingSetId>>,
+    pub(crate) bindings:    Vec<BindingSet>,
 }
 impl std::fmt::Debug for PipelineContext
 {
@@ -39,7 +39,7 @@ impl PipelineContext
     {
         &self.pipeline
     }
-    pub fn bindings(&self) -> &[SharedResource<BindingSetId>]
+    pub fn bindings(&self) -> &[BindingSet]
     {
         &self.bindings
     }
@@ -50,17 +50,16 @@ impl PipelineContext
             .iter()
             .map(|owner|
             {
-                let set = bindings::get(owner.id())
-                    .ok_or_else(|| RenderError::new("pipeline bindings", "missing binding set"))?;
+                let set = owner;
                 let dynamic_count = set
-                    .entries
+                    .entries()
                     .iter()
                     .filter(|(binding, _)|
                     {
                         self
                             .layouts
                             .schema
-                            .entry(set.group, *binding)
+                            .entry(set.group(), *binding)
                             .is_ok_and(|entry|
                             {
                                 matches!(
@@ -74,7 +73,7 @@ impl PipelineContext
                     })
                     .count();
                 Ok(BindingUse::with_offsets(
-                        owner.id().into(),
+                        owner.clone().into(),
                         vec![0; dynamic_count],
                     ))
             })
@@ -87,7 +86,7 @@ pub use storage::{get, remove};
 
 pub fn try_register(
     description: PipelineDescriptor,
-    bindings: Vec<SharedResource<BindingSetId>>,
+    bindings: Vec<BindingSet>,
 ) -> RenderResult<OwnedResource<PipelineId>>
 {
     let layouts = description.schema.try_layouts(description.gpu_context)?;
@@ -111,11 +110,10 @@ pub fn bind(context: &PipelineContext, pass: &mut wgpu::RenderPass<'_>) -> Rende
     let mut supplied = std::collections::BTreeSet::new();
     for usage in &uses
     {
-        let set = bindings::get(usage.set)
-            .ok_or_else(|| RenderError::new("pipeline bindings", "missing binding set"))?;
-        if !set.entries.is_empty()
+        let set = &usage.set;
+        if !set.entries().is_empty()
         {
-            supplied.insert(set.group);
+            supplied.insert(set.group());
         }
     }
     let layouts = ResolvedLayouts

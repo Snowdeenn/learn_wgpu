@@ -129,7 +129,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             RenderSequence::new(vec![
             Box::new(CompositionOperation {
                 pipeline: presenter.pipeline.id(),
-                source: presenter.source.id(),
+                source: presenter.source.clone(),
             }),
             Box::new(object::PhaseOperation { phase: hud }),
             Box::new(LabelsOperation {
@@ -183,7 +183,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         };
         cameras.update(&camera, size, dpi)?;
         let phase = data.require_mut(world)?;
-        phase.common = vec![cameras.world_bindings.id().into()];
+        phase.common = vec![cameras.world_bindings.clone().into()];
         let prepared = particles.prepare();
         standard::submit_shapes(
             prepared.shapes(),
@@ -194,7 +194,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         // Visiting the sprite category does not prepare or simulate the effect again.
         assert!(prepared.sprites().is_empty());
         let phase = data.require_mut(hud)?;
-        phase.common = vec![cameras.screen_bindings.id().into()];
+        phase.common = vec![cameras.screen_bindings.clone().into()];
         let panel = [ParticleShapeInstance
         {
             mesh: mesh.id(),

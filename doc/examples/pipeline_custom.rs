@@ -35,12 +35,11 @@ pub fn create_resources(format: wgpu::TextureFormat,) -> Result<SolidResources, 
             ),
         });
     let bindings = velum::try_binding_set! {
-        context: None, group: 0,
+        context: &velum::backend::context::context(None), group: 0,
         entries: [0 => velum::backend::BindingResource::buffer(
             color.region()?,
         )],
-    }?
-        .share();
+    }?;
     let pipeline = velum::try_pipeline_context! {
         shader: shader,
         format: format,
