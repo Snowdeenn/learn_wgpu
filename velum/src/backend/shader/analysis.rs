@@ -1,5 +1,6 @@
 use super::{naga, ShaderError};
 
+#[derive(Debug)]
 pub struct ShaderAnalysis
 {
     pub module: naga::Module,

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::backend::{context::Context, shader::{reflection::ShaderReflection, source::ShaderSource}};
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Shader
 {
     pub(super) inner: Arc<ShaderInner>,
@@ -31,6 +31,7 @@ impl Shader
     }
 }
 
+#[derive(Debug)]
 pub(super) struct ShaderInner
 {
     pub(super) context:    Context,

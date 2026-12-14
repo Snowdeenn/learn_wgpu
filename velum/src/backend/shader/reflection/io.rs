@@ -1,5 +1,6 @@
 use super::naga;
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ShaderIo
 {
     name:    Option<String>,

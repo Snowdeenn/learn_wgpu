@@ -2,6 +2,7 @@ use super::naga;
 use super::{BindingUsage, SamplingPair, ShaderIo};
 use super::io::{extract_inputs, extract_outputs};
 
+#[derive(Clone, Debug)]
 pub struct ShaderEntryPoint
 {
     pub(super) name:  String,

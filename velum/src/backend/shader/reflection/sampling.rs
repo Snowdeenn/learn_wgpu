@@ -1,6 +1,6 @@
 use super::naga;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SamplingPair
 {
     image:   naga::ResourceBinding,

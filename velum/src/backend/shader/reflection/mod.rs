@@ -18,6 +18,7 @@ use entry_point::extract_entry_point;
 use sampling::extract_sampling;
 use types::extract_types;
 
+#[derive(Debug)]
 pub struct ShaderReflection
 {
     types:        ShaderTypes,

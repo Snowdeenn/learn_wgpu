@@ -1,7 +1,7 @@
 use super::naga;
 use super::ShaderTypes;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ShaderBinding
 {
     pub(super) name: Option<String>,
@@ -58,7 +58,7 @@ impl ShaderBinding
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BindingUsage
 {
     location: naga::ResourceBinding,

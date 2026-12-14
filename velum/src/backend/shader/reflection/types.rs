@@ -1,5 +1,6 @@
 use super::naga;
 
+#[derive(Debug)]
 pub struct ShaderTypes
 {
     types:   naga::UniqueArena<naga::Type>,
