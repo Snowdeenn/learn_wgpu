@@ -5,6 +5,12 @@
 
 mod api;
 mod handle;
+mod source;
+mod analysis;
+mod error;
+mod reflection;
 
 pub use api::{create, from_file, from_wgsl};
 pub use handle::Shader;
+pub use error::ShaderError;
+pub use wgpu::naga;

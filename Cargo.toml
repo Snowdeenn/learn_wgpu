@@ -32,7 +32,7 @@ image = "0.25.10"
 pollster = "1.0.1"
 rand = "0.10.3"
 tracing = "0.1.44"
-wgpu = { version = "30.0.1", features = ["trace"] }
+wgpu = { version = "30.0.1", features = ["trace", "naga-ir"] }
 winit = "0.30.13"
 math = { git = "https://github.com/Snowdeenn/math.git" }
 new_collection = { git = "https://github.com/Snowdeenn/new_collection.git" }

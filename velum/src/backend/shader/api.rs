@@ -5,41 +5,64 @@
 
 use std::{path::Path, sync::Arc};
 
-use crate::backend::context::Context;
+use crate::backend::{
+    context::Context,
+    shader::source::{ShaderOrigin, ShaderSource},
+};
 
 use super::handle::{Shader, ShaderInner};
+use super::ShaderError;
 
-pub fn create(context: &Context, descriptor: wgpu::ShaderModuleDescriptor<'_>) -> Shader
+pub fn create(context: &Context, source: ShaderSource) -> Result<Shader, ShaderError>
 {
-    Shader
-    {
-        inner: Arc::new(ShaderInner
-            {
-                context: context.clone(),
-                module:  context.device().create_shader_module(descriptor),
-            }),
-    }
-}
+    let capabilities = super::analysis::capabilities(context.device());
 
-pub fn from_file(context: &Context, label: Option<&str>, path: impl AsRef<Path>) -> Result<Shader, std::io::Error>
-{
-    let source = std::fs::read_to_string(path)?;
-    let desc = wgpu::ShaderModuleDescriptor
+    let analysis = super::analysis::analyze(&source.code, capabilities)?;
+
+    let reflection = super::reflection::extract(&analysis)?;
+
+    let descriptor = wgpu::ShaderModuleDescriptor
     {
-        label,
-        source: wgpu::ShaderSource::Wgsl(source.into()),
+        label:  source.label.as_deref(),
+        source: wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(analysis.module)),
     };
 
-    Ok(create(context, desc))
+    let module = context.device().create_shader_module(descriptor);
+
+    Ok(Shader
+        {
+            inner: Arc::new(ShaderInner
+                {
+                    context: context.clone(),
+                    module,
+                    reflection,
+                }),
+        })
 }
 
-pub fn from_wgsl(context: &Context, label: Option<&str>, source: &str) -> Shader
+pub fn from_file(context: &Context, label: Option<&str>, path: impl AsRef<Path>) -> Result<Shader, ShaderError>
 {
-    let desc = wgpu::ShaderModuleDescriptor
+    let path = path.as_ref().to_path_buf();
+    let code = std::fs::read_to_string(&path)?;
+
+    let source = ShaderSource
     {
-        label,
-        source: wgpu::ShaderSource::Wgsl(source.into()),
+        label: label.map(String::from),
+        code,
+        origin: ShaderOrigin::File(path),
     };
 
-    create(context, desc)
+    create(context, source)
+}
+
+pub fn from_wgsl(context: &Context, label: Option<&str>, source: &str) -> Result<Shader, ShaderError>
+{
+    let source = ShaderSource
+    {
+        label:  label.map(String::from),
+        code:   source.to_owned(),
+        origin: ShaderOrigin::Inline,
+    };
+
+    create(context, source)
 }

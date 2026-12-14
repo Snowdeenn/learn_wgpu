@@ -1,7 +1,6 @@
 use math::Mat4;
 use velum::{backend::shader, camera::Camera3d};
 use new_collection::Id;
-use wgpu::wgc::validation::shader_io_deductions;
 use super::render::CubeOperation;
 use velum::{
     RenderData, backend::{self, context, PhaseId, buffer::{self, BufferRegion, Uniform}, pass::{self, PassTarget}}, geometry::{Mesh, Vertex3D, VertexFormat}, scene_renderer::PassId

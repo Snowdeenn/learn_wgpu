@@ -38,17 +38,17 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         &context::context(None),
         Some("Texture Shader"),
         include_str!("../../../velum/assets/shaders/texture.wgsl")
-    );
+    ).expect("Failed to load texture shader");
     let mesh_shader = shader::from_wgsl(
         &context::context(None),
         Some("Texture Shader"),
         include_str!("../../../velum/assets/shaders/mesh.wgsl")
-    );
+    ).expect("Failed to load mesh shader");
     let tex_array_shader = shader::from_wgsl(
         &context::context(None), 
         Some("Texture Array"), 
         include_str!("../../../velum/assets/shaders/texture_array.wgsl")
-    );
+    ).expect("Failed to load texture array shader");
 
     let rand = |min: f32, max: f32| rand::random_range(min..max);
 

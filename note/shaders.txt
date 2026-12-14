@@ -1,9 +1,9 @@
 ============ REFACTOR SHADER ============
 
-1. Resource de base indépendante qui a connaissance de sont context
+1. Resource de base indépendante qui a connaissance de son context
 
 #[derive(Clone)]
-struct Shader 
+struct Shader
 {
 	inner: Arc<ShaderInner>
 }
@@ -23,3 +23,48 @@ from_file(context: &Context, label: Option<&str>, path: impl AsRef<Path>) -> Sha
 from_source(context: &Context, label: Option<&str>, source: &str) -> Shader;
 
 
+2. Représentation des sources des shaders depuis fichier ou chaine
+
+#[derive(Clone, Debug)]
+struct ShaderSource
+{
+	label: 	Option<String> ou Option<&'static str>,
+	source: String,
+	origin: ShaderOrigin,
+}
+
+#[derive(Clone, Debug)]
+enum ShaderOrigin
+{
+	Inline,
+	Path(PathBuf)
+}
+
+. ShaderSource est une représentation brute du code pas encore d'analyse rien de plus que l'origine du shader, son code source et son label.
+. Création du ShaderSource:
+
+	- A créer dans shader::from_file() ou shader::from_source(), avec std::fs::read_to_string() ou juste en copiant le code source
+		passé à la fonction.
+
+3. Analyse du ShaderSource via naga
+
+struct ShaderAnalysis
+{
+	module: naga::Module,
+	info: 	naga::ModuleInfo,
+}
+
+. ShaderAnalysis est une struct intermédiaire contenant tout les types naga utile à l'analyse du code source du shader et ensuite créer la
+	réflexion du shader.
+. Création du ShaderAnalysis:
+
+	- Une fonction analyze(source: &ShaderSource) -> Result<ShaderAnalysis, ...> .
+	- Utilisation de parse_str(source: &str) de naga.
+	- Puis validation avec Validator naga et la méthode validate().
+
+4. Réflexion de l'anayse vers des types de velum
+
+struct ShaderReflection
+{
+	...
+}
