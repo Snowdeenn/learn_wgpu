@@ -254,7 +254,7 @@ pub fn setup_3d_scene(
 
     let shader = shader::from_file(&context::context(None), Some("Cube Shader"), "assets/shaders/cube.wgsl").unwrap();
 
-    let mut pipeline = backend::PipelineDescriptor::new(shader.module(), format);
+    let mut pipeline = backend::PipelineDescriptor::new(shader, format);
 
     pipeline.vertex_layouts                     = vec![Some(Vertex3D::layout().into())];
     pipeline.depth_stencil                      = Some(backend::depth::opaque_state());
@@ -278,7 +278,7 @@ pub fn setup_3d_scene(
         ],
     };
 
-    let pipeline_ctx = backend::pipeline::try_register(pipeline, vec![]).unwrap().share();
+    let pipeline_ctx = backend::pipeline::create_render(&context::context(None), pipeline).unwrap();
     let cube_binding_set = velum::binding_set! {
         group: 0,
         entries: [

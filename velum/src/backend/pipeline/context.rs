@@ -8,157 +8,131 @@ use crate::backend::{
     BindingSet, BindingUse, RenderError, RenderResult,
     bindings::{self, ResolvedLayouts},
     storage::{self, ResourceId},
+    context::Context,
+    bindings::BindingSchema,
 };
 use crate::{OwnedResource, SharedResource};
+use std::sync::Arc;
 
 /// One immutable graphics program, its validated layouts and shared resources.
-pub struct PipelineContext
+#[derive(Clone)]
+pub struct RenderPipeline
 {
-    pub(crate) description: PipelineDescriptor,
-    pub(crate) layouts:     ResolvedLayouts,
-    pub(crate) pipeline:    wgpu::RenderPipeline,
-    pub(crate) bindings:    Vec<BindingSet>,
+    inner: Arc<RenderPipelineInner>,
 }
-impl std::fmt::Debug for PipelineContext
+
+struct RenderPipelineInner
+{
+    description: PipelineDescriptor,
+    layouts:     ResolvedLayouts,
+    pipeline:    wgpu::RenderPipeline,
+}
+
+impl RenderPipeline
+{
+    pub fn context(&self) -> &Context
+    {
+        self.inner.layouts.context()
+    }
+
+    pub fn description(&self) -> &PipelineDescriptor
+    {
+        &self.inner.description
+    }
+
+    pub fn layouts(&self) -> &ResolvedLayouts
+    {
+        &self.inner.layouts
+    }
+
+    pub fn schema(&self) -> &BindingSchema
+    {
+        self.inner.layouts.schema()
+    }
+
+    pub fn as_raw(&self) -> &wgpu::RenderPipeline
+    {
+        &self.inner.pipeline
+    }
+}
+impl std::fmt::Debug for RenderPipeline
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result
     {
         f
-            .debug_struct("PipelineContext")
-            .field("description", &self.description)
+            .debug_struct("RenderPipeline")
+            .field("description", self.description())
             .finish_non_exhaustive()
     }
 }
-impl PipelineContext
-{
-    pub fn description(&self) -> &PipelineDescriptor
-    {
-        &self.description
-    }
-    pub fn pipeline(&self) -> &wgpu::RenderPipeline
-    {
-        &self.pipeline
-    }
-    pub fn bindings(&self) -> &[BindingSet]
-    {
-        &self.bindings
-    }
-    pub(crate) fn default_uses(&self) -> RenderResult<Vec<BindingUse>>
-    {
-        self
-            .bindings
-            .iter()
-            .map(|owner|
-            {
-                let set = owner;
-                let dynamic_count = set
-                    .entries()
-                    .iter()
-                    .filter(|(binding, _)|
-                    {
-                        self
-                            .layouts
-                            .schema
-                            .entry(set.group(), *binding)
-                            .is_ok_and(|entry|
-                            {
-                                matches!(
-                                    entry.ty,
-                                    wgpu::BindingType::Buffer {
-                                        has_dynamic_offset: true,
-                                        ..
-                                    }
-                                )
-                            })
-                    })
-                    .count();
-                Ok(BindingUse::with_offsets(
-                        owner.clone().into(),
-                        vec![0; dynamic_count],
-                    ))
-            })
-            .collect()
-    }
-}
-pub type PipelineId = ResourceId<PipelineContext>;
-storage::stored!(PipelineContext);
-pub use storage::{get, remove};
 
-pub fn try_register(
-    description: PipelineDescriptor,
-    bindings: Vec<BindingSet>,
-) -> RenderResult<OwnedResource<PipelineId>>
+pub fn create_render(context: &Context, description: PipelineDescriptor,) -> RenderResult<RenderPipeline>
 {
-    let layouts = description.schema.try_layouts(description.gpu_context)?;
-    crate::backend::bindings::validate_contributions(description.gpu_context, &layouts, &bindings)?;
+    validate_description(context, &description)?;
+
+    let layouts = description.schema.try_layouts(context)?;
+
     let pipeline = build_gpu_pipeline(&description, &layouts)?;
-    Ok(storage::insert(PipelineContext
-            {
-                description,
-                layouts,
-                pipeline,
-                bindings,
-            }))
+
+    Ok(RenderPipeline
+        {
+            inner: Arc::new(RenderPipelineInner
+                {
+                    description,
+                    layouts,
+                    pipeline,
+                }),
+        })
 }
 
-/// Binds the pipeline and its default groups. Groups with no supplied resources
-/// remain open for a custom operation. A partially supplied group is an error;
-/// use bind_with to complete it. Geometry is bound by the caller.
-pub fn bind(context: &PipelineContext, pass: &mut wgpu::RenderPass<'_>) -> RenderResult<()>
+fn validate_description(context: &Context, description: &PipelineDescriptor,) -> RenderResult<()>
 {
-    let uses         = context.default_uses()?;
-    let mut supplied = std::collections::BTreeSet::new();
-    for usage in &uses
+    if !context.same_device(description.vertex.shader.context())
     {
-        let set = &usage.set;
-        if !set.entries().is_empty()
+        return Err(RenderError::new(
+                "render pipeline",
+                "vertex shader belongs to a different device",
+            ));
+    }
+
+    if let Some(fragment) = &description.fragment
+    {
+        if !context.same_device(fragment.shader.context())
         {
-            supplied.insert(set.group());
+            return Err(RenderError::new(
+                    "render pipeline",
+                    "fragment shader belongs to a different device",
+                ));
         }
     }
-    let layouts = ResolvedLayouts
-    {
-        schema: crate::backend::BindingSchema
-        {
-            groups: context
-                .layouts
-                .schema
-                .groups
-                .iter()
-                .filter(|group| supplied.contains(&group.index))
-                .cloned()
-                .collect(),
-        },
-        groups:   context.layouts.groups.clone(),
-        pipeline: context.layouts.pipeline.clone(),
-    };
-    let groups = bindings::resolve(context.description.gpu_context, &layouts, &uses)?;
-    encode_bindings(context, groups, pass)
+
+    Ok(())
+}
+
+/// Binds a render pipeline using the supplied binding contributions.
+/// All bindings declared in the pipeline schema must be satisfied.
+/// Geometry is bound separately by the caller.
+pub fn bind(pipeline: &RenderPipeline, bindings: &[BindingUse], pass: &mut wgpu::RenderPass<'_>,) -> RenderResult<()>
+{
+    let groups = bindings::resolve(
+        pipeline.layouts(),
+        bindings,
+    )?;
+
+    encode_bindings(pipeline, groups, pass)
 }
 
 /// Complete direct binding with the same conflict and resource validation as objects.
-pub fn bind_with(context: &PipelineContext, common: &[BindingUse], pass: &mut wgpu::RenderPass<'_>,) -> RenderResult<()>
-{
-    let mut uses = context.default_uses()?;
-    uses.extend_from_slice(common);
-    let groups = bindings::resolve(context.description.gpu_context, &context.layouts, &uses)?;
-    encode_bindings(context, groups, pass)
-}
 fn encode_bindings(
-    context: &PipelineContext,
+    context: &RenderPipeline,
     groups: Vec<bindings::ResolvedGroup>,
     pass: &mut wgpu::RenderPass<'_>,
 ) -> RenderResult<()>
 {
-    super::validate_current_attachments(&context.description)?;
-    crate::backend::retain(
-        groups
-            .iter()
-            .flat_map(|group| group._resources.iter().cloned())
-            .collect::<Vec<_>>(),
-    );
+    super::validate_current_attachments(context.description())?;
+
     bind_resolved(
-        &context.pipeline,
+        context.as_raw(),
         groups
             .iter()
             .map(|g| (g.index, &g.group, g.offsets.as_slice())),
@@ -166,6 +140,7 @@ fn encode_bindings(
         None,
         pass,
     );
+    crate::backend::retain(groups);
     Ok(())
 }
 
@@ -195,19 +170,21 @@ pub fn bind_resolved<'a>(
 
 #[macro_export]
 macro_rules! try_pipeline_context {
-    (shader: $shader:expr, format: $format:expr, bindings: [$($binding:expr),* $(,)?], $($field:ident: $value:expr),* $(,)?) => {{
+    (shader: $shader:expr, format: $format:expr, bindings: [], $($field:ident: $value:expr),* $(,)?) => {{
         let description = $crate::backend::pipeline::PipelineDescriptor {
             $($field: $value,)*
             ..$crate::backend::pipeline::PipelineDescriptor::new($shader, $format)
         };
-        $crate::backend::pipeline::try_register(description, vec![$($binding),*])
+        $crate::try_pipeline_context!(description)
     }};
-    (description: $description:expr, bindings: [$($binding:expr),* $(,)?] $(,)?) => {
-        $crate::backend::pipeline::try_register($description, vec![$($binding),*])
+    (description: $description:expr, bindings: [] $(,)?) => {
+        $crate::try_pipeline_context!($description)
     };
-    ($description:expr $(,)?) => {
-        $crate::backend::pipeline::try_register($description, vec![])
-    };
+    ($description:expr $(,)?) => {{
+        let description = $description;
+        let context = description.vertex.shader.context().clone();
+        $crate::backend::pipeline::create_render(&context, description)
+    }};
 }
 #[macro_export]
 macro_rules! pipeline_context {

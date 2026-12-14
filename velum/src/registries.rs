@@ -29,7 +29,5 @@
 
 pub use crate::backend::pipeline;
 pub use crate::backend::pipeline::compute;
-pub use crate::backend::{
-    bindings, buffer, context, geometry, material, sampler, shape, target, text, texture,
-};
+pub use crate::backend::{bindings, buffer, context, geometry, material, sampler, shape, target, text, texture};
 pub use crate::particle;

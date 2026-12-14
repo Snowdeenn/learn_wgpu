@@ -10,16 +10,16 @@
 
 use super::{
     BindingSet, RenderError, RenderResult,
-    pipeline::{self, PipelineId},
+    pipeline::RenderPipeline,
     storage::{self, ResourceId},
 };
 use crate::backend::context::ContextId;
-use crate::{OwnedResource, SharedResource};
+use crate::OwnedResource;
 
 #[derive(Clone)]
 pub struct Material
 {
-    pub context: SharedResource<PipelineId>,
+    pub context: RenderPipeline,
     /// Parameters are persistent uniform bindings, created with `BindingResource::uniform`.
 
     pub bindings: Vec<BindingSet>,
@@ -54,15 +54,17 @@ fn validate(material: &Material) -> RenderResult<()>
 }
 fn validate_in(material: &Material, context_id: Option<Option<ContextId>>) -> RenderResult<()>
 {
-    let context = pipeline::get(material.context.id())
-        .ok_or_else(|| RenderError::new("material", "missing pipeline context"))?;
-    if context_id.is_some_and(|id| id != context.description.gpu_context)
+    let context = &material.context;
+    if let Some(id) = context_id
     {
-        return Err(RenderError::new("material", "GPU context mismatch"));
+        if !context.context().same_device(super::gpu(id)?.as_ref())
+        {
+            return Err(RenderError::new("material", "GPU context mismatch"));
+        }
     }
     super::bindings::validate_contributions(
-        context.description.gpu_context,
-        &context.layouts,
-        context.bindings.iter().chain(&material.bindings),
+        context.context(),
+        context.layouts(),
+        &material.bindings,
     )
 }

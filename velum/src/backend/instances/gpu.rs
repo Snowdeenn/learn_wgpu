@@ -100,6 +100,15 @@ impl InstanceStream
         binding: InstanceBinding,
     ) -> RenderResult<Self>
     {
+        Self::upload_as_in(crate::backend::gpu(context)?.as_ref(), values, binding)
+    }
+
+    pub fn upload_as_in<T: bytemuck::Pod + Send + Sync + 'static>(
+        context: &crate::backend::context::Context,
+        values: &[T],
+        binding: InstanceBinding,
+    ) -> RenderResult<Self>
+    {
         if values.is_empty()
             || std::mem::size_of::<T>() == 0
         {
@@ -119,7 +128,7 @@ impl InstanceStream
                     ));
             }
         }
-        let allocator = buffer::BufferAllocator::new(crate::backend::gpu(context)?.as_ref());
+        let allocator = buffer::BufferAllocator::new(context);
         let owner = buffer::allocate_in::<T, buffer::StorageVertex>(&allocator, count as u64)
             .map_err(|e| RenderError::new("instances", e.to_string()))?;
         buffer::try_write(&owner, 0, values)

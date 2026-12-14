@@ -14,7 +14,7 @@ use super::{
     RenderError, RenderResult,
     bindings::{self, BindingResource, ResolvedGroup},
     material::{self},
-    pipeline::PipelineContext,
+    pipeline::RenderPipeline,
 };
 use crate::backend::{
     DrawSortKey, SortPolicy,
@@ -104,7 +104,7 @@ pub struct PreparedDraw
 {
     geometry:  Arc<Geometry>,
     _material: Arc<Material>,
-    context:   Arc<PipelineContext>,
+    context:   RenderPipeline,
     groups:    Vec<ResolvedGroup>,
     stream:    Option<InstanceStream>,
     instances: Range<u32>,
@@ -125,15 +125,14 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
     let geometry = object.geometry.clone();
     let material = material::get(object.material)
         .ok_or_else(|| RenderError::new("render object", "missing material"))?;
-    let context = super::pipeline::get(material.context.id())
-        .ok_or_else(|| RenderError::new("render object", "missing pipeline context"))?;
-    let desc = &context.description;
-    geometry.validate_for(super::gpu(desc.gpu_context)?.as_ref())?;
+    let context = material.context.clone();
+    let desc    = context.description();
+    geometry.validate_for(context.context())?;
     if object.instances.start > object.instances.end
     {
         return Err(RenderError::new("render object", "reversed instance range"));
     }
-    let mut uses = context.default_uses()?;
+    let mut uses = Vec::new();
     uses.extend_from_slice(common);
     uses.extend(material
         .bindings
@@ -157,8 +156,8 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
             {
                 stream
                     .region
-                    .validate_device(super::gpu(desc.gpu_context)?.as_ref(), wgpu::BufferUsages::STORAGE)?;
-                let entry = context.layouts.schema.entry(*group, *binding)?;
+                    .validate_device(context.context(), wgpu::BufferUsages::STORAGE)?;
+                let entry = context.layouts().schema.entry(*group, *binding)?;
                 if !matches!(
                     entry.ty,
                     wgpu::BindingType::Buffer {
@@ -173,7 +172,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
                             "storage instances require a read-only non-dynamic storage entry",
                         ));
                 }
-                let owner = crate::backend::bindings::create(&crate::backend::context::context(desc.gpu_context), *group, vec![(*binding, BindingResource::buffer(stream.region.clone()))])?;
+                let owner = crate::backend::bindings::create(context.context(), *group, vec![(*binding, BindingResource::buffer(stream.region.clone()))])?;
                 uses.push(owner.clone().into());
                 instance_owner = Some(owner);
             }
@@ -181,7 +180,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
             {
                 stream
                     .region
-                    .validate_device(super::gpu(desc.gpu_context)?.as_ref(), wgpu::BufferUsages::VERTEX)?;
+                    .validate_device(context.context(), wgpu::BufferUsages::VERTEX)?;
                 if desc
                     .vertex_layouts
                     .get(*slot as usize)
@@ -265,7 +264,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
                 ));
         }
     }
-    let groups = bindings::resolve(desc.gpu_context, &context.layouts, &uses)?;
+    let groups = bindings::resolve(context.layouts(), &uses)?;
     drop(instance_owner);
     Ok(PreparedDraw
         {
@@ -287,7 +286,7 @@ impl PreparedDraw
         {
             return Ok(());
         }
-        super::pipeline::validate_current_attachments(&self.context.description)?;
+        super::pipeline::validate_current_attachments(self.context.description())?;
         super::retain((
             self.geometry.clone(),
             self._material.clone(),
@@ -322,7 +321,7 @@ impl PreparedDraw
                 InstanceBinding::Storage { .. } => None,
             });
         super::pipeline::bind_resolved(
-            &self.context.pipeline,
+            self.context.as_raw(),
             self
                 .groups
                 .iter()
@@ -476,7 +475,7 @@ impl RenderPhase
         // Validate every attachment before encoding the first object in a phase.
         for draw in &self.prepared
         {
-            super::pipeline::validate_current_attachments(&draw.context.description)?;
+            super::pipeline::validate_current_attachments(draw.context.description())?;
         }
         Ok(())
     }

@@ -6,7 +6,7 @@
 //! Ready-made Velum shape/sprite format, using the same objects as custom materials.
 use super::{
     BindingResource, BindingSchema, BindingSet, Geometry, InstanceBinding,
-    InstanceStream, Material, MaterialId, PipelineDescriptor, PipelineId, RenderError,
+    InstanceStream, Material, MaterialId, PipelineDescriptor, RenderError,
     RenderObject, RenderResult, bindings, object::RenderPhase,
 };
 use crate::backend::{
@@ -15,7 +15,8 @@ use crate::backend::{
     sprite::{RenderInstance, Sprite, SpriteInstance},
     texture::TextureResource,
 };
-use crate::{OwnedResource, SharedResource};
+use crate::OwnedResource;
+use super::pipeline;
 use std::collections::BTreeMap;
 use crate::geometry::VertexFormat;
 
@@ -60,7 +61,7 @@ pub fn try_context(
     sprite_array: Option<bool>,
     blend: Option<wgpu::BlendState>,
     depth: Option<wgpu::DepthStencilState>,
-) -> RenderResult<OwnedResource<PipelineId>>
+) -> RenderResult<pipeline::RenderPipeline>
 {
     let source = match sprite_array
     {
@@ -79,7 +80,9 @@ pub fn try_context(
         .replace("__CAMERA__", &declaration(slots.camera))
         .replace("__TEXTURE__", &declaration(slots.texture))
         .replace("__SAMPLER__", &declaration(slots.sampler));
-    let shader = super::try_shader(context, "Velum standard material", &source)?;
+    let gpu = super::gpu(context)?;
+    let shader = super::shader::from_wgsl(&gpu, Some("Velum standard material"), &source)
+        .map_err(|error| RenderError::new("standard material", error.to_string()))?;
     let mut groups: BTreeMap<u32, Vec<super::BindingEntry>> = BTreeMap::new();
     groups
         .entry(slots.instances.0)
@@ -143,7 +146,7 @@ pub fn try_context(
             });
     }
     let mut template =
-        PipelineDescriptor::fullscreen(context, "Velum standard material", shader, format);
+        PipelineDescriptor::fullscreen("Velum standard material", shader, format);
     template.schema = BindingSchema
     {
         groups: groups
@@ -170,19 +173,16 @@ pub fn try_context(
         Some(crate::geometry::Vertex::layout().into());
     template.targets[0].as_mut().unwrap().blend = blend;
     template.depth_stencil                      = depth;
-    super::pipeline::try_register(template, vec![])
+    super::pipeline::create_render(&gpu, template)
 }
 pub fn try_sprite_material(
-    template: SharedResource<PipelineId>,
+    template: pipeline::RenderPipeline,
     texture: crate::backend::texture::TextureAsset,
     slots: Slots,
 ) -> RenderResult<OwnedResource<MaterialId>>
 {
-    let context = super::pipeline::get(template.id())
-        .ok_or_else(|| RenderError::new("sprite material", "missing pipeline"))?
-        .description
-        .gpu_context;
-    if !super::gpu(context)?.same_device(texture.context())
+    let context = template.context();
+    if !context.same_device(texture.context())
     {
         return Err(RenderError::new("sprite material", "texture belongs to a different device"));
     }
@@ -202,7 +202,7 @@ pub fn try_sprite_material(
         .into_iter()
         .map(|(group, entries)|
         {
-            crate::backend::bindings::create(&crate::backend::context::context(context), group, entries)
+            crate::backend::bindings::create(context, group, entries)
         })
         .collect::<RenderResult<Vec<_>>>()?;
     super::material::try_register(Material
@@ -221,15 +221,15 @@ pub fn submit_shapes<T: ShapeInstance>(
 ) -> RenderResult<()>
 {
     let context = super::material::get(material)
-        .and_then(|m| super::pipeline::get(m.context.id()))
-        .ok_or_else(|| RenderError::new("shapes", "missing material/pipeline"))?
-        .description
-        .gpu_context;
+        .ok_or_else(|| RenderError::new("shapes", "missing material"))?
+        .context
+        .context()
+        .clone();
     let mut pending = vec![];
     for chunk in instances.chunks(max_instances())
     {
         let data: Vec<_> = chunk.iter().map(ShapeInstance::render_instance).collect();
-        let stream = InstanceStream::upload_as(context, &data, binding.clone())?;
+        let stream = InstanceStream::upload_as_in(&context, &data, binding.clone())?;
         for (i, instance) in chunk.iter().enumerate()
         {
             let geometry = crate::backend::shape::geometry(instance.mesh())
@@ -262,20 +262,24 @@ pub fn submit_sprites<T: SpriteInstance>(
             .iter()
             .map(resolve_sprite)
             .collect::<RenderResult<Vec<_>>>()?;
-        let mut streams = std::collections::HashMap::new();
+        let mut streams: Vec<(crate::backend::context::Context, InstanceStream)> = Vec::new();
         for (i, instance) in chunk.iter().enumerate()
         {
             let material = material(instance.sprite())?;
             let context = super::material::get(material)
-                .and_then(|m| super::pipeline::get(m.context.id()))
-                .ok_or_else(|| RenderError::new("sprites", "missing material/pipeline"))?
-                .description
-                .gpu_context;
-            let stream = match streams.entry(context)
+                .ok_or_else(|| RenderError::new("sprites", "missing material"))?
+                .context
+                .context()
+                .clone();
+            let stream = if let Some((_, stream)) = streams.iter().find(|(gpu, _)| gpu.same_device(&context))
             {
-                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-                std::collections::hash_map::Entry::Vacant(entry) =>
-                    entry.insert(InstanceStream::upload_as(context, &data, binding.clone())?),
+                stream.clone()
+            }
+            else
+            {
+                let stream = InstanceStream::upload_as_in(&context, &data, binding.clone())?;
+                streams.push((context, stream.clone()));
+                stream
             };
             let mut object = RenderObject::new(geometry.clone(), material)
                 .with_instances(stream.clone(), i as u32..i as u32 + 1);

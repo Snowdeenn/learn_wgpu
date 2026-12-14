@@ -57,18 +57,10 @@ crate::define_render_operation! {
     }
 
     execute(this, pass, _frame) {
-        let mesh = pipeline::get(this.pipelines.mesh)
-            .ok_or(PassError::MissingPipeline)?;
-
-        let texture = pipeline::get(this.pipelines.texture)
-            .ok_or(PassError::MissingPipeline)?;
-
-        let texture_array = pipeline::get(this.pipelines.texture_array)
-            .ok_or(PassError::MissingPipeline)?;
-
-        // Les particules de forme ont besoin du pipeline mesh,
-        // quel que soit le mode choisi pour les objets de la scène.
-        backend::bind(&*mesh, pass)?;
+        let mesh = &this.pipelines.mesh;
+        let texture = &this.pipelines.texture;
+        let texture_array = &this.pipelines.texture_array;
+        bind_particle_pipeline(mesh, &this.pipelines.camera, pass)?;
 
         let mut draw_result = Ok(());
         particle::for_each_prepared_effect(|instances| {
@@ -89,7 +81,7 @@ crate::define_render_operation! {
         let mut draw_result = Ok(());
         particle::for_each_prepared_effect(|instances| {
             if draw_result.is_ok() {
-                draw_result = draw_sprites(&texture, &texture_array, pass, instances.sprite());
+                draw_result = draw_sprites(texture, texture_array, &this.pipelines.camera, pass, instances.sprite());
             }
         });
         draw_result?;
@@ -177,8 +169,9 @@ pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneE
 }
 
 fn draw_sprites<T: SpriteInstance>(
-    texture: &backend::PipelineContext,
-    texture_array: &backend::PipelineContext,
+    texture: &backend::pipeline::RenderPipeline,
+    texture_array: &backend::pipeline::RenderPipeline,
+    camera: &backend::BindingSet,
     pass: &mut wgpu::RenderPass<'_>,
     instances: &mut [T],
 ) -> Result<(), PassError>
@@ -191,15 +184,28 @@ fn draw_sprites<T: SpriteInstance>(
         {
             Sprite::Separate { .. } | Sprite::Atlas { .. } =>
             {
-                backend::bind(texture, pass)?;
+                bind_particle_pipeline(texture, camera, pass)?;
             }
             Sprite::Array { .. } | Sprite::Animated { .. } =>
             {
-                backend::bind(texture_array, pass)?;
+                bind_particle_pipeline(texture_array, camera, pass)?;
             }
         }
 
         backend::draw(instances, &batch, pass)?;
     }
+    Ok(())
+}
+
+fn bind_particle_pipeline(
+    pipeline: &backend::pipeline::RenderPipeline,
+    camera: &backend::BindingSet,
+    pass: &mut wgpu::RenderPass<'_>,
+) -> Result<(), PassError>
+{
+    let schema = pipeline.schema().groups.iter().find(|group| group.index == camera.group())
+        .ok_or_else(|| backend::RenderError::new("particles", "missing camera schema"))?;
+    let group = schema.try_resolve(camera)?;
+    pipeline::bind_resolved(pipeline.as_raw(), [(group.index, &group.group, &[][..])], std::iter::empty(), None, pass);
     Ok(())
 }

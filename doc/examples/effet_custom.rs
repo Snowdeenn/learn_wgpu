@@ -55,7 +55,7 @@ impl OverlayEffect
                 wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                 CompositionOperation
                 {
-                    pipeline: composition.pipeline.id(),
+                    pipeline: composition.pipeline.clone(),
                     source:   composition.source.clone(),
                 },
                 true,

@@ -71,7 +71,7 @@ pub fn build_scene(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Result<
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             CompositionOperation
             {
-                pipeline: presenter.pipeline.id(),
+                pipeline: presenter.pipeline.clone(),
                 source:   presenter.source.clone(),
             },
             true,

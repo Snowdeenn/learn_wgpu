@@ -3,13 +3,14 @@ use velum::backend::{
     buffer::{self, Buffer, Uniform},
     context,
     pass::{self, PassError, PassTarget, RenderOperation},
-    pipeline::{self, PipelineId},
+    pipeline::{self, RenderPipeline},
 };
-use velum::{OwnedResource, RenderData, Scene, SceneRenderer};
+use velum::{RenderData, Scene, SceneRenderer};
 
 pub struct SolidResources
 {
-    pub pipeline: OwnedResource<PipelineId>,
+    pub pipeline: RenderPipeline,
+    pub bindings: velum::backend::BindingSet,
     pub color:    Buffer<[f32; 4], Uniform>,
 }
 
@@ -18,22 +19,14 @@ pub fn create_resources(format: wgpu::TextureFormat,) -> Result<SolidResources, 
     let allocator = buffer::BufferAllocator::new(&context::context(None));
     let color     = buffer::uniform::<[f32; 4]>(&allocator, 1)?;
     buffer::write(&color, 0, &[[0.1, 0.4, 0.8, 1.0]]);
-    let shader = context::device(None)
-        .create_shader_module(wgpu::ShaderModuleDescriptor
-        {
-            label: Some("Documentation inline color"),
-            source: wgpu::ShaderSource::Wgsl(
-                r#"
+    let shader = velum::backend::shader::from_wgsl(&context::context(None), Some("Documentation inline color"), r#"
             @group(0) @binding(0) var<uniform> color: vec4f;
             @vertex fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
                 let positions = array<vec2f, 3>(vec2f(-1.,-1.), vec2f(3.,-1.), vec2f(-1.,3.));
                 return vec4f(positions[i], 0., 1.);
             }
             @fragment fn fs_main() -> @location(0) vec4f { return color; }
-        "#
-                    .into(),
-            ),
-        });
+        "#)?;
     let bindings = velum::try_binding_set! {
         context: &velum::backend::context::context(None), group: 0,
         entries: [0 => velum::backend::BindingResource::buffer(
@@ -43,7 +36,7 @@ pub fn create_resources(format: wgpu::TextureFormat,) -> Result<SolidResources, 
     let pipeline = velum::try_pipeline_context! {
         shader: shader,
         format: format,
-        bindings: [bindings],
+        bindings: [],
         schema: velum::binding_schema! { 0 => [velum::backend::bindings::buffer_entry(
             0, wgpu::ShaderStages::FRAGMENT, wgpu::BufferBindingType::Uniform, 16, false,
         )] },
@@ -51,20 +44,21 @@ pub fn create_resources(format: wgpu::TextureFormat,) -> Result<SolidResources, 
     Ok(SolidResources
         {
             pipeline,
+            bindings,
             color
         })
 }
 
 pub struct SolidOperation
 {
-    pub pipeline: PipelineId,
+    pub bindings: velum::backend::BindingSet,
+    pub pipeline: RenderPipeline,
 }
 impl RenderOperation for SolidOperation
 {
     fn execute(&mut self, pass: &mut wgpu::RenderPass<'_>, _: &mut RenderData,) -> Result<(), PassError>
     {
-        let pipeline = pipeline::get(self.pipeline).ok_or(PassError::MissingPipeline)?;
-        pipeline::bind(&*pipeline, pass)?;
+        pipeline::bind(&self.pipeline, &[self.bindings.clone().into()], pass)?;
         pass.draw(0..3, 0..1);
         Ok(())
     }
@@ -80,7 +74,8 @@ pub fn build_scene(format: wgpu::TextureFormat) -> Result<Scene, Box<dyn std::er
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             SolidOperation
             {
-                pipeline: resources.pipeline.id(),
+                pipeline: resources.pipeline.clone(),
+                bindings: resources.bindings.clone(),
             },
             true,
         ));

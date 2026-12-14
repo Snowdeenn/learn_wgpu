@@ -52,8 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         None,
         Some(wgpu::BlendState::ALPHA_BLENDING),
         None,
-    )?
-        .share();
+    )?;
     let material = velum::try_material! { context: template, bindings: [] }?;
     let cameras  = standard::Cameras::new(None, slots.camera)?;
     let mesh =
@@ -128,7 +127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             RenderSequence::new(vec![
             Box::new(CompositionOperation {
-                pipeline: presenter.pipeline.id(),
+                pipeline: presenter.pipeline.clone(),
                 source: presenter.source.clone(),
             }),
             Box::new(object::PhaseOperation { phase: hud }),

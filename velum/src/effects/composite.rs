@@ -11,15 +11,13 @@
 use crate::backend::{
     self,
     bindings::{self, BindingSet, BindingResource},
-    pass::PassError,
-    pipeline::{self, PipelineId},
+    pipeline::{self, RenderPipeline},
     target::RenderTargetId,
 };
-use crate::core::OwnedResource;
 
 pub struct CompositeEffect
 {
-    pub pipeline: OwnedResource<PipelineId>,
+    pub pipeline: RenderPipeline,
     pub source:   BindingSet,
     input:        RenderTargetId,
     sampler:      wgpu::Sampler,
@@ -33,9 +31,7 @@ impl CompositeEffect
             "Composition sampler",
         )
             .expect("Impossible de créer le sampler Composition");
-        let composition_shader = backend::try_shader(
-            None,
-            "Composition shader",
+        let composition_shader = backend::shader::from_wgsl(&backend::context::context(None), Some("Composition shader"),
             include_str!("../../assets/shaders/composition.wgsl"),
         )
             .unwrap();
@@ -88,15 +84,13 @@ impl CompositeEffect
 }
 crate::define_render_operation! {
     Composition {
-        pipeline: PipelineId,
+        pipeline: RenderPipeline,
         source: BindingSet
     }
 
     execute(this, pass, _frame) {
-        let composition = pipeline::get(this.pipeline)
-            .ok_or(PassError::MissingPipeline)?;
 
-        pipeline::bind_with(&composition, &[this.source.clone().into()], pass)?;
+        pipeline::bind(&this.pipeline, &[this.source.clone().into()], pass)?;
         // Binder ici les paramètres de direction verticale.
         crate::backend::metrics::draw();
         crate::backend::report::record_instances(1);

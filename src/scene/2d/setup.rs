@@ -264,24 +264,21 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         .expect("Valid camera binding");
     let mesh_pipe_ctx = scene_context(
         format,
-        mesh_shader.module(),
+        mesh_shader.clone(),
         None,
         false,
-        vec![camera.clone()],
     );
     let texture_pipe_ctx = scene_context(
         format,
-        texture_shader.module(),
+        texture_shader.clone(),
         Some(false),
         false,
-        vec![camera.clone()],
     );
     let tex_array_pipe_ctx = scene_context(
         format,
-        tex_array_shader.module(),
+        tex_array_shader.clone(),
         Some(true),
         false,
-        vec![camera.clone()],
     );
     let cam = Camera2D::new();
 
@@ -291,26 +288,26 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     resources.insert(ScenePipeline::default());
     let particle_pipelines = ScenePipelines
     {
-        mesh:          mesh_pipe_ctx.id(),
-        texture:       texture_pipe_ctx.id(),
-        texture_array: tex_array_pipe_ctx.id(),
+        camera:        camera.clone(),
+        mesh:          mesh_pipe_ctx.clone(),
+        texture:       texture_pipe_ctx.clone(),
+        texture_array: tex_array_pipe_ctx.clone(),
     };
     data.insert((mesh_pipe_ctx, texture_pipe_ctx, tex_array_pipe_ctx));
-    let mesh_template = scene_context(format, mesh_shader.module(), None, true, vec![camera.clone()]);
+    let mesh_template = scene_context(format, mesh_shader.clone(), None, true);
     let texture_template = scene_context(
         format,
-        texture_shader.module(),
+        texture_shader.clone(),
         Some(false),
         true,
-        vec![camera.clone()],
     );
-    let array_template = scene_context(format, tex_array_shader.module(), Some(true), true, vec![camera]);
+    let array_template = scene_context(format, tex_array_shader.clone(), Some(true), true);
     let mesh_material = keep( 
         &mut data,
         backend::material::try_register(backend::Material
             {
                 context:  mesh_template,
-                bindings: vec![],
+                bindings: vec![camera.clone()],
             })
             .expect("Valid scene material"),
     );
@@ -336,6 +333,9 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
             backend::standard::Slots::default(),
         )
             .expect("Valid scene sprite material");
+        let mut description = (*backend::material::get(material.id()).unwrap()).clone();
+        description.bindings.push(camera.clone());
+        backend::material::try_update(material.id(), description).expect("Valid camera bindings");
         sprite_materials.insert(id, keep(&mut data, material));
     }
     let materials = SceneMaterials
@@ -447,7 +447,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
 
     let present_operation = PresentOperation
     {
-        pipeline: present.pipeline.id(),
+        pipeline: present.pipeline.clone(),
         source:   present.source.clone(),
     };
 
@@ -459,7 +459,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
 
     let composition_op = CompositionOperation
     {
-        pipeline: composition.pipeline.id(),
+        pipeline: composition.pipeline.clone(),
         source:   composition.source.clone(),
     };
 
@@ -629,15 +629,14 @@ fn keep<H: ResourceHandle>(data: &mut RenderData, owner: OwnedResource<H>) -> H
 /// Opaque scene objects retain their cutout shader and depth behavior.
 fn scene_context(
     format: wgpu::TextureFormat,
-    shader: wgpu::ShaderModule,
+    shader: shader::Shader,
     array: Option<bool>,
     cutout: bool,
-    bindings: Vec<backend::BindingSet>,
-) -> crate::core::SharedResource<backend::PipelineId>
+) -> backend::pipeline::RenderPipeline
 {
     use backend::{BindingSchema, GroupSchema, bindings};
     let mut template =
-        backend::PipelineDescriptor::fullscreen(None, "Scene cutout", shader, format);
+        backend::PipelineDescriptor::fullscreen("Scene cutout", shader, format);
     if cutout
     {
         template.fragment.as_mut().unwrap().entry_point = "fs_cutout".into();
@@ -709,9 +708,8 @@ fn scene_context(
             ],
             });
     }
-    backend::pipeline::try_register(template, bindings)
+    backend::pipeline::create_render(&context::context(None), template)
         .expect("Valid scene template")
-        .share()
 }
 
 #[cfg(test)]

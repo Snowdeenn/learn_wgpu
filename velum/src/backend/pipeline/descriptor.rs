@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use crate::backend::{BindingSchema, context::ContextId};
+use crate::backend::{BindingSchema, context::ContextId, shader::Shader};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VertexLayout
@@ -27,13 +27,14 @@ impl From<wgpu::VertexBufferLayout<'_>> for VertexLayout
 #[derive(Clone, Debug)]
 pub struct ShaderEntry
 {
-    pub shader:      wgpu::ShaderModule,
+    pub shader:      Shader,
     pub entry_point: String,
     pub constants:   Vec<(String, f64)>,
 }
+
 impl ShaderEntry
 {
-    pub fn new(shader: wgpu::ShaderModule, entry: impl Into<String>) -> Self
+    pub fn new(shader: Shader, entry: impl Into<String>) -> Self
     {
         Self
         {
@@ -46,13 +47,10 @@ impl ShaderEntry
 #[derive(Clone, Debug)]
 pub struct PipelineDescriptor
 {
-    pub gpu_context: Option<ContextId>,
-    pub label:       String,
-    pub vertex:      ShaderEntry,
-    pub fragment:    Option<ShaderEntry>,
-    pub schema:      BindingSchema,
-    /// Index is the explicit vertex buffer slot. Holes remain holes.
-
+    pub label:          String,
+    pub vertex:         ShaderEntry,
+    pub fragment:       Option<ShaderEntry>,
+    pub schema:         BindingSchema,
     pub vertex_layouts: Vec<Option<VertexLayout>>,
     pub primitive:      wgpu::PrimitiveState,
     pub depth_stencil:  Option<wgpu::DepthStencilState>,
@@ -61,21 +59,15 @@ pub struct PipelineDescriptor
 }
 impl PipelineDescriptor
 {
-    pub fn new(shader: wgpu::ShaderModule, format: wgpu::TextureFormat) -> Self
+    pub fn new(shader: Shader, format: wgpu::TextureFormat,) -> Self
     {
-        Self::fullscreen(None, "Velum pipeline", shader, format)
+        Self::fullscreen("Velum pipeline", shader, format)
     }
 
-    pub fn fullscreen(
-        context: Option<ContextId>,
-        label: impl Into<String>,
-        shader: wgpu::ShaderModule,
-        format: wgpu::TextureFormat,
-    ) -> Self
+    pub fn fullscreen(label: impl Into<String>, shader: Shader, format: wgpu::TextureFormat,) -> Self
     {
         Self
         {
-            gpu_context:    context,
             label:          label.into(),
             vertex:         ShaderEntry::new(shader.clone(), "vs_main"),
             fragment:       Some(ShaderEntry::new(shader, "fs_main")),
@@ -85,6 +77,27 @@ impl PipelineDescriptor
             depth_stencil:  None,
             targets:        vec![Some(format.into())],
             multisample:    Default::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ComputePipelineDescriptor
+{
+    pub label:  String,
+    pub shader: ShaderEntry,
+    pub schema: BindingSchema,
+}
+
+impl ComputePipelineDescriptor
+{
+    pub fn new(shader: ShaderEntry) -> Self
+    {
+        Self
+        {
+            label:  "Velum compute pipeline".into(),
+            shader,
+            schema: BindingSchema::default(),
         }
     }
 }

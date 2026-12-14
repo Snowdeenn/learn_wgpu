@@ -12,8 +12,8 @@ use super::{EffectError, EffectInputDesc, EffectInputKind, RenderEffect};
 use crate::backend::{
     self,
     bindings::{self, BindingSet, BindingResource},
-    pass::{self, PassError, PassList},
-    pipeline::{self, PipelineId},
+    pass::{self, PassList},
+    pipeline::{self, RenderPipeline},
     target::{self, RenderTargetId},
 };
 use crate::backend::{
@@ -165,7 +165,7 @@ pub struct BlurEffect
 {
     pub target_a:         OwnedResource<RenderTargetId>,
     pub target_b:         OwnedResource<RenderTargetId>,
-    pub pipeline:         OwnedResource<PipelineId>,
+    pub pipeline:         RenderPipeline,
     pub source_a:         BindingSet,
     pub source_b:         BindingSet,
     pub vertical_group:   BindingSet,
@@ -254,9 +254,7 @@ impl BlurEffect
         )
             .unwrap();
 
-        let blur_shader = backend::try_shader(
-            None,
-            "Blur shader",
+        let blur_shader = backend::shader::from_wgsl(&backend::context::context(None), Some("Blur shader"),
             include_str!("../../assets/shaders/blur.wgsl"),
         )
             .unwrap();
@@ -295,7 +293,7 @@ impl BlurEffect
                 wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                 BlurHorizontalOperation
                 {
-                    pipeline:  blur_pipeline.id(),
+                    pipeline:  blur_pipeline.clone(),
                     source:    blur_binding_a.clone(),
                     direction: horizontal_group.clone(),
                 },
@@ -307,7 +305,7 @@ impl BlurEffect
                 wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                 BlurVerticalOperation
                 {
-                    pipeline:  blur_pipeline.id(),
+                    pipeline:  blur_pipeline.clone(),
                     source:    blur_binding_b.clone(),
                     direction: vertical_group.clone(),
                 },
@@ -470,16 +468,14 @@ impl BlurEffect
 }
 crate::define_render_operation! {
     BlurVertical {
-        pipeline: PipelineId,
+        pipeline: RenderPipeline,
         source: BindingSet,
         direction: BindingSet,
     }
 
     execute(this, pass, _frame) {
-        let blur = pipeline::get(this.pipeline)
-            .ok_or(PassError::MissingPipeline)?;
 
-        pipeline::bind_with(&blur, &[this.source.clone().into(), this.direction.clone().into()], pass)?;
+        pipeline::bind(&this.pipeline, &[this.source.clone().into(), this.direction.clone().into()], pass)?;
         crate::backend::metrics::draw();
         crate::backend::report::record_instances(1);
         pass.draw(0..3, 0..1);
@@ -490,16 +486,14 @@ crate::define_render_operation! {
 
 crate::define_render_operation! {
     BlurHorizontal {
-        pipeline: PipelineId,
+        pipeline: RenderPipeline,
         source: BindingSet,
         direction: BindingSet,
     }
 
     execute(this, pass, _frame) {
-        let blur = pipeline::get(this.pipeline)
-            .ok_or(PassError::MissingPipeline)?;
 
-        pipeline::bind_with(&blur, &[this.source.clone().into(), this.direction.clone().into()], pass)?;
+        pipeline::bind(&this.pipeline, &[this.source.clone().into(), this.direction.clone().into()], pass)?;
         crate::backend::metrics::draw();
         crate::backend::report::record_instances(1);
         pass.draw(0..3, 0..1);

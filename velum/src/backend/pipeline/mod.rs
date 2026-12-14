@@ -12,13 +12,14 @@
 
 mod descriptor;
 mod material;
-pub use descriptor::{PipelineDescriptor, ShaderEntry, VertexLayout};
+pub use descriptor::{ComputePipelineDescriptor, PipelineDescriptor, ShaderEntry, VertexLayout};
 pub(crate) use material::validate_current_attachments;
-pub use material::{AttachmentScope, AttachmentSignature, ComputeContext, dispatch, try_compute};
+pub use material::{AttachmentScope, AttachmentSignature, ComputePipeline, create_compute, dispatch};
 
 pub mod compute;
 mod context;
 mod storage;
+mod interface;
 pub use context::*;
 
 use crate::backend::context as gpu_context;

@@ -57,13 +57,13 @@ pub use geometry::{Geometry, IndexBuffer, VertexBuffer};
 pub use instances::{GpuInstance, InstanceBinding, InstanceSource, InstanceStream, ObjectInstance};
 pub use material::{Material, MaterialId};
 pub use object::{PhaseId, PhaseOperation, RenderObject, RenderPhase};
-pub use pipeline::{PipelineDescriptor, PipelineId, ShaderEntry, VertexLayout};
+pub use pipeline::{PipelineDescriptor, ShaderEntry, VertexLayout};
 pub use render::{RenderError, RenderResult, discard, submitted, try_shader};
 pub(crate) use render::{checked, gpu, retain};
 pub use sort::{DrawSortKey, SortPolicy};
 
 pub use buffer::write;
-pub use pipeline::{PipelineContext, bind};
+pub use pipeline::{RenderPipeline, bind};
 pub use renderer::select_surface_format;
 pub use shader::{Shader};
 #[allow(

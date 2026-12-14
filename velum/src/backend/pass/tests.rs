@@ -50,17 +50,12 @@ crate::define_compute_operation! {
 
 crate::define_render_operation! {
     Readback {
-        pipeline: pipeline::PipelineId,
+        pipeline: pipeline::RenderPipeline,
         bindings: BindingSet,
-        layout: wgpu::BindGroupLayout,
         trace: RenderDataId<Vec<Step>>,
     }
     execute(this, pass, frame) {
-        let context = pipeline::get(this.pipeline).ok_or(PassError::MissingPipeline)?;
-        backend::bind(&*context, pass)?;
-        let group = bindings::resolve_group(&this.bindings, &this.layout)?;
-        pass.set_bind_group(0, &group.group, &[]);
-        backend::retain(group._resources);
+        pipeline::bind(&this.pipeline, &[this.bindings.clone().into()], pass)?;
         pass.draw(0..3, 0..1);
         frame.get_mut(this.trace).ok_or(PassError::MissingInstances)?.push(Step(4));
         Ok(())
@@ -212,13 +207,6 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
         "Readback sampler",
     )
     .expect("Impossible de créer le sampler Readback");
-    let read_layout = {
-        let output_target = target::get(output).unwrap();
-        crate::bind_group_layout! {
-            wgpu::ShaderStages::FRAGMENT => output_target.texture(),
-            wgpu::ShaderStages::FRAGMENT => read_sampler,
-        }
-    };
     let read_bindings = bindings::create(&backend::context::context(None), 0,
         vec![
             (0, BindingResource::TargetReference(output)),
@@ -228,9 +216,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     .unwrap();
     let read_bindings_owner = read_bindings;
     let read_bindings = read_bindings_owner.clone();
-    let read_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: None,
-        source: wgpu::ShaderSource::Wgsl(
+    let read_shader = backend::shader::from_wgsl(&context::context(None), None,
             r#"
             @group(0) @binding(0) var input: texture_2d<f32>;
             @group(0) @binding(1) var input_sampler: sampler;
@@ -241,20 +227,15 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             @fragment fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
                 return textureSampleLevel(input, input_sampler, position.xy / 8.0, 0.0);
             }
-        "#
-            .into(),
-        ),
-    });
-    let read_pipeline = crate::pipeline_context! {
-        shader: read_shader,
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        bindings: [],
+        "#,
+    ).unwrap();
+    let description = pipeline::PipelineDescriptor {
         schema: crate::backend::BindingSchema { groups: vec![
             crate::backend::bindings::sampled_texture_group(0, wgpu::TextureViewDimension::D2),
         ] },
+        ..pipeline::PipelineDescriptor::new(read_shader, wgpu::TextureFormat::Rgba8Unorm)
     };
-    let read_pipeline_owner = read_pipeline;
-    let read_pipeline = read_pipeline_owner.id();
+    let read_pipeline = pipeline::create_render(&context::context(None), description).unwrap();
     let mut frame = RenderData::new();
     let trace = frame.insert(Vec::<Step>::new());
     let mut passes = PassList::new();
@@ -289,9 +270,8 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                 PassTarget::Surface,
                 wgpu::LoadOp::Clear(wgpu::Color::BLACK),
                 ReadbackOperation {
-                    pipeline: read_pipeline,
+                    pipeline: read_pipeline.clone(),
                     bindings: read_bindings.clone(),
-                    layout: read_layout.clone(),
                     trace,
                 },
                 true,
@@ -459,9 +439,10 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
 
     drop(copy_bindings);
     drop(read_bindings);
-    assert!(pipeline::remove(read_pipeline));
-    assert!(!pipeline::remove(read_pipeline));
-    assert!(pipeline::get(read_pipeline).is_none());
+    // Recorded operations retain the pipeline after the original handle is dropped.
+    let retained_pipeline = read_pipeline.clone();
+    drop(read_pipeline);
+    assert!(retained_pipeline.context().same_device(&context::context(None)));
     assert!(compute::remove(copy_pipeline));
     assert!(target::remove(output));
     assert!(target::remove(fixed));

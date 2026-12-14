@@ -8,7 +8,7 @@ use math::Mat4;
 use new_collection::Id;
 
 use crate::backend;
-use crate::backend::pipeline::PipelineId;
+use crate::backend::pipeline::RenderPipeline;
 
 crate::unique_resource!(CamBuffer, Buffer<Mat4, Uniform>);
 crate::unique_resource!(InstanceBuffer, Buffer<crate::backend::RenderInstance, StorageRead>);
@@ -46,12 +46,13 @@ pub struct ParticleControls
     pub paused: bool,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct ScenePipelines
 {
-    pub mesh:          PipelineId,
-    pub texture:       PipelineId,
-    pub texture_array: PipelineId,
+    pub camera: backend::BindingSet,
+    pub mesh:          RenderPipeline,
+    pub texture:       RenderPipeline,
+    pub texture_array: RenderPipeline,
 }
 
 /// Persistent materials used by the scene's object phase.

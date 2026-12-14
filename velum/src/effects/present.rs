@@ -11,15 +11,13 @@
 use crate::backend::{
     self,
     bindings::{self, BindingSet, BindingResource},
-    pass::PassError,
-    pipeline::{self, PipelineId},
+    pipeline::{self, RenderPipeline},
     target::RenderTargetId,
 };
-use crate::core::OwnedResource;
 
 pub struct PresentEffect
 {
-    pub pipeline: OwnedResource<PipelineId>,
+    pub pipeline: RenderPipeline,
     pub source:   BindingSet,
 }
 impl PresentEffect
@@ -41,9 +39,7 @@ impl PresentEffect
         )
             .expect("Impossible de créer les bindings de la scène");
 
-        let present_shader = backend::try_shader(
-            None,
-            "Present",
+        let present_shader = backend::shader::from_wgsl(&backend::context::context(None), Some("Present"),
             include_str!("../../assets/shaders/present.wgsl"),
         )
             .unwrap();
@@ -68,15 +64,13 @@ impl PresentEffect
 }
 crate::define_render_operation! {
     Present {
-        pipeline: PipelineId,
+        pipeline: RenderPipeline,
         source: BindingSet,
     }
 
     execute(this, pass, _frame) {
-        let context = pipeline::get(this.pipeline)
-            .ok_or(PassError::MissingPipeline)?;
 
-        pipeline::bind_with(&context, &[this.source.clone().into()], pass)?;
+        pipeline::bind(&this.pipeline, &[this.source.clone().into()], pass)?;
         crate::backend::metrics::draw();
         crate::backend::report::record_instances(1);
         pass.draw(0..3, 0..1);

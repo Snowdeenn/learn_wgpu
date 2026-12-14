@@ -11,7 +11,7 @@ use velum::backend::{
     object::{self, RenderPhase},
     pass,
     renderer::OffscreenFrame,
-    try_shader,
+    shader,
 };
 
 #[repr(C)]
@@ -61,9 +61,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter  = pollster::block_on(instance.request_adapter(&Default::default()))?;
     context::init_with_adapter(&adapter)?;
-    let shader = try_shader(
-        None,
-        "application payload",
+    let shader = shader::from_wgsl(
+        &context::context(None),
+        Some("application payload"),
         r#"
 struct Instance { transform:vec4f, color:vec4f }
 @group(3) @binding(7) var<storage,read> objects:array<Instance>;
@@ -87,8 +87,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
                 wgpu::BufferBindingType::Storage { read_only: true }, 32, false,
             )],
         },
-    }?
-        .share();
+    }?;
     let material = velum::try_material! {context:pipeline_context,bindings:[]}?;
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let objects = [

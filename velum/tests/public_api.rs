@@ -92,7 +92,7 @@ fn global_resource_handles_support_ownership()
     supports::<target::RenderTargetId>();
     owned::<bindings::BindingSet>();
     supports::<text::TextId>();
-    supports::<pipeline::PipelineId>();
+    owned::<pipeline::RenderPipeline>();
     fn owns_allocation<T: Clone + Send + Sync>()
     {
     }
