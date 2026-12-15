@@ -3,8 +3,8 @@ use super::naga;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SamplingPair
 {
-    image:   naga::ResourceBinding,
-    sampler: naga::ResourceBinding,
+    pub(crate)  image:   naga::ResourceBinding,
+    pub(crate)  sampler: naga::ResourceBinding,
 }
 
 pub(super) fn extract_sampling(module: &naga::Module, info: &naga::valid::FunctionInfo,) -> Vec<SamplingPair>

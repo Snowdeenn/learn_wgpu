@@ -4,10 +4,10 @@ use super::ShaderTypes;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ShaderBinding
 {
-    pub(super) name: Option<String>,
-    pub(super) location: naga::ResourceBinding,
-    space:    naga::AddressSpace,
-    ty:       naga::Handle<naga::Type>,
+    pub name:     Option<String>,
+    pub location: naga::ResourceBinding,
+    pub space:    naga::AddressSpace,
+    pub ty:       naga::Handle<naga::Type>,
 }
 
 impl ShaderBinding
@@ -61,8 +61,8 @@ impl ShaderBinding
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BindingUsage
 {
-    location: naga::ResourceBinding,
-    usage:    naga::valid::GlobalUse,
+    pub(crate)  location: naga::ResourceBinding,
+    pub(crate)  usage:    naga::valid::GlobalUse,
 }
 
 /// Extracts all declared resource bindings and their usage

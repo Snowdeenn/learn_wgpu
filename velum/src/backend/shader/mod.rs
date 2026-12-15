@@ -14,3 +14,4 @@ pub use api::{create, from_file, from_wgsl};
 pub use handle::Shader;
 pub use error::ShaderError;
 pub use wgpu::naga;
+pub use reflection::*;

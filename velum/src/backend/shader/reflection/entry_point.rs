@@ -5,14 +5,14 @@ use super::io::{extract_inputs, extract_outputs};
 #[derive(Clone, Debug)]
 pub struct ShaderEntryPoint
 {
-    pub(super) name:  String,
-    pub(super) stage: naga::ShaderStage,
-    early_depth_test: Option<naga::EarlyDepthTest>,
-    workgroup_size:   [u32; 3],
-    inputs:           Vec<ShaderIo>,
-    output:           Vec<ShaderIo>,
-    usage:            Vec<BindingUsage>,
-    sampling:         Vec<SamplingPair>,
+    pub(crate) name:              String,
+    pub(crate) stage:             naga::ShaderStage,
+    pub(crate)  early_depth_test: Option<naga::EarlyDepthTest>,
+    pub(crate)  workgroup_size:   [u32; 3],
+    pub(crate)  inputs:           Vec<ShaderIo>,
+    pub(crate)  output:           Vec<ShaderIo>,
+    pub(crate)  usage:            Vec<BindingUsage>,
+    pub(crate)  sampling:         Vec<SamplingPair>,
 }
 
 pub(super) fn extract_entry_point(

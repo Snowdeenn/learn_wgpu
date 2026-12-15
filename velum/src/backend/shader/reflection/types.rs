@@ -3,8 +3,8 @@ use super::naga;
 #[derive(Debug)]
 pub struct ShaderTypes
 {
-    types:   naga::UniqueArena<naga::Type>,
-    layouts: naga::proc::Layouter,
+    pub types:   naga::UniqueArena<naga::Type>,
+    pub layouts: naga::proc::Layouter,
 }
 
 impl ShaderTypes
