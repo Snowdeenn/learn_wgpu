@@ -91,7 +91,8 @@ fn global_resource_handles_support_ownership()
     supports::<new_collection::Id<shape::MeshResource>>();
     supports::<target::RenderTargetId>();
     owned::<bindings::BindingSet>();
-    supports::<text::TextId>();
+    owned::<text::TextResource>();
+    owned::<text::TextBatch>();
     owned::<pipeline::RenderPipeline>();
     fn owns_allocation<T: Clone + Send + Sync>()
     {

@@ -352,7 +352,8 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     resources.insert(CircleMesh(circle));
     resources.insert(TriangleMesh(triangle));
 
-    let world_label = backend::text::register(backend::text::TextDescription
+    let text_system = backend::text::TextSystem::new(&context::context(None), format);
+    let world_label = backend::text::register(&text_system, backend::text::TextDescription
         {
             content:     "Origine du monde",
             font_size:   18.0,
@@ -360,9 +361,8 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
             ..Default::default()
         })
         .expect("Impossible de creer le texte monde");
-    let world_label = keep(&mut data, world_label);
 
-    let hud_label = backend::text::register(backend::text::TextDescription
+    let hud_label = backend::text::register(&text_system, backend::text::TextDescription
         {
             content:     "WASD : deplacer la camera",
             font_size:   18.0,
@@ -370,7 +370,6 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
             ..Default::default()
         })
         .expect("Impossible de creer le texte ecran");
-    let hud_label = keep(&mut data, hud_label);
 
     let mut world_text = backend::text::Text::new(world_label, backend::text::TextSpace::World);
     world_text.position = [0.0, -40.0];
@@ -381,8 +380,8 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     hud_text.position = [20.0, 20.0];
 
     let texts            = data.insert(vec![world_text, hud_text]);
-    let text_batch_owner = backend::text::create_batch().expect("Text batch");
-    let text_batch       = text_batch_owner.id();
+    let text_batch_owner = backend::text::create_batch(&text_system).expect("Text batch");
+    let text_batch       = text_batch_owner.clone();
     data.insert(text_batch_owner);
 
     let target = target::register(
@@ -476,7 +475,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
             wgpu::LoadOp::Load,
             SceneTextOperation
             {
-                batch: text_batch
+                batch: text_batch.clone()
             },
             true,
         ));
@@ -718,7 +717,6 @@ mod tests
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
         backend::context::init_with_adapter(&adapter).unwrap();
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        backend::text::init(format).unwrap();
         let resolution = [320, 180];
         let mut velum = Velum::new();
         let mut resources = Resources::new();
@@ -745,14 +743,14 @@ mod tests
         });
         for mode in [ScenePipeline::Mesh, ScenePipeline::Texture] {
             let mut frame = backend::renderer::OffscreenFrame::new(
-                None,
+                &context::context(None),
                 output.create_view(&Default::default()),
             )
             .unwrap();
             *scene.data.require_mut(rendering.mode).unwrap() = mode;
             particle::prepare_registered_effects();
             backend::text::prepare(
-                rendering.text_batch,
+                &rendering.text_batch,
                 scene.data.require(rendering.texts).unwrap(),
                 &backend::text::TextView {
                     resolution,

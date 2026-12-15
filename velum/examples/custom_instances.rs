@@ -129,7 +129,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
             usage:           wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats:    &[],
         });
-    let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default()))?;
+    let mut frame = OffscreenFrame::new(&context::context(None), output.create_view(&Default::default()))?;
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     instances::submit(None, &objects, &mut phase)?;
     let mut data     = velum::RenderData::new();

@@ -97,9 +97,9 @@ dans les guides.
 
 ## Texte, caméra et particules
 
-- `text::{TextDescription, TextLayout, TextResource, TextId, Text, TextInstance,
-  TextPlacement, TextSpace, TextClip, TextView, TextBatch, TextBatchId, TextError, InitError}`.
-- `text::{init, register, remove, set_text, set_layout, create_batch, remove_batch, prepare, draw,
+- `text::{TextDescription, TextLayout, TextResource, Text, TextInstance,
+  TextPlacement, TextSpace, TextClip, TextView, TextBatch, TextError, TextSystem}`.
+- `text::{register, set_text, set_layout, create_batch, prepare, draw,
   submitted, discard}` ; styles de police réexportés selon `text/mod.rs`.
 - `camera::{Camera2D, Camera2DController}`.
 - `particle::{EffectDescription, EffectInstance, EmitterSettings, spawn_effect,

@@ -138,7 +138,7 @@ fn render(texture: &wgpu::Texture, phase: RenderPhase) -> report::FrameReport
             },
             true,
         ));
-    let mut frame = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
+    let mut frame = OffscreenFrame::new(&context::context(None), texture.create_view(&Default::default())).unwrap();
     frame.execute(&mut renderer.build(), &mut data).unwrap();
     frame.finish()
 }
@@ -233,7 +233,7 @@ fn unified_context_defaults_materials_and_direct_drawing()
         entries: [7 => BindingResource::buffer(stream.region().clone())],
     }
         .unwrap();
-    let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
+    let mut frame = OffscreenFrame::new(&context::context(None), output.create_view(&Default::default())).unwrap();
     {
         let (encoder, view) = frame.render_parts();
         let attachments = [Some(wgpu::RenderPassColorAttachment
@@ -270,7 +270,7 @@ fn unified_context_defaults_materials_and_direct_drawing()
         entries: [5 => BindingResource::uniform(&buffer::BufferAllocator::new(&context::context(None)), &[1.0_f32, 0., 0., 1.]).unwrap()],
     }
         .unwrap();
-    let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
+    let mut frame = OffscreenFrame::new(&context::context(None), output.create_view(&Default::default())).unwrap();
     {
         let (encoder, view) = frame.render_parts();
         let attachments = [Some(wgpu::RenderPassColorAttachment
@@ -590,7 +590,7 @@ fn sprite_kinds_and_stable_blending()
             .try_resolve(&direct_cameras.world_bindings)
             .unwrap();
         let mesh      = geometry.clone();
-        let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
+        let mut frame = OffscreenFrame::new(&context::context(None), output.create_view(&Default::default())).unwrap();
         {
             let (encoder, view) = frame.render_parts();
             let attachments = [Some(wgpu::RenderPassColorAttachment
@@ -730,7 +730,7 @@ fn frame_leases_and_contexts()
         .unwrap();
     let geometry  = std::sync::Arc::new(Geometry::generated(0..3));
     let output    = output(4, 4);
-    let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default())).unwrap();
+    let mut frame = OffscreenFrame::new(&context::context(None), output.create_view(&Default::default())).unwrap();
     let mut first = None;
     for color in [[1., 0., 0., 0.5], [0., 1., 0., 0.5]]
     {
@@ -792,7 +792,7 @@ fn frame_leases_and_contexts()
         .unwrap();
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let mut frame =
-        OffscreenFrame::new(Some(ctx.id()), output.create_view(&Default::default())).unwrap();
+        OffscreenFrame::new(&context::context(Some(ctx.id())), output.create_view(&Default::default())).unwrap();
     {
         let (encoder, view) = frame.render_parts();
         let mut pass = pass::RenderPassBuilder::new()
@@ -1251,7 +1251,7 @@ fn compute_and_abandon()
         )])
         .unwrap();
     let texture   = output(4, 4);
-    let mut frame = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
+    let mut frame = OffscreenFrame::new(&context::context(None), texture.create_view(&Default::default())).unwrap();
     {
         let (encoder, _) = frame.render_parts();
         let mut pass     = encoder.begin_compute_pass(&Default::default());
@@ -1260,7 +1260,7 @@ fn compute_and_abandon()
     drop(frame);
     assert_eq!(report::snapshot().outcome, report::FrameOutcome::Abandoned);
     assert_eq!(report::snapshot().dispatches, 1);
-    let frame = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
+    let frame = OffscreenFrame::new(&context::context(None), texture.create_view(&Default::default())).unwrap();
     assert_eq!(report::snapshot().dispatches, 0);
     drop(frame);
 }
@@ -1311,7 +1311,7 @@ fn compute_storage_texture_and_text_cleanup()
             true,
         ));
     let mut data  = RenderData::new();
-    let mut frame = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
+    let mut frame = OffscreenFrame::new(&context::context(None), texture.create_view(&Default::default())).unwrap();
     frame.execute(&mut renderer, &mut data).unwrap();
     let report = frame.finish();
     assert_eq!(
@@ -1325,8 +1325,8 @@ fn compute_storage_texture_and_text_cleanup()
     assert_eq!(pixel(&texture), [255, 0, 255, 255]);
 
     use velum::backend::text;
-    text::init(wgpu::TextureFormat::Rgba8Unorm).unwrap();
-    let label = text::register(text::TextDescription
+    let text_system = text::TextSystem::new(&context::context(None), wgpu::TextureFormat::Rgba8Unorm);
+    let label = text::register(&text_system, text::TextDescription
         {
             content:     "Velum",
             font_size:   12.,
@@ -1334,14 +1334,14 @@ fn compute_storage_texture_and_text_cleanup()
             ..Default::default()
         })
         .unwrap();
-    let batch        = text::create_batch().unwrap();
-    let second_batch = text::create_batch().unwrap();
-    let instance     = text::Text::new(label.id(), text::TextSpace::Screen);
+    let batch        = text::create_batch(&text_system).unwrap();
+    let second_batch = text::create_batch(&text_system).unwrap();
+    let instance     = text::Text::new(label.clone(), text::TextSpace::Screen);
     let camera       = velum::camera::Camera2D::new();
-    let abandoned    = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
+    let abandoned    = OffscreenFrame::new(&context::context(None), texture.create_view(&Default::default())).unwrap();
     text::prepare(
-        batch.id(),
-        &[instance],
+        &batch,
+        std::slice::from_ref(&instance),
         &text::TextView
         {
             resolution:   [4, 4],
@@ -1351,10 +1351,10 @@ fn compute_storage_texture_and_text_cleanup()
     )
         .unwrap();
     drop(abandoned);
-    let mut next = OffscreenFrame::new(None, texture.create_view(&Default::default())).unwrap();
+    let mut next = OffscreenFrame::new(&context::context(None), texture.create_view(&Default::default())).unwrap();
     text::prepare(
-        batch.id(),
-        &[instance],
+        &batch,
+        std::slice::from_ref(&instance),
         &text::TextView
         {
             resolution:   [4, 4],
@@ -1365,8 +1365,8 @@ fn compute_storage_texture_and_text_cleanup()
         .unwrap();
     assert!(matches!(
         text::prepare(
-            batch.id(),
-            &[instance],
+            &batch,
+            std::slice::from_ref(&instance),
             &text::TextView {
                 resolution: [4, 4],
                 scale_factor: 1.,
@@ -1376,8 +1376,8 @@ fn compute_storage_texture_and_text_cleanup()
         Err(text::TextError::FramePending)
     ));
     text::prepare(
-        second_batch.id(),
-        &[instance],
+        &second_batch,
+        std::slice::from_ref(&instance),
         &text::TextView
         {
             resolution:   [4, 4],
@@ -1391,9 +1391,9 @@ fn compute_storage_texture_and_text_cleanup()
         let mut pass = pass::RenderPassBuilder::new()
             .with_color_attachment(view, |a| a.with_load_op(wgpu::LoadOp::Load))
             .begin(encoder);
-        text::draw(batch.id(), &mut pass).unwrap();
+        text::draw(&batch, &mut pass).unwrap();
         assert!(matches!(
-            text::draw(batch.id(), &mut pass),
+            text::draw(&batch, &mut pass),
             Err(text::TextError::AlreadyDrawn)
         ));
     }
@@ -1402,15 +1402,14 @@ fn compute_storage_texture_and_text_cleanup()
         let mut pass = pass::RenderPassBuilder::new()
             .with_color_attachment(view, |a| a.with_load_op(wgpu::LoadOp::Load))
             .begin(encoder);
-        text::draw(second_batch.id(), &mut pass).unwrap();
+        text::draw(&second_batch, &mut pass).unwrap();
     }
-    let stale = second_batch.id();
     drop(second_batch);
     // Pending batch remains alive through submission.
     assert_eq!(next.finish().text_draws, 2);
     text::prepare(
-        batch.id(),
-        &[instance],
+        &batch,
+        std::slice::from_ref(&instance),
         &text::TextView
         {
             resolution:   [4, 4],
@@ -1420,10 +1419,7 @@ fn compute_storage_texture_and_text_cleanup()
     )
         .unwrap();
     text::discard();
-    assert!(matches!(
-        text::remove_batch(stale),
-        Err(text::TextError::InvalidBatch(_))
-    ));
+
 }
 
 #[test]

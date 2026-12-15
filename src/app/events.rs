@@ -26,7 +26,7 @@ impl ApplicationHandler for App
             .with_title("Learn Wgpu")
             .with_resizable(true);
         let window = Arc::new(event_loop.create_window(attributes).expect("Impossible de creer la fenetre"));
-        let renderer = match Renderer::new(window.clone())
+        let renderer = match Renderer::new(window.clone(), &wgpu::DeviceDescriptor::default())
         {
             Ok(renderer) => renderer,
             Err(error) =>

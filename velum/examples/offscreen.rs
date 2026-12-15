@@ -26,7 +26,7 @@ use velum::{
 };
 
 velum::define_render_operation! {
-    Labels { batch: text::TextBatchId } execute(this, pass, _data) { text::draw(this.batch, pass)?; Ok(()) }
+    Labels { batch: text::TextBatch } execute(this, pass, _data) { text::draw(&this.batch, pass)?; Ok(()) }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>>
@@ -34,9 +34,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter  = pollster::block_on(instance.request_adapter(&Default::default()))?;
     context::init_with_adapter(&adapter)?;
-    let text_batch = text::create_batch()?;
     let format     = wgpu::TextureFormat::Rgba8UnormSrgb;
-    text::init(format)?;
+    let text_system = text::TextSystem::new(&context::context(None), format);
+    let text_batch = text::create_batch(&text_system)?;
     let slots = standard::Slots
     {
         instances: (3, 7),
@@ -132,20 +132,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             }),
             Box::new(object::PhaseOperation { phase: hud }),
             Box::new(LabelsOperation {
-                batch: text_batch.id(),
+                batch: text_batch.clone(),
             }),
         ]),
             true,
         ));
     let mut presenter = presenter;
-    let label = text::register(text::TextDescription
+    let label = text::register(&text_system, text::TextDescription
         {
             content:     "Velum + Prism",
             font_size:   18.,
             line_height: 24.,
             ..Default::default()
         })?;
-    let mut title = text::Text::new(label.id(), text::TextSpace::Screen);
+    let mut title = text::Text::new(label.clone(), text::TextSpace::Screen);
     title.position = [12., 8.];
     let camera            = velum::camera::Camera2D::new();
     let mut final_texture = None;
@@ -168,7 +168,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
                 usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             });
-        let mut frame = OffscreenFrame::new(None, output.create_view(&Default::default()))?;
+        let mut frame = OffscreenFrame::new(&context::context(None), output.create_view(&Default::default()))?;
         target::resize_window_targets(None, size);
         renderer.set_effect_active(blur, index != 1)?;
         presenter.set_source(renderer.resolve_source(EffectSource::Output(blur))?)?;
@@ -207,8 +207,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         }];
         standard::submit_shapes(&panel, material.clone(), slots.instance_binding(), phase)?;
         text::prepare(
-            text_batch.id(),
-            &[title],
+            &text_batch,
+            std::slice::from_ref(&title),
             &text::TextView
             {
                 resolution:   size,

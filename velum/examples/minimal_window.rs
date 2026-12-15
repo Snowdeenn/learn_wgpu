@@ -46,7 +46,7 @@ impl ApplicationHandler for App
                 return;
             }
         };
-        let renderer = match Renderer::new(window.clone())
+        let renderer = match Renderer::new(window.clone(), &wgpu::DeviceDescriptor::default())
         {
             Ok(renderer) => renderer,
             Err(error) =>

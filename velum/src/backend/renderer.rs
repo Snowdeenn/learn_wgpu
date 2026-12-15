@@ -12,7 +12,6 @@
 
 use crate::api::scene::RenderData;
 use crate::backend::{pass::PassList, target::{WeakRenderTarget, self, RenderTarget}, RenderError, RenderResult};
-use std::fmt::write;
 use std::sync::Arc;
 
 use winit::window::Window;
@@ -29,7 +28,6 @@ pub enum RendererInitError
     Context(context::InitError),
     Device(wgpu::RequestDeviceError),
     SurfaceConfiguration,
-    Text(super::text::InitError),
 }
 impl std::fmt::Display for RendererInitError
 {
@@ -41,7 +39,6 @@ impl std::fmt::Display for RendererInitError
             Self::Adapter(e)           => write!(f, "Adapter request failed: {e}"),
             Self::Context(e)           => write!(f, "Context initialization failed: {e}"),
             Self::SurfaceConfiguration => f.write_str("No compatible surface configuration"),
-            Self::Text(e)              => write!(f, "Text initialization failed: {e}"),
             Self::Device(e)            => write!(f, "Device request failed: {e}"),
         }
     }
@@ -55,7 +52,6 @@ impl std::error::Error for RendererInitError
             Self::Surface(e) => Some(e),
             Self::Adapter(e) => Some(e),
             Self::Context(e) => Some(e),
-            Self::Text(e)    => Some(e),
             Self::Device(e)  => Some(e),
             _                => None,
         }
@@ -95,7 +91,7 @@ pub fn select_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::Te
 
 impl Renderer
 {
-    /// Crée le renderer et initialise le contexte par défaut et le texte.
+    /// Crée le renderer et sa connexion GPU indépendante.
 
     ///
 
@@ -103,7 +99,7 @@ impl Renderer
 
     /// Retourne une erreur de surface, d’adaptateur, de contexte, de configuration
 
-    /// ou de texte. Le contexte par défaut ne doit pas être initialisé deux fois.
+    /// ou de device. Le texte se crée séparément avec `text::TextSystem`.
 
     pub fn new(window: Arc<Window>, descriptor: &wgpu::DeviceDescriptor<'_>,) -> Result<Self, RendererInitError>
     {
@@ -148,7 +144,6 @@ impl Renderer
             .map_err(RendererInitError::Device)?;
 
         surface.configure(context.device(), &conf);
-        super::text::init(conf.format).map_err(RendererInitError::Text)?;
 
         Ok(Self
             {
@@ -331,6 +326,7 @@ impl Renderer
         super::report::begin_gpu(None);
         Ok(Some(Frame
                 {
+                    context: &self.context,
                     window,
                     texture_surface: frame,
                     view,
@@ -387,7 +383,7 @@ impl OffscreenFrame
                 label: Some("Velum offscreen frame"),
             });
         super::report::begin();
-        super::report::begin_gpu(context_id);
+        super::report::begin_gpu(None);
         Ok(Self
             {
                 context,
@@ -416,7 +412,7 @@ impl OffscreenFrame
         super::instances::submitted();
         super::text::submitted();
         super::report::submitted();
-        super::report::snapshot_in(self.context_id)
+        super::report::snapshot_in(None)
     }
 }
 
@@ -517,6 +513,7 @@ impl<'a> Frame<'a>
     self.context.queue().present(self.texture_surface);
 
     gpu_wait
+}
 }
 #[cfg(test)]
 mod tests

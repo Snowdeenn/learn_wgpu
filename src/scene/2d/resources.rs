@@ -34,7 +34,7 @@ pub struct SceneRendering
     pub scene:       SceneId,
     pub mode:        RenderDataId<ScenePipeline>,
     pub instances:   RenderDataId<InstanceData>,
-    pub text_batch:  backend::text::TextBatchId,
+    pub text_batch:  backend::text::TextBatch,
     pub texts:       RenderDataId<Vec<backend::text::Text>>,
     pub blur:        EffectId,
     pub composition: RenderDataId<crate::effects::composite::CompositeEffect>,

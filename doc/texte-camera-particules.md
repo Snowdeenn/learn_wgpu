@@ -2,28 +2,29 @@
 
 ## Ressources et instances de texte
 
-`text::register(TextDescription)` crée un texte façonnable possédé. La description
+`text::register(&system, TextDescription)` crée un texte façonnable possédé. La description
 contient contenu, famille, poids, style, taille, hauteur de ligne, largeur maximale,
 alignement et wrapping. Les polices sont découvertes via le système avec fallback.
 
 ```rust
 use velum::backend::text;
 
-let label = text::register(text::TextDescription {
+let system = text::TextSystem::new(&context, format);
+let label = text::register(&system, text::TextDescription {
     content: "Bonjour Velum",
     font_size: 20.0,
     line_height: 26.0,
     ..Default::default()
 })?;
-let mut instance = text::Text::new(label.id(), text::TextSpace::Screen);
+let mut instance = text::Text::new(label.clone(), text::TextSpace::Screen);
 instance.position = [20.0, 20.0];
 instance.color = [1.0, 1.0, 1.0, 1.0];
 ```
 
-Conserver `label` tant que l'instance est utilisée. `set_text` et `set_layout`
-actualisent la ressource sans changer son ID. Plusieurs instances peuvent utiliser
+L'instance conserve un clone propriétaire de la ressource. `set_text(&label, ...)` et
+`set_layout(&label, ...)` actualisent la ressource partagée. Plusieurs instances peuvent utiliser
 le même texte à des positions différentes. `TextInstance` permet un type applicatif
-personnalisé, avec TextId et TextPlacement.
+personnalisé, avec `TextResource` et `TextPlacement`.
 
 `TextSpace::Screen` utilise des coordonnées logiques multipliées par le DPI.
 `World` utilise la conversion de Camera2D. L'ancre choisit le point d'alignement,
@@ -34,8 +35,8 @@ le clip est un rectangle en pixels logiques écran même pour un texte monde.
 Avant l'encodage du texte :
 
 ```rust
-let batch = text::create_batch()?; // Conserver le propriétaire entre les frames.
-text::prepare(batch.id(), &texts, &text::TextView {
+let batch = text::create_batch(&system)?; // Conserver le propriétaire entre les frames.
+text::prepare(&batch, &texts, &text::TextView {
     resolution,
     scale_factor,
     camera: &camera,
@@ -45,13 +46,13 @@ text::prepare(batch.id(), &texts, &text::TextView {
 Dans une RenderOperation :
 
 ```rust
-text::draw(batch.id(), pass)?;
+text::draw(&batch, pass)?;
 ```
 
-Les polices, textes, caches et atlas sont partagés. Chaque lot possède son renderer,
+Chaque `TextSystem` partage ses polices, caches et atlas entre ses textes et lots. Chaque lot possède son renderer,
 son viewport et son état : plusieurs lots peuvent être préparés avec des vues
 différentes, puis dessinés dans leurs passes respectives. Conserver le propriétaire
-retourné par `create_batch()` ; son abandon retire le lot du stockage.
+retourné par `create_batch(&system)` ; les clones conservent les ressources sans registre.
 Chaque lot accepte une préparation et un dessin par cycle. Un second dessin
 produit `AlreadyDrawn`, une seconde préparation du même lot `FramePending`.
 La soumission ou l'abandon de la frame réinitialise tous les lots et nettoie l'atlas.
