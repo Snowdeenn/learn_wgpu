@@ -346,4 +346,5 @@ pub fn dispatch_resolved<'a>(
         workgroups[1],
         workgroups[2],
     );
+    crate::backend::report::record_dispatch();
 }
