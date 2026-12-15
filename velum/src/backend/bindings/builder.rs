@@ -77,7 +77,7 @@ pub(super) fn build_group(
                 {
                     wgpu::BindingResource::BufferArray(&buffer_arrays[i])
                 }
-                BindingResource::Target(_) | BindingResource::TargetReference(_) => unreachable!(),
+                BindingResource::Target(_) => unreachable!(),
             },
         })
         .collect();

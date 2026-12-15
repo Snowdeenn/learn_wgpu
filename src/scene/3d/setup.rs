@@ -272,20 +272,12 @@ pub fn setup_3d_scene(
 
     data.insert(cube_binding_set.clone());
 
-    let material = velum::backend::Material
-    {
-        context:  pipeline_ctx,
-        bindings: vec![cube_binding_set]
-    };
-
-    let material_id = backend::material::try_register(material).unwrap().share();
-    let id_mat      = material_id.id();
-    data.insert(material_id);
+    let material = backend::material::create(pipeline_ctx, vec![cube_binding_set]).unwrap();
 
     let cube_objet = velum::backend::RenderObject
     {
         geometry:        cube_geo,
-        material:        id_mat,
+        material:        material,
         instances:       0..1,
         instance_stream: None,
         bindings:        vec![],

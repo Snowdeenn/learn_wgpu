@@ -5,7 +5,7 @@
 
 use new_collection::{Arena, Id};
 
-use crate::{api::scene::RenderData, backend::target};
+use crate::api::scene::RenderData;
 
 use super::{PassContext, PassError, PassTarget, RenderPassBuilder};
 
@@ -109,31 +109,30 @@ fn encode_one(
                 return Ok(());
             }
 
-            let view = match *target
+            let view = match &*target
             {
                 PassTarget::Surface => surface_view.clone(),
-                PassTarget::Offscreen(id) =>
+                PassTarget::Offscreen(target) =>
                 {
-                    let target  = target::get(id).ok_or(PassError::MissingTarget(id))?;
-                    let texture = target.texture().as_raw();
+                    let target_texture = target.texture();
+                    let texture = target_texture.as_raw();
                     if !texture
                         .usage()
                         .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
                         || texture.format().is_depth_stencil_format()
                     {
-                        return Err(PassError::InvalidColorTarget(id));
+                        return Err(PassError::InvalidColorTarget(target.clone()));
                     }
-                    target.texture().view().clone()
+                    target_texture.view().clone()
                 }
             };
 
-            let depth_target = depth
-                .map(|id| target::get(id).ok_or(PassError::MissingTarget(id)))
-                .transpose()?;
+            let depth_target = depth.as_ref();
 
-            if let Some(depth_target) = &depth_target
+            let depth_texture = depth_target.map(|target| target.texture());
+            if let Some(depth_texture) = &depth_texture
             {
-                let texture = depth_target.texture().as_raw();
+                let texture = depth_texture.as_raw();
                 if texture.format()           != crate::backend::depth::FORMAT
                     || !texture
                         .usage()
@@ -141,7 +140,7 @@ fn encode_one(
                     || texture.size()         != view.texture().size()
                     || texture.sample_count() != view.texture().sample_count()
                 {
-                    return Err(PassError::InvalidDepthTarget(depth.unwrap()));
+                    return Err(PassError::InvalidDepthTarget(depth_target.unwrap().clone()));
                 }
             }
 
@@ -156,12 +155,12 @@ fn encode_one(
                 builder = builder.with_label(label);
             }
 
-            if let Some(depth_target) = &depth_target
+            if let Some(depth_texture) = &depth_texture
             {
                 builder =
                     builder.with_depth_stencil_descriptor(wgpu::RenderPassDepthStencilAttachment
                     {
-                        view: depth_target.texture().view(),
+                        view: depth_texture.view(),
                         depth_ops: Some(wgpu::Operations
                             {
                                 load:  wgpu::LoadOp::Clear(1.0),
@@ -175,9 +174,9 @@ fn encode_one(
                 crate::backend::pipeline::AttachmentSignature
                 {
                     colors: vec![Some(view.texture().format())],
-                    depth: depth_target
+                    depth: depth_texture
                         .as_ref()
-                        .map(|target| target.texture().as_raw().format()),
+                        .map(|texture| texture.as_raw().format()),
                     samples: view.texture().sample_count(),
                 },
             );

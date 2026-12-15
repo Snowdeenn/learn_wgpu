@@ -5,7 +5,7 @@
 
 //! Application CPU objects and a custom GPU format, without `RenderInstance`.
 use velum::backend::{
-    Geometry, InstanceBinding, InstanceSource, MaterialId, ObjectInstance, PhaseId,
+    Geometry, InstanceBinding, InstanceSource, Material, ObjectInstance, PhaseId,
     SortPolicy, bindings, context,
     instances::{self, Instance},
     object::{self, RenderPhase},
@@ -23,7 +23,7 @@ struct Payload {
 struct Body
 {
     geometry: std::sync::Arc<Geometry>,
-    material: MaterialId,
+    material: Material,
     payload:  Payload,
 }
 impl Instance for Body
@@ -51,9 +51,9 @@ impl ObjectInstance for Body
     {
         self.geometry.clone()
     }
-    fn material(&self) -> MaterialId
+    fn material(&self) -> Material
     {
-        self.material
+        self.material.clone()
     }
 }
 fn main() -> Result<(), Box<dyn std::error::Error>>
@@ -94,7 +94,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         Body
     {
         geometry: geometry.clone(),
-        material: material.id(),
+        material: material.clone(),
         payload: Payload
         {
             transform: [-0.45, 0., 0.4, 0.7],
@@ -104,7 +104,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         Body
     {
         geometry: geometry.clone(),
-        material: material.id(),
+        material: material.clone(),
         payload: Payload
         {
             transform: [0.45, 0., 0.4, 0.7],

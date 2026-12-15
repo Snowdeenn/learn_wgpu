@@ -24,7 +24,7 @@ pub trait InstanceSource: Instance
 pub trait ObjectInstance: InstanceSource
 {
     fn geometry(&self) -> std::sync::Arc<crate::backend::Geometry>;
-    fn material(&self) -> crate::backend::MaterialId;
+    fn material(&self) -> crate::backend::Material;
     fn sort_key(&self) -> crate::backend::DrawSortKey
     {
         Default::default()

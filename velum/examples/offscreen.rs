@@ -186,7 +186,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         let prepared = particles.prepare();
         standard::submit_shapes(
             prepared.shapes(),
-            material.id(),
+            material.clone(),
             slots.instance_binding(),
             phase,
         )?;
@@ -205,7 +205,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
                 ..bytemuck::Zeroable::zeroed()
             },
         }];
-        standard::submit_shapes(&panel, material.id(), slots.instance_binding(), phase)?;
+        standard::submit_shapes(&panel, material.clone(), slots.instance_binding(), phase)?;
         text::prepare(
             text_batch.id(),
             &[title],

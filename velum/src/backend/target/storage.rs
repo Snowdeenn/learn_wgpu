@@ -6,7 +6,7 @@ use new_collection::{Arena, Id};
 
 use super::{RenderTarget, RenderTargetDescriptor, TargetSize, create_target};
 
-type RenderTargetStorage = Arena<Arc<RenderTarget>, RenderTarget>;
+type RenderTargetStorage = Arena<(Option<crate::backend::context::ContextId>, Arc<RenderTarget>), RenderTarget>;
 pub type RenderTargetId = Id<RenderTarget>;
 
 impl ResourceHandle for RenderTargetId {
@@ -22,14 +22,14 @@ fn storage() -> &'static RwLock<RenderTargetStorage> {
 }
 
 pub fn register(context_id: Option<crate::backend::context::ContextId>, descriptor: RenderTargetDescriptor) -> OwnedResource<RenderTargetId> {
-    let target = Arc::new(create_target(context_id, &descriptor));
-    OwnedResource::new(storage().write().unwrap().insert(target))
+    let target = Arc::new(create_target(&crate::backend::context::context(context_id), &descriptor).expect("Invalid render target"));
+    OwnedResource::new(storage().write().unwrap().insert((context_id, target)))
 }
 
-/// Snapshot of the current resource; resolve again after a resize.
+/// Shared target handle; observes subsequent resizes even after registry removal.
 /// The storage lock is released before the caller uses any GPU resources.
 pub fn get(id: RenderTargetId) -> Option<Arc<RenderTarget>> {
-    storage().read().unwrap().get(id).cloned()
+    storage().read().unwrap().get(id).map(|(_, target)| target.clone())
 }
 
 #[allow(
@@ -49,13 +49,13 @@ pub fn resize_window_targets(context_id: Option<crate::backend::context::Context
     if width == 0 || height == 0 {
         return;
     }
-    let mut targets = storage().write().unwrap();
-    for target in targets.iter_mut() {
-        if target.context_id == context_id
+    let targets: Vec<_> = storage().read().unwrap().iter().cloned().collect();
+    for (registered_context, target) in targets {
+        if registered_context == context_id
             && matches!(target.size_policy(), TargetSize::Window { .. })
             && target.size() != [width, height]
         {
-            *target = Arc::new(target.resized(width, height));
+            super::resize(&target, width, height).expect("Unable to resize render target");
         }
     }
 }

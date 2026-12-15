@@ -6,7 +6,7 @@
 //! Ready-made Velum shape/sprite format, using the same objects as custom materials.
 use super::{
     BindingResource, BindingSchema, BindingSet, Geometry, InstanceBinding,
-    InstanceStream, Material, MaterialId, PipelineDescriptor, RenderError,
+    InstanceStream, Material, PipelineDescriptor, RenderError,
     RenderObject, RenderResult, bindings, object::RenderPhase,
 };
 use crate::backend::{
@@ -15,7 +15,6 @@ use crate::backend::{
     sprite::{RenderInstance, Sprite, SpriteInstance},
     texture::TextureResource,
 };
-use crate::OwnedResource;
 use super::pipeline;
 use std::collections::BTreeMap;
 use crate::geometry::VertexFormat;
@@ -179,7 +178,7 @@ pub fn try_sprite_material(
     template: pipeline::RenderPipeline,
     texture: crate::backend::texture::TextureAsset,
     slots: Slots,
-) -> RenderResult<OwnedResource<MaterialId>>
+) -> RenderResult<Material>
 {
     let context = template.context();
     if !context.same_device(texture.context())
@@ -205,26 +204,18 @@ pub fn try_sprite_material(
             crate::backend::bindings::create(context, group, entries)
         })
         .collect::<RenderResult<Vec<_>>>()?;
-    super::material::try_register(Material
-        {
-            context:  template,
-            bindings: sets,
-        })
+    super::material::create(template, sets)
 }
 
 /// Prepare once; the resulting phase can mix shapes, sprites and custom objects.
 pub fn submit_shapes<T: ShapeInstance>(
     instances: &[T],
-    material: MaterialId,
+    material: Material,
     binding: InstanceBinding,
     phase: &mut RenderPhase,
 ) -> RenderResult<()>
 {
-    let context = super::material::get(material)
-        .ok_or_else(|| RenderError::new("shapes", "missing material"))?
-        .context
-        .context()
-        .clone();
+    let context = material.context().clone();
     let mut pending = vec![];
     for chunk in instances.chunks(max_instances())
     {
@@ -234,7 +225,7 @@ pub fn submit_shapes<T: ShapeInstance>(
         {
             let geometry = crate::backend::shape::geometry(instance.mesh())
                 .ok_or_else(|| RenderError::new("shapes", "missing mesh"))?;
-            let mut object = RenderObject::new(geometry, material)
+            let mut object = RenderObject::new(geometry, material.clone())
                 .with_instances(stream.clone(), i as u32..i as u32 + 1);
             object.phase    = phase.id;
             object.sort_key = instance.sort_key();
@@ -252,7 +243,7 @@ pub fn submit_sprites<T: SpriteInstance>(
     geometry: std::sync::Arc<Geometry>,
     binding: InstanceBinding,
     phase: &mut RenderPhase,
-    mut material: impl FnMut(&Sprite) -> RenderResult<MaterialId>,
+    mut material: impl FnMut(&Sprite) -> RenderResult<Material>,
 ) -> RenderResult<()>
 {
     let mut pending = vec![];
@@ -266,11 +257,7 @@ pub fn submit_sprites<T: SpriteInstance>(
         for (i, instance) in chunk.iter().enumerate()
         {
             let material = material(instance.sprite())?;
-            let context = super::material::get(material)
-                .ok_or_else(|| RenderError::new("sprites", "missing material"))?
-                .context
-                .context()
-                .clone();
+            let context = material.context().clone();
             let stream = if let Some((_, stream)) = streams.iter().find(|(gpu, _)| gpu.same_device(&context))
             {
                 stream.clone()

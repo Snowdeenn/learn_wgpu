@@ -12,7 +12,7 @@ use crate::backend::{
     self,
     bindings::{self, BindingSet, BindingResource},
     pipeline::{self, RenderPipeline},
-    target::RenderTargetId,
+    target::{self, RenderTargetId},
 };
 
 pub struct PresentEffect
@@ -33,7 +33,7 @@ impl PresentEffect
 
         let scene_bindings = bindings::create(&backend::context::context(None), 0,
             vec![
-                (0, BindingResource::TargetReference(source)),
+                (0, BindingResource::Target(target::get(source).expect("Unknown render target").as_ref().clone())),
                 (1, BindingResource::Sampler(sampler.as_raw().clone())),
             ],
         )

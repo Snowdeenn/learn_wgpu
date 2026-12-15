@@ -48,9 +48,10 @@ menu_data.insert(shared);
 `share()` consomme le propriétaire. Le dernier `SharedResource` détruit retire
 la ressource. Copier seulement `.id()` ne prolonge jamais sa durée de vie.
 
-Un `Arc<RenderTarget>` obtenu par `target::get` est un instantané de la ressource
-GPU résolue, pas un propriétaire de son inscription dans le registre. Un resize
-peut remplacer cette inscription tout en laissant l'ancien Arc vivant.
+Un `RenderTarget` cloné ou obtenu par `target::get` partage la cible et observe
+ses redimensionnements. Les passes et bindings conservent ce handle, même après
+le retrait du registre. `target.texture()` et `target.snapshot()` retournent
+la texture courante ; ces instantanés restent valides mais ne suivent pas les resize.
 
 ## Ce qui est enregistré
 

@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::backend::{target, RenderError, RenderResult};
+use crate::backend::{texture, RenderError, RenderResult};
 use super::{BindingResource, BindingSet, BindingUse, ResolvedLayouts};
 use super::{builder::build_group, validation::{validate_resource, validate_set}};
 
@@ -144,12 +144,10 @@ pub fn resolve_group(set: &BindingSet, layout: &wgpu::BindGroupLayout) -> Render
 }
 fn resolve_target(resource: &BindingResource) -> RenderResult<BindingResource>
 {
-    let id = match resource
+    let target = match resource
     {
-        BindingResource::Target(owner) => owner.id(),
-        BindingResource::TargetReference(id) => *id,
+        BindingResource::Target(target) => target.clone(),
         _ => return Ok(resource.clone()),
     };
-    let target = target::get(id).ok_or_else(|| RenderError::new("binding target", "missing target"))?;
-    Ok(BindingResource::Texture(crate::backend::texture::view(target.texture(), &Default::default())))
+    Ok(BindingResource::Texture(texture::view(&target.texture(), &Default::default())))
 }

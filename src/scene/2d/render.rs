@@ -29,7 +29,7 @@ crate::define_render_operation! {
         let binding = standard::Slots::default().instance_binding();
         match mode {
             ScenePipeline::Mesh => standard::submit_shapes(
-                instances, this.materials.mesh, binding, &mut this.phase,
+                instances, this.materials.mesh.clone(), binding, &mut this.phase,
             )?,
             ScenePipeline::Texture => standard::submit_sprites(
                 instances, this.geometry.clone(), binding, &mut this.phase,
@@ -40,7 +40,7 @@ crate::define_render_operation! {
                         | Sprite::Animated { texture, .. }
                         | Sprite::Atlas { texture, .. } => texture,
                     };
-                    this.materials.sprites.get(texture).copied().ok_or_else(||
+                    this.materials.sprites.get(texture).cloned().ok_or_else(||
                         backend::RenderError::new("scene sprite", "missing material"))
                 },
             )?,

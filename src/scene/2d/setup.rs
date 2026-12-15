@@ -302,15 +302,8 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         true,
     );
     let array_template = scene_context(format, tex_array_shader.clone(), Some(true), true);
-    let mesh_material = keep( 
-        &mut data,
-        backend::material::try_register(backend::Material
-            {
-                context:  mesh_template,
-                bindings: vec![camera.clone()],
-            })
-            .expect("Valid scene material"),
-    );
+    let mesh_material = backend::material::create(mesh_template, vec![camera.clone()])
+        .expect("Valid scene material");
     let mut sprite_materials = std::collections::HashMap::new();
     for texture in scene_textures
     {
@@ -327,16 +320,17 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
             texture_template.clone()
         };
         let id = texture.clone();
-        let material = backend::standard::try_sprite_material(
+        let mut material = backend::standard::try_sprite_material(
             template,
             texture,
             backend::standard::Slots::default(),
         )
             .expect("Valid scene sprite material");
-        let mut description = (*backend::material::get(material.id()).unwrap()).clone();
-        description.bindings.push(camera.clone());
-        backend::material::try_update(material.id(), description).expect("Valid camera bindings");
-        sprite_materials.insert(id, keep(&mut data, material));
+        let mut bindings = material.bindings().to_vec();
+        bindings.push(camera.clone());
+        let pipeline = material.pipeline().clone();
+        backend::material::try_update(&mut material, pipeline, bindings).expect("Valid camera bindings");
+        sprite_materials.insert(id, material);
     }
     let materials = SceneMaterials
     {
@@ -469,7 +463,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     renderer.add_pass(
         pass::render(
             Some("Scene objects"),
-            PassTarget::Offscreen(target),
+            PassTarget::from(target),
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             operation,
             true,
@@ -478,7 +472,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     );
     renderer.add_pass(pass::render(
             Some("Scene text"),
-            PassTarget::Offscreen(target),
+            PassTarget::from(target),
             wgpu::LoadOp::Load,
             SceneTextOperation
             {
@@ -488,7 +482,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         ));
     renderer.add_pass(pass::render(
             Some("Particles"),
-            PassTarget::Offscreen(particle_target),
+            PassTarget::from(particle_target),
             wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
             particle_op,
             true,
@@ -507,7 +501,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         .expect("Valid blur schedule");
     renderer.add_pass(pass::render(
             Some("Particle composition"),
-            PassTarget::Offscreen(target),
+            PassTarget::from(target),
             wgpu::LoadOp::Load,
             composition_op,
             true,

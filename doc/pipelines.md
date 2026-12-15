@@ -128,7 +128,7 @@ Les mêmes sets sont utilisés pour les matériaux, les objets et les effets.
 
 ```rust,ignore
 let set = bindings::create(&context, 0, vec![
-    (0, BindingResource::TargetReference(source_id)),
+    (0, BindingResource::Target(source.clone())),
     (1, BindingResource::Sampler(sampler.as_raw().clone())),
 ])?;
 pipeline::bind_with(&pipeline, &[set.clone().into()], pass)?;

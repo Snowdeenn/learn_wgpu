@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use crate::{backend::{buffer, target::RenderTargetId, BufferRegion, RenderError, RenderResult}, SharedResource};
+use crate::{backend::{BufferRegion, RenderError, RenderResult, buffer, target::{RenderTarget}}};
 
 #[derive(Clone)]
 pub enum BindingResource
@@ -18,10 +18,7 @@ pub enum BindingResource
     Sampler(wgpu::Sampler),
     /// Resolved every preparation; target revision/resize never leaves a stale view.
 
-    Target(SharedResource<RenderTargetId>),
-    /// A target managed by the caller; refreshed on every resolution.
-
-    TargetReference(RenderTargetId),
+    Target(RenderTarget),
     Texture(crate::backend::texture::TextureView),
     TextureArray(Vec<crate::backend::texture::TextureView>),
     SamplerArray(Vec<wgpu::Sampler>),

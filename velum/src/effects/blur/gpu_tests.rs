@@ -21,7 +21,7 @@ pub(crate) fn gpu_regression()
                     height: 5,
                 },
                 format:       wgpu::TextureFormat::Rgba8Unorm,
-                usage:        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 sample_count: 1,
             })
     };

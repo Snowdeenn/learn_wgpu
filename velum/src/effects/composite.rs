@@ -12,7 +12,7 @@ use crate::backend::{
     self,
     bindings::{self, BindingSet, BindingResource},
     pipeline::{self, RenderPipeline},
-    target::RenderTargetId,
+    target::{self, RenderTargetId},
 };
 
 pub struct CompositeEffect
@@ -49,7 +49,7 @@ impl CompositeEffect
 
         let composition_binding = bindings::create(&backend::context::context(None), 0,
             vec![
-                (0, BindingResource::TargetReference(source)),
+                (0, BindingResource::Target(target::get(source).expect("Unknown render target").as_ref().clone())),
                 (1, BindingResource::Sampler(sampler.as_raw().clone())),
             ],
         )
@@ -74,7 +74,7 @@ impl CompositeEffect
             .source
             .replace_entries(
             vec![
-                (0, BindingResource::TargetReference(input)),
+                (0, BindingResource::Target(target::get(input).ok_or_else(|| backend::RenderError::new("composition", "Unknown render target"))?.as_ref().clone())),
                 (1, BindingResource::Sampler(self.sampler.clone())),
             ],
         )?;

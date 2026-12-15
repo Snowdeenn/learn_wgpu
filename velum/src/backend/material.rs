@@ -9,62 +9,72 @@
 //! et leurs ressources. Conserver les propriétaires des ressources référencées.
 
 use super::{
-    BindingSet, RenderError, RenderResult,
+    BindingSet, RenderResult,
     pipeline::RenderPipeline,
-    storage::{self, ResourceId},
 };
-use crate::backend::context::ContextId;
-use crate::OwnedResource;
+use crate::backend::context::Context;
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct Material
 {
-    pub context: RenderPipeline,
-    /// Parameters are persistent uniform bindings, created with `BindingResource::uniform`.
+    inner: Arc<MaterialInner>,
+}
 
-    pub bindings: Vec<BindingSet>,
+struct MaterialInner
+{
+    pipeline: RenderPipeline,
+    bindings: Vec<BindingSet>,
 }
-pub type MaterialId = ResourceId<Material>;
-storage::stored!(Material);
-pub use storage::{get, remove};
 
-pub fn try_register(material: Material) -> RenderResult<OwnedResource<MaterialId>>
+impl Material
 {
-    validate(&material)?;
-    Ok(storage::insert(material))
-}
-/// Registers a material after checking the GPU context of its pipeline.
-pub fn try_register_in(material: Material, context_id: Option<ContextId>,) -> RenderResult<OwnedResource<MaterialId>>
-{
-    validate_in(&material, Some(context_id))?;
-    Ok(storage::insert(material))
-}
-pub fn try_update(id: MaterialId, material: Material) -> RenderResult<()>
-{
-    validate(&material)?;
-    if !storage::replace(id, material)
+    pub fn pipeline(&self) -> &RenderPipeline
     {
-        return Err(RenderError::new("material", "missing resource"));
+        &self.inner.pipeline
     }
+    pub fn context(&self) -> &Context
+    {
+        self.inner.pipeline.context()
+    }
+    pub fn bindings(&self) -> &[BindingSet]
+    {
+        &self.inner.bindings
+    }
+    pub fn same_material(&self, other: &Self) -> bool
+    {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+}
+
+pub fn create(pipeline: RenderPipeline, bindings: Vec<BindingSet>,) -> RenderResult<Material>
+{
+    validate(&pipeline, &bindings)?;
+
+    Ok(Material
+    {
+        inner: Arc::new(MaterialInner
+            {
+                pipeline,
+                bindings
+            })
+    })
+}
+
+pub fn try_update(material: &mut Material, pipeline: RenderPipeline, bindings: Vec<BindingSet>,) -> RenderResult<()>
+{
+    let replacement = create(pipeline, bindings)?;
+
+    *material = replacement;
+
     Ok(())
 }
-fn validate(material: &Material) -> RenderResult<()>
+
+fn validate(pipeline: &RenderPipeline, bindings: &[BindingSet],) -> RenderResult<()>
 {
-    validate_in(material, None)
-}
-fn validate_in(material: &Material, context_id: Option<Option<ContextId>>) -> RenderResult<()>
-{
-    let context = &material.context;
-    if let Some(id) = context_id
-    {
-        if !context.context().same_device(super::gpu(id)?.as_ref())
-        {
-            return Err(RenderError::new("material", "GPU context mismatch"));
-        }
-    }
     super::bindings::validate_contributions(
-        context.context(),
-        context.layouts(),
-        &material.bindings,
+        pipeline.context(),
+        pipeline.layouts(),
+        bindings,
     )
 }

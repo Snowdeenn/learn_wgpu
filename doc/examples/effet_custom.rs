@@ -81,7 +81,8 @@ impl OverlayEffect
             return Err(incompatible("Cannot read and write the same target"));
         }
         let source  = target::get(id).ok_or(EffectError::MissingTarget(id))?;
-        let texture = source.texture().as_raw();
+        let source_texture = source.texture();
+        let texture = source_texture.as_raw();
         if texture.dimension()                          != wgpu::TextureDimension::D2
             || texture.depth_or_array_layers()          != 1
             || texture.sample_count()                   != 1

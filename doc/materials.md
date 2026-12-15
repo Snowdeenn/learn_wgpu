@@ -21,24 +21,21 @@ texte et composition dans un même planning Velum. Il n'ouvre pas de fenêtre.
 `cargo run --example custom_instances` montre des objets CPU applicatifs
 avec un payload GPU de 32 octets et un binding au groupe 3, binding 7.
 
-Les fonctions de création des matériaux et pipelines retournent `Result<OwnedResource<Id>>`.
-Conserver le propriétaire ou appeler `share()` pour partager entre scènes.
-Les IDs seuls ne retiennent aucune ressource. Les registres sont générationnels.
+Les créations retournent `RenderResult<Material>` et `RenderResult<RenderPipeline>`.
+Ces ressources se partagent avec `clone()` ; chaque objet conserve son matériau
+et ses dépendances sans passer par un registre.
 
 ```rust
 use velum::backend::{
     geometry::Geometry,
-    material::{self, Material},
+    material,
     object::RenderObject,
 };
 
 // Après initialisation du contexte GPU et création du contexte de pipeline :
 let geometry = std::sync::Arc::new(Geometry::generated(0..3));
-let material = material::try_register(Material {
-    context: pipeline.share(),
-    bindings: vec![],
-})?;
-let object = RenderObject::new(geometry.clone(), material.id());
+let material = material::create(pipeline.clone(), vec![])?;
+let object = RenderObject::new(geometry.clone(), material.clone());
 ```
 
 Les géométries comportent des vertex buffers à slots explicites, des régions,
@@ -92,7 +89,10 @@ La forme `shader`, `format`, `bindings` accepte ensuite tous les champs de
 bindings: [...]`, ou seulement le descriptor sans bindings communs.
 Les variantes sans `try_` utilisent `expect`.
 
-`Material { context, bindings }` conserve un propriétaire partagé du contexte.
+`material::create(pipeline, bindings)` conserve le pipeline et ses bindings.
+`material::try_update(&mut material, pipeline, bindings)` valide le remplacement ;
+les clones déjà détenus par les objets conservent le matériau précédent.
+Le batching compare leur identité avec `same_material`.
 Les bindings communs du contexte et ceux du matériau sont validés ensemble.
 Les géométries et streams d'instances sont portés par les objets.
 Voir [les contextes et macros](pipelines.md) pour la construction complète.

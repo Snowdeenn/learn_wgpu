@@ -206,10 +206,7 @@ fn unified_context_defaults_materials_and_direct_drawing()
     assert_eq!(evaluations.get(), 1);
     let context = pipeline_owner.clone();
     // Bindings now belong to materials and draw contributions rather than pipelines.
-    assert!(material::try_register(Material {
-        context: pipeline_owner.clone(),
-        bindings: vec![default.clone(), default.clone()],
-    }).is_err());
+    assert!(material::create(pipeline_owner.clone(), vec![default.clone(), default.clone()]).is_err());
     let alias = context::from_raw(context::device(None), context::queue(None));
     assert!(pipeline::create_render(&alias, context.description().clone()).is_ok());
 
@@ -223,7 +220,7 @@ fn unified_context_defaults_materials_and_direct_drawing()
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let stream   = InstanceStream::upload(None, &[Tint([1.; 4])]).unwrap();
     let object =
-        RenderObject::new(geometry.clone(), material.id()).with_instances(stream.clone(), 0..1);
+        RenderObject::new(geometry.clone(), material.clone()).with_instances(stream.clone(), 0..1);
     let output    = output(4, 4);
     let expected  = [64, 128, 255, 255];
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
@@ -310,12 +307,11 @@ fn custom_instances_and_ownership()
         .unwrap();
     let material =
         velum::try_material! { context: template.clone(), bindings: [multiplier.clone()] }
-            .unwrap()
-            .share();
+            .unwrap();
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let stream =
         InstanceStream::upload(None, &[Tint([1., 0., 0., 1.]), Tint([0., 1., 0., 1.])]).unwrap();
-    let object      = RenderObject::new(geometry.clone(), material.id()).with_instances(stream, 1..2);
+    let object      = RenderObject::new(geometry.clone(), material.clone()).with_instances(stream, 1..2);
     let mut invalid = object.clone();
     invalid.instances = 0..3;
     assert!(object::prepare(&invalid, &[]).is_err());
@@ -351,15 +347,9 @@ fn custom_instances_and_ownership()
     // Scene owners, without any external owner, survive removal in either order.
     for reverse in [false, true]
     {
-        let owned_material = material::try_register(Material
-            {
-                context:  template.clone(),
-                bindings: vec![multiplier.clone()],
-            })
-            .unwrap()
-            .share();
+        let owned_material = material::create(template.clone(), vec![multiplier.clone()])
+            .unwrap();
         let owned_geometry = std::sync::Arc::new(Geometry::generated(0..3));
-        let mid            = owned_material.id();
         let gid            = std::sync::Arc::downgrade(&owned_geometry);
         let mut velum      = Velum::new();
         let scene = ||
@@ -385,16 +375,24 @@ fn custom_instances_and_ownership()
             (a, b)
         };
         velum.remove_scene(first).unwrap();
-        assert!(material::get(mid).is_some());
         assert!(gid.upgrade().is_some());
         velum.remove_scene(last).unwrap();
-        assert!(material::get(mid).is_none());
         assert!(gid.upgrade().is_none());
     }
-    let stale = material.id();
+    let mut replacement = material.clone();
+    assert!(replacement.same_material(&object.material));
+    assert!(material::try_update(
+        &mut replacement,
+        template.clone(),
+        vec![multiplier.clone(), multiplier.clone()],
+    ).is_err());
+    assert!(replacement.same_material(&object.material));
+    material::try_update(&mut replacement, template.clone(), vec![multiplier.clone()]).unwrap();
+    assert!(!replacement.same_material(&object.material));
+    assert!(material.same_material(&object.material));
+    drop(replacement);
     drop(material);
-    assert!(material::get(stale).is_none());
-    assert!(object::prepare(&object, &[]).is_err());
+    assert!(object::prepare(&object, &[]).is_ok());
     drop(template);
     drop(multiplier);
     drop(geometry);
@@ -562,7 +560,7 @@ fn sprite_kinds_and_stable_blending()
             geometry.clone(),
             slots.instance_binding(),
             &mut phase,
-            |_| Ok(material.id()),
+            |_| Ok(material.clone()),
         )
             .unwrap();
         render(&output, phase);
@@ -663,11 +661,7 @@ fn sprite_kinds_and_stable_blending()
     let template = pipeline::create_render(&context::context(None), desc).unwrap();
     let set = velum::backend::bindings::create(&velum::backend::context::context(None), 0, vec![(5, BindingResource::uniform(&buffer::BufferAllocator::new(&context::context(None)), &[1.0_f32; 4]).unwrap())])
         .unwrap();
-    let material = material::try_register(Material
-        {
-            context:  template,
-            bindings: vec![set],
-        })
+    let material = material::create(template, vec![set])
         .unwrap();
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let stream = InstanceStream::upload(
@@ -689,7 +683,7 @@ fn sprite_kinds_and_stable_blending()
         let mut phase = RenderPhase::new(PhaseId::OPAQUE, policy);
         for i in 0..3
         {
-            let mut object = RenderObject::new(geometry.clone(), material.id())
+            let mut object = RenderObject::new(geometry.clone(), material.clone())
                 .with_instances(stream.clone(), i..i + 1);
             object.sort_key = DrawSortKey
             {
@@ -732,11 +726,7 @@ fn frame_leases_and_contexts()
     let template = pipeline::create_render(&context::context(None), desc).unwrap();
     let set = velum::backend::bindings::create(&velum::backend::context::context(None), 0, vec![(5, BindingResource::uniform(&buffer::BufferAllocator::new(&context::context(None)), &[1.0_f32; 4]).unwrap())])
         .unwrap();
-    let material = material::try_register(Material
-        {
-            context:  template,
-            bindings: vec![set],
-        })
+    let material = material::create(template, vec![set])
         .unwrap();
     let geometry  = std::sync::Arc::new(Geometry::generated(0..3));
     let output    = output(4, 4);
@@ -758,7 +748,7 @@ fn frame_leases_and_contexts()
             first = Some(region);
         }
         let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
-        phase.push(RenderObject::new(geometry.clone(), material.id()).with_instances(stream, 0..1));
+        phase.push(RenderObject::new(geometry.clone(), material.clone()).with_instances(stream, 0..1));
         let (encoder, view) = frame.render_parts();
         let mut pass = pass::RenderPassBuilder::new()
             .with_color_attachment(view, |a|
@@ -798,11 +788,7 @@ fn frame_leases_and_contexts()
         ),
     )
         .unwrap();
-    let material = material::try_register(Material
-        {
-            context:  template,
-            bindings: vec![],
-        })
+    let material = material::create(template, vec![])
         .unwrap();
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let mut frame =
@@ -816,7 +802,7 @@ fn frame_leases_and_contexts()
             })
             .begin(encoder);
         object::draw(
-            &RenderObject::new(geometry.clone(), material.id()),
+            &RenderObject::new(geometry.clone(), material.clone()),
             &[],
             &mut pass,
         )
@@ -837,7 +823,7 @@ fn frame_leases_and_contexts()
             height: 4,
         },
         format:       wgpu::TextureFormat::Rgba8Unorm,
-        usage:        wgpu::TextureUsages::TEXTURE_BINDING,
+        usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         sample_count: 1,
     };
     let default_target  = target::register(None, descriptor);
@@ -846,7 +832,7 @@ fn frame_leases_and_contexts()
     assert_eq!(target::get(default_target.id()).unwrap().size(), [4, 4]);
     let resized = target::get(explicit_target.id()).unwrap();
     assert_eq!(resized.size(), [8, 8]);
-    assert_eq!(resized.context_id(), context_id);
+    assert!(resized.context().same_device(&context::context(context_id)));
     let raw        = texture::TextureBuilder::new().build_in(context_id);
     let image      = texture::sprite_texture(texture::Texture::from_raw(&context::context(context_id), raw)).unwrap();
     let image_view = texture::view(image.texture(), &Default::default());
@@ -1000,14 +986,10 @@ fn graphics_dynamic_offsets()
     description.schema = velum::binding_schema! { 2 => [bindings::buffer_entry(7, wgpu::ShaderStages::FRAGMENT, wgpu::BufferBindingType::Uniform, 16, true)] }
         .into();
     let template = pipeline::create_render(&context::context(None), description).unwrap();
-    let material = material::try_register(Material
-        {
-            context:  template,
-            bindings: vec![],
-        })
+    let material = material::create(template, vec![])
         .unwrap();
     let geometry   = std::sync::Arc::new(Geometry::generated(0..3));
-    let mut object = RenderObject::new(geometry.clone(), material.id());
+    let mut object = RenderObject::new(geometry.clone(), material.clone());
     object
         .bindings
         .push(BindingUse::from(set.clone()).with_offsets(vec![alignment as u32]));
@@ -1072,11 +1054,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         Some(layout.clone()),
     ];
     let template = pipeline::create_render(&context::context(None), desc).unwrap();
-    let material = material::try_register(Material
-        {
-            context:  template,
-            bindings: vec![],
-        })
+    let material = material::create(template, vec![])
         .unwrap();
     let stream = InstanceStream::upload_as(
         None,
@@ -1088,7 +1066,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         },
     )
         .unwrap();
-    let object    = RenderObject::new(geometry.clone(), material.id()).with_instances(stream, 0..1);
+    let object    = RenderObject::new(geometry.clone(), material.clone()).with_instances(stream, 0..1);
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     phase.push(object);
     let texture = output(4, 4);
@@ -1155,11 +1133,7 @@ fn standard_materials_particles_and_cameras()
         None,
     )
         .unwrap();
-    let material = material::try_register(Material
-        {
-            context:  shape,
-            bindings: vec![],
-        })
+    let material = material::create(shape, vec![])
         .unwrap();
     let cameras = standard::Cameras::new(None, slots.camera).unwrap();
     cameras
@@ -1183,7 +1157,7 @@ fn standard_materials_particles_and_cameras()
     phase.common = vec![cameras.world_bindings.clone().into()];
     standard::submit_shapes(
         &particles,
-        material.id(),
+        material.clone(),
         slots.instance_binding(),
         &mut phase,
     )
@@ -1209,7 +1183,7 @@ fn target_revisions()
                 height: 2,
             },
             format:       wgpu::TextureFormat::Rgba8Unorm,
-            usage:        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             sample_count: 1,
         },
     )
@@ -1228,13 +1202,9 @@ fn target_revisions()
     desc.schema = velum::binding_schema! {3 => [BindingEntry {binding:11, visibility:wgpu::ShaderStages::FRAGMENT,ty:wgpu::BindingType::Texture {sample_type:wgpu::TextureSampleType::Float {filterable:true}, view_dimension:wgpu::TextureViewDimension::D2,multisampled:false},count:None}]}
         .into();
     let template = pipeline::create_render(&context::context(None), desc).unwrap();
-    let set = velum::backend::bindings::create(&velum::backend::context::context(None), 3, vec![(11, BindingResource::Target(target.clone()))])
+    let set = velum::backend::bindings::create(&velum::backend::context::context(None), 3, vec![(11, BindingResource::Target(target::get(target.id()).unwrap().as_ref().clone()))])
         .unwrap();
-    let material = material::try_register(Material
-        {
-            context:  template,
-            bindings: vec![set],
-        })
+    let material = material::create(template, vec![set])
         .unwrap();
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let texture  = output(4, 4);
@@ -1255,7 +1225,7 @@ fn target_revisions()
             raw.texture().as_raw().size(),
         );
         let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
-        phase.push(RenderObject::new(geometry.clone(), material.id()));
+        phase.push(RenderObject::new(geometry.clone(), material.clone()));
         render(&texture, phase);
         assert_eq!(pixel(&texture), color);
     }

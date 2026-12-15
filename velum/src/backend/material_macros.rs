@@ -30,13 +30,18 @@ macro_rules! binding_set { ($($tokens:tt)*) => { $crate::try_binding_set!($($tok
 #[macro_export]
 macro_rules! try_material {
     (context_id: $context_id:expr, context: $context:expr, bindings: [$($binding:expr),* $(,)?] $(,)?) => {
-        $crate::backend::material::try_register_in(
-            $crate::backend::Material { context: $context, bindings: vec![$($binding),*] },
-            $context_id,
-        )
+        (|| {
+            let pipeline = $context;
+            let gpu = $crate::backend::context::try_context($context_id)
+                .ok_or_else(|| $crate::backend::RenderError::new("material", "GPU context is missing"))?;
+            if !pipeline.context().same_device(&gpu) {
+                return Err($crate::backend::RenderError::new("material", "GPU context mismatch"));
+            }
+            $crate::backend::material::create(pipeline, vec![$($binding),*])
+        })()
     };
     (context: $context:expr, bindings: [$($binding:expr),* $(,)?] $(,)?) => {
-        $crate::backend::material::try_register($crate::backend::Material { context: $context, bindings: vec![$($binding),*] })
+        $crate::backend::material::create($context, vec![$($binding),*])
     };
 }
 #[macro_export]

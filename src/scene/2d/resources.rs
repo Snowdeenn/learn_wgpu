@@ -58,6 +58,6 @@ pub struct ScenePipelines
 /// Persistent materials used by the scene's object phase.
 pub struct SceneMaterials
 {
-    pub mesh:    backend::MaterialId,
-    pub sprites: std::collections::HashMap<backend::texture::TextureAsset, backend::MaterialId>,
+    pub mesh:    backend::Material,
+    pub sprites: std::collections::HashMap<backend::texture::TextureAsset, backend::Material>,
 }

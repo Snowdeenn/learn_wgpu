@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::backend::{context::Context, target, RenderError, RenderResult};
+use crate::backend::{context::Context, RenderError, RenderResult};
 use super::{BindingEntry, BindingResource, BindingSet, ResolvedLayouts};
 
 pub(super) fn validate_set(set: &BindingSet) -> RenderResult<()>
@@ -43,22 +43,8 @@ pub(super) fn validate_set(set: &BindingSet) -> RenderResult<()>
                         ));
                 }
             }
-            BindingResource::Target(owner) =>
+            BindingResource::Target(target) =>
             {
-                let target = target::get(owner.id())
-                    .ok_or_else(|| RenderError::new("binding set", "missing target"))?;
-                if !target.texture().context().same_device(set.context())
-                {
-                    return Err(RenderError::new(
-                            "binding set",
-                            "target belongs to a different context",
-                        ));
-                }
-            }
-            BindingResource::TargetReference(id) =>
-            {
-                let target = target::get(*id)
-                    .ok_or_else(|| RenderError::new("binding set", "missing target"))?;
                 if !target.texture().context().same_device(set.context())
                 {
                     return Err(RenderError::new(
@@ -206,21 +192,9 @@ pub(crate) fn validate_resource(
         }
         (
             wgpu::BindingType::Texture { .. } | wgpu::BindingType::StorageTexture { .. },
-            BindingResource::Target(owner),
+            BindingResource::Target(target),
         ) =>
         {
-            let target = target::get(owner.id()).ok_or_else(|| fail("missing target"))?;
-            if !target.texture().context().same_device(context)
-            {
-                return Err(fail("target belongs to a different context"));
-            }
-        }
-        (
-            wgpu::BindingType::Texture { .. } | wgpu::BindingType::StorageTexture { .. },
-            BindingResource::TargetReference(id),
-        ) =>
-        {
-            let target = target::get(*id).ok_or_else(|| fail("missing target"))?;
             if !target.texture().context().same_device(context)
             {
                 return Err(fail("target belongs to a different context"));

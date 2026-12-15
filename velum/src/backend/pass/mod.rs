@@ -29,7 +29,7 @@ pub use list::{PassList, execute, execute_one};
 )]
 pub use operation::{ComputeOperation, RenderOperation, RenderSequence};
 
-use crate::backend::{target::RenderTargetId, text::TextError};
+use crate::backend::{target::RenderTarget, text::TextError};
 
 pub enum PassContext
 {
@@ -39,7 +39,7 @@ pub enum PassContext
         target:    PassTarget,
         load:      wgpu::LoadOp<wgpu::Color>,
         store:     wgpu::StoreOp,
-        depth:     Option<RenderTargetId>,
+        depth:     Option<RenderTarget>,
         operation: Box<dyn RenderOperation>,
         active:    bool,
     },
@@ -96,9 +96,8 @@ pub enum PassError
     Effect(EffectError),
     Draw(RenderError),
     Instances(crate::backend::instances::InstanceError),
-    InvalidDepthTarget(RenderTargetId),
-    MissingTarget(RenderTargetId),
-    InvalidColorTarget(RenderTargetId),
+    InvalidDepthTarget(RenderTarget),
+    InvalidColorTarget(RenderTarget),
     MissingPipeline,
     MissingInstances,
     MissingData,
@@ -116,11 +115,10 @@ impl std::fmt::Display for PassError
             Self::Effect(error)          => error.fmt(f),
             Self::Draw(error)            => error.fmt(f),
             Self::Instances(error)       => error.fmt(f),
-            Self::InvalidDepthTarget(id) => write!(f, "Invalid or mismatched depth target: {id}"),
-            Self::MissingTarget(id)      => write!(f, "Unknown pass target: {id}"),
+            Self::InvalidDepthTarget(id) => write!(f, "Invalid or mismatched depth target: {id:?}"),
             Self::InvalidColorTarget(id) =>
             {
-                write!(f, "Target is not a color render attachment: {id}")
+                write!(f, "Target is not a color render attachment: {id:?}")
             }
             Self::MissingPipeline   => f.write_str("Unknown operation pipeline"),
             Self::MissingInstances  => f.write_str("Unknown operation instances"),
@@ -183,11 +181,11 @@ impl From<TextError> for PassError
 
 impl PassContext
 {
-    pub fn with_depth(mut self, target: RenderTargetId) -> Self
+    pub fn with_depth(mut self, target: impl Into<RenderTarget>) -> Self
     {
         if let Self::Render { depth, .. } = &mut self
         {
-            *depth = Some(target);
+            *depth = Some(target.into());
         }
         self
     }

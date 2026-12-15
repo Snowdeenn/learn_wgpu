@@ -138,12 +138,12 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     let fixed_owner = fixed;
     let fixed = fixed_owner.id();
     let surface = target::create_target(
-        None,
+        &backend::context::context(None),
         &descriptor(TargetSize::Fixed {
             width: 8,
             height: 8,
         }),
-    );
+    ).unwrap();
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
 
     let copy_layout = backend::bind_group::BindGroupLayoutBuilder::new()
@@ -163,9 +163,9 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
         .build();
     let copy_bindings = bindings::create(&backend::context::context(None), 0,
         vec![
-            (0, BindingResource::TargetReference(source)),
+            (0, BindingResource::Target(target::get(source).expect("Unknown render target").as_ref().clone())),
             (1, BindingResource::Sampler(sampler.clone())),
-            (2, BindingResource::TargetReference(output)),
+            (2, BindingResource::Target(target::get(output).expect("Unknown render target").as_ref().clone())),
         ],
     )
     .unwrap();
@@ -209,7 +209,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     .expect("Impossible de créer le sampler Readback");
     let read_bindings = bindings::create(&backend::context::context(None), 0,
         vec![
-            (0, BindingResource::TargetReference(output)),
+            (0, BindingResource::Target(target::get(output).expect("Unknown render target").as_ref().clone())),
             (1, BindingResource::Sampler(read_sampler.as_raw().clone())),
         ],
     )
@@ -421,20 +421,10 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     let replacement_owner = replacement;
     let replacement = replacement_owner.id();
     assert_ne!(source, replacement);
-    assert!(matches!(
-        bindings::resolve_group(&copy_bindings, &copy_layout),
-        Err(_)
-    ));
+    // Passes and bindings retain shared targets after registry removal.
+    bindings::resolve_group(&copy_bindings, &copy_layout).unwrap();
     let mut encoder = device.create_command_encoder(&Default::default());
-    assert!(matches!(
-        execute(
-            &mut passes,
-            &mut encoder,
-            surface.texture().view(),
-            &mut frame
-        ),
-        Err(PassError::MissingTarget(_))
-    ));
+    execute(&mut passes, &mut encoder, surface.texture().view(), &mut frame).unwrap();
     drop(encoder);
 
     drop(copy_bindings);

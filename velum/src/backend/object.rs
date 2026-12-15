@@ -10,10 +10,9 @@
 //! avec la transparence et les contraintes d’ordre du contenu.
 
 use super::{
-    BindingUse, Geometry, InstanceBinding, InstanceStream, Material, MaterialId,
+    BindingUse, Geometry, InstanceBinding, InstanceStream, Material,
     RenderError, RenderResult,
     bindings::{self, BindingResource, ResolvedGroup},
-    material::{self},
     pipeline::RenderPipeline,
 };
 use crate::backend::{
@@ -35,7 +34,7 @@ impl PhaseId
 pub struct RenderObject
 {
     pub geometry:        Arc<Geometry>,
-    pub material:        MaterialId,
+    pub material:        Material,
     pub instances:       Range<u32>,
     pub instance_stream: Option<InstanceStream>,
     pub bindings:        Vec<BindingUse>,
@@ -44,7 +43,7 @@ pub struct RenderObject
 }
 impl RenderObject
 {
-    pub fn new(geometry: Arc<Geometry>, material: MaterialId) -> Self
+    pub fn new(geometry: Arc<Geometry>, material: Material) -> Self
     {
         Self
         {
@@ -66,8 +65,7 @@ impl RenderObject
     fn compatible(&self, other: &Self) -> bool
     {
         Arc::ptr_eq(&self.geometry, &other.geometry)
-        && self.material
-        == other.material
+        && self.material.same_material(&other.material)
         && self.phase
         == other.phase
         && self.instances.end
@@ -103,7 +101,7 @@ impl RenderObject
 pub struct PreparedDraw
 {
     geometry:  Arc<Geometry>,
-    _material: Arc<Material>,
+    _material: Material,
     context:   RenderPipeline,
     groups:    Vec<ResolvedGroup>,
     stream:    Option<InstanceStream>,
@@ -123,10 +121,9 @@ pub fn prepare(object: &RenderObject, common: &[BindingUse]) -> RenderResult<Pre
 fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<PreparedDraw>
 {
     let geometry = object.geometry.clone();
-    let material = material::get(object.material)
-        .ok_or_else(|| RenderError::new("render object", "missing material"))?;
-    let context = material.context.clone();
-    let desc    = context.description();
+    let material = object.material.clone();
+    let context  = material.pipeline().clone();
+    let desc     = context.description();
     geometry.validate_for(context.context())?;
     if object.instances.start > object.instances.end
     {
@@ -135,7 +132,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
     let mut uses = Vec::new();
     uses.extend_from_slice(common);
     uses.extend(material
-        .bindings
+        .bindings()
         .iter()
         .map(|owner| owner.clone().into()));
     uses.extend(object.bindings.iter().cloned());

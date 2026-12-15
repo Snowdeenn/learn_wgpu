@@ -272,7 +272,7 @@ impl BlurEffect
 
         let blur_binding_a = bindings::create(&backend::context::context(None), 0,
             vec![
-                (0, BindingResource::TargetReference(blur_target_a.id())),
+                (0, BindingResource::Target(target::get(blur_target_a.id()).expect("Unknown render target").as_ref().clone())),
                 (1, BindingResource::Sampler(blur_sampler.as_raw().clone())),
             ],
         )
@@ -280,7 +280,7 @@ impl BlurEffect
 
         let blur_binding_b = bindings::create(&backend::context::context(None), 0,
             vec![
-                (0, BindingResource::TargetReference(blur_target_b.id())),
+                (0, BindingResource::Target(target::get(blur_target_b.id()).expect("Unknown render target").as_ref().clone())),
                 (1, BindingResource::Sampler(blur_sampler.as_raw().clone())),
             ],
         )
@@ -386,7 +386,7 @@ impl RenderEffect for BlurEffect
                 .source_a
                 .replace_entries(
                 vec![
-                    (0, BindingResource::TargetReference(input)),
+                    (0, BindingResource::Target(target::get(input).ok_or(EffectError::MissingTarget(input))?.as_ref().clone())),
                     (1, BindingResource::Sampler(self.sampler.clone())),
                 ],
             )
@@ -436,7 +436,8 @@ impl BlurEffect
                 ));
         }
         let source  = target::get(input).ok_or(EffectError::MissingTarget(input))?;
-        let texture = source.texture().as_raw();
+        let source_texture = source.texture();
+        let texture = source_texture.as_raw();
         if texture.dimension()                 != wgpu::TextureDimension::D2
             || texture.depth_or_array_layers() != 1
             || texture.sample_count()          != 1

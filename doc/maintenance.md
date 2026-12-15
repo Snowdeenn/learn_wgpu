@@ -343,9 +343,9 @@ changent pas. Un hôte hors écran appelle explicitement
 `target::resize_window_targets` si nécessaire.
 
 Un ID de cible peut rester stable alors que sa texture et sa vue sont remplacées.
-Le résultat de `target::get` est un instantané : le résoudre à nouveau après
+Le résultat de `target::get` partage la cible ; récupérer sa texture courante après
 resize. Les bindings dépendant d'une cible doivent suivre sa révision ; un ancien
-`Arc` ou bind group ne devient pas automatiquement la nouvelle texture.
+instantané de texture ou bind group ne devient pas automatiquement la nouvelle texture.
 
 Employer la taille de l'image acquise pour les attachments et egui. La taille
 de la fenêtre peut avoir changé depuis cette acquisition. Réactualiser également

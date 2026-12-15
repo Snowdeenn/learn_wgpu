@@ -155,7 +155,8 @@ impl SceneRenderer
                 let target_id = self.resolve_source(source)?;
                 let target = target::get(target_id)
                     .ok_or_else(|| ScheduleError("Missing input target".into()))?;
-                let texture  = target.texture().as_raw();
+                let target_texture = target.texture();
+                let texture = target_texture.as_raw();
                 let is_depth = texture.format().is_depth_stencil_format();
                 if !texture
                     .usage()
@@ -187,7 +188,7 @@ impl SceneRenderer
                 {
                     if resolved
                         .iter()
-                        .any(|(_, input)| input == output)
+                        .any(|(_, input)| target::get(*input).is_some_and(|input| input.same_target(output)))
                     {
                         return Err(ScheduleError(
                                 "Effect writes to one of its input targets".into(),
