@@ -259,24 +259,7 @@ pub fn setup_3d_scene(
     pipeline.vertex_layouts                     = vec![Some(Vertex3D::layout().into())];
     pipeline.depth_stencil                      = Some(backend::depth::opaque_state());
     pipeline.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
-    pipeline.schema = velum::binding_schema! {
-        0 => [
-            backend::bindings::buffer_entry( // Cam view proj
-                0,
-                wgpu::ShaderStages::VERTEX,
-                wgpu::BufferBindingType::Uniform,
-                std::mem::size_of::<math::Mat4>() as u64,
-                false,
-            ),
-            backend::bindings::buffer_entry( // cube transform
-                1,
-                wgpu::ShaderStages::VERTEX,
-                wgpu::BufferBindingType::Uniform,
-                std::mem::size_of::<math::Mat4>() as u64,
-                false
-            ),
-        ],
-    };
+    // Le schéma des bindings est généré depuis cube.wgsl (mode Auto par défaut).
 
     let pipeline_ctx = backend::pipeline::create_render(&context::context(None), pipeline).unwrap();
     let cube_binding_set = velum::binding_set! {
