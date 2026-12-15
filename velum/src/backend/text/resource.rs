@@ -173,7 +173,7 @@ impl TextBuffer {
     }
 }
 
-pub fn register(
+pub fn create(
     system: &TextSystem,
     description: TextDescription<'_>,
 ) -> Result<TextResource, TextError> {

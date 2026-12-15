@@ -2,7 +2,7 @@
 
 ## Ressources et instances de texte
 
-`text::register(&system, TextDescription)` crée un texte façonnable possédé. La description
+`text::create(&system, TextDescription)` crée un texte façonnable possédé. La description
 contient contenu, famille, poids, style, taille, hauteur de ligne, largeur maximale,
 alignement et wrapping. Les polices sont découvertes via le système avec fallback.
 
@@ -10,7 +10,7 @@ alignement et wrapping. Les polices sont découvertes via le système avec fallb
 use velum::backend::text;
 
 let system = text::TextSystem::new(&context, format);
-let label = text::register(&system, text::TextDescription {
+let label = text::create(&system, text::TextDescription {
     content: "Bonjour Velum",
     font_size: 20.0,
     line_height: 26.0,

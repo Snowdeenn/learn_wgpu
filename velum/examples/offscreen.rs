@@ -138,7 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             true,
         ));
     let mut presenter = presenter;
-    let label = text::register(&text_system, text::TextDescription
+    let label = text::create(&text_system, text::TextDescription
         {
             content:     "Velum + Prism",
             font_size:   18.,

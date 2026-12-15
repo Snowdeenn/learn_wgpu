@@ -353,7 +353,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     resources.insert(TriangleMesh(triangle));
 
     let text_system = backend::text::TextSystem::new(&context::context(None), format);
-    let world_label = backend::text::register(&text_system, backend::text::TextDescription
+    let world_label = backend::text::create(&text_system, backend::text::TextDescription
         {
             content:     "Origine du monde",
             font_size:   18.0,
@@ -362,7 +362,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         })
         .expect("Impossible de creer le texte monde");
 
-    let hud_label = backend::text::register(&text_system, backend::text::TextDescription
+    let hud_label = backend::text::create(&text_system, backend::text::TextDescription
         {
             content:     "WASD : deplacer la camera",
             font_size:   18.0,

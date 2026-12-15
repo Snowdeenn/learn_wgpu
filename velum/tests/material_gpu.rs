@@ -1326,7 +1326,7 @@ fn compute_storage_texture_and_text_cleanup()
 
     use velum::backend::text;
     let text_system = text::TextSystem::new(&context::context(None), wgpu::TextureFormat::Rgba8Unorm);
-    let label = text::register(&text_system, text::TextDescription
+    let label = text::create(&text_system, text::TextDescription
         {
             content:     "Velum",
             font_size:   12.,

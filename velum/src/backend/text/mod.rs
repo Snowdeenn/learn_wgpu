@@ -17,7 +17,7 @@
 //! # use velum::backend::{context::Context, text};
 //! # fn example(gpu: &Context, camera: &velum::camera::Camera2D) -> Result<(), text::TextError> {
 //! let system = text::TextSystem::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb);
-//! let label = text::register(&system, text::TextDescription {
+//! let label = text::create(&system, text::TextDescription {
 //!     content: "Bonjour", ..Default::default()
 //! })?;
 //! let batch = text::create_batch(&system)?;
@@ -58,7 +58,7 @@ pub use instance::{Text, TextClip, TextInstance, TextPlacement, TextSpace};
     unused_imports,
     reason = "Reexport de l'API du moteur, non utilise par la scene actuelle."
 )]
-pub use resource::{TextDescription, TextLayout, TextResource, register, set_layout, set_text};
+pub use resource::{TextDescription, TextLayout, TextResource, create, set_layout, set_text};
 
 #[derive(Debug)]
 pub enum TextError {
@@ -117,7 +117,7 @@ mod tests {
         let gpu = crate::backend::context::from_raw(device, queue);
         let system = TextSystem::new(&gpu, wgpu::TextureFormat::Rgba8Unorm);
         let other = TextSystem::new(&gpu, wgpu::TextureFormat::Rgba8Unorm);
-        let label = register(
+        let label = create(
             &system,
             TextDescription {
                 content: "Velum",
@@ -126,7 +126,7 @@ mod tests {
         )
         .unwrap();
         let batch = create_batch(&system).unwrap();
-        let foreign = register(&other, TextDescription::default()).unwrap();
+        let foreign = create(&other, TextDescription::default()).unwrap();
         let camera = crate::camera::Camera2D::new();
         let view = TextView {
             resolution: [64, 64],
