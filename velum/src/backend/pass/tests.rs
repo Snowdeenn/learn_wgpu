@@ -110,33 +110,18 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     depth_ordering_and_resize();
     let device = context::device(None);
 
-    let source = target::register(
-        None,
-        descriptor(TargetSize::Window {
+    let source = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Window {
             width: 4,
             height: 4,
-        }),
-    );
-    let source_owner = source;
-    let source = source_owner.id();
-    let output = target::register(
-        None,
-        descriptor(TargetSize::Window {
+        })).expect("Invalid render target");
+    let output = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Window {
             width: 4,
             height: 4,
-        }),
-    );
-    let output_owner = output;
-    let output = output_owner.id();
-    let fixed = target::register(
-        None,
-        descriptor(TargetSize::Fixed {
+        })).expect("Invalid render target");
+    let fixed = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Fixed {
             width: 4,
             height: 4,
-        }),
-    );
-    let fixed_owner = fixed;
-    let fixed = fixed_owner.id();
+        })).expect("Invalid render target");
     let surface = target::create_target(
         &backend::context::context(None),
         &descriptor(TargetSize::Fixed {
@@ -163,9 +148,9 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
         .build();
     let copy_bindings = bindings::create(&backend::context::context(None), 0,
         vec![
-            (0, BindingResource::Target(target::get(source).expect("Unknown render target").as_ref().clone())),
+            (0, BindingResource::Target(source.clone())),
             (1, BindingResource::Sampler(sampler.clone())),
-            (2, BindingResource::Target(target::get(output).expect("Unknown render target").as_ref().clone())),
+            (2, BindingResource::Target(output.clone())),
         ],
     )
     .unwrap();
@@ -209,7 +194,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     .expect("Impossible de créer le sampler Readback");
     let read_bindings = bindings::create(&backend::context::context(None), 0,
         vec![
-            (0, BindingResource::Target(target::get(output).expect("Unknown render target").as_ref().clone())),
+            (0, BindingResource::Target(output.clone())),
             (1, BindingResource::Sampler(read_sampler.as_raw().clone())),
         ],
     )
@@ -247,7 +232,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
         for pass in [
             render(
                 Some("Initial render"),
-                source,
+                source.clone(),
                 wgpu::LoadOp::Clear(color),
                 RenderSequence::new(vec![
                     Box::new(RecordOperation { trace, value: 1 }),
@@ -338,14 +323,15 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             [1, 2, 3, 4, 5]
         );
 
-        target::resize_window_targets(None, [8, 8]);
-        target::resize_window_targets(None, [8, 8]);
-        target::resize_window_targets(None, [0, 0]);
-        assert_eq!(target::get(source).unwrap().revision(), 1);
-        assert_eq!(target::get(output).unwrap().revision(), 1);
-        assert_eq!(target::get(source).unwrap().size(), [8, 8]);
-        assert_eq!(target::get(fixed).unwrap().revision(), 0);
-        assert_eq!(target::get(fixed).unwrap().size(), [4, 4]);
+        for target in [&source, &output] { target::resize(target, 8, 8).unwrap(); }
+        for target in [&source, &output] { target::resize(target, 8, 8).unwrap(); }
+        // Zero-sized resize is rejected without changing the target.
+        assert!(target::resize(&source, 0, 0).is_err());
+        assert_eq!(source.revision(), 1);
+        assert_eq!(output.revision(), 1);
+        assert_eq!(source.size(), [8, 8]);
+        assert_eq!(fixed.revision(), 0);
+        assert_eq!(fixed.size(), [4, 4]);
     }
 
     // A failed operation stops the sequence and the following passes.
@@ -409,19 +395,15 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     .unwrap();
     context::queue(None).submit([encoder.finish()]);
 
-    assert!(target::remove(source));
-    assert!(!target::remove(source));
-    let replacement = target::register(
-        None,
-        descriptor(TargetSize::Fixed {
+    let source_weak = source.downgrade();
+    drop(source);
+    assert!(source_weak.upgrade().is_some());
+    let replacement = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Fixed {
             width: 8,
             height: 8,
-        }),
-    );
-    let replacement_owner = replacement;
-    let replacement = replacement_owner.id();
-    assert_ne!(source, replacement);
-    // Passes and bindings retain shared targets after registry removal.
+        })).expect("Invalid render target");
+    assert!(!source_weak.upgrade().unwrap().same_target(&replacement));
+    // Passes and bindings retain targets after the original handle is dropped.
     bindings::resolve_group(&copy_bindings, &copy_layout).unwrap();
     let mut encoder = device.create_command_encoder(&Default::default());
     execute(&mut passes, &mut encoder, surface.texture().view(), &mut frame).unwrap();
@@ -434,9 +416,9 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     drop(read_pipeline);
     assert!(retained_pipeline.context().same_device(&context::context(None)));
     assert!(compute::remove(copy_pipeline));
-    assert!(target::remove(output));
-    assert!(target::remove(fixed));
-    assert!(target::remove(replacement));
+    drop(output);
+    drop(fixed);
+    drop(replacement);
 }
 
 fn owned_resource_lifecycle()
@@ -453,21 +435,19 @@ fn owned_resource_lifecycle()
     drop(region);
     assert_eq!(allocator.memory_stats().active_allocations, 0);
 
-    let owned = target::register(
-        None,
-        descriptor(TargetSize::Fixed
+    let owned = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Fixed
             {
                 width:  4,
                 height: 4,
-            }),
-    );
-    let id     = owned.id();
-    let shared = owned.share();
-    let other  = shared.clone();
+            })).expect("Invalid render target");
+    let weak = owned.downgrade();
+    let shared = owned.clone();
+    let other = shared.clone();
+    drop(owned);
     drop(shared);
-    assert!(target::get(id).is_some());
+    assert!(weak.upgrade().is_some());
     drop(other);
-    assert!(target::get(id).is_none());
+    assert!(weak.upgrade().is_none());
 
     let raw = context::device(None)
         .create_texture(&wgpu::TextureDescriptor
@@ -544,27 +524,22 @@ fn depth_ordering_and_resize()
         .with_depth_stencil(depth::opaque_state())
         .with_blend(None)
         .build();
-    let color = target::register(
-        None,
-        descriptor(TargetSize::Window
+    let color = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Window
             {
                 width:  4,
                 height: 4,
-            }),
-    );
-    let color_owner = color;
-    let color       = color_owner.id();
-    let depth       = depth::DepthTarget::new([4, 4]);
+            })).expect("Invalid render target");
+    let depth       = depth::DepthTarget::new(&crate::backend::context::context(None), [4, 4]);
     let mut passes  = PassList::new();
     passes.insert(
         render(
             Some("Lifecycle render"),
-            color,
+            color.clone(),
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             DrawDepth(pipeline),
             true,
         )
-            .with_depth(depth.id()),
+            .with_depth(depth.target()),
     );
     let staging = device.create_buffer(&wgpu::BufferDescriptor
         {
@@ -575,9 +550,10 @@ fn depth_ordering_and_resize()
         });
     for size in [4, 8]
     {
-        target::resize_window_targets(None, [size, size]);
-        assert_eq!(target::get(depth.id()).unwrap().size(), [size, size]);
-        let color_target = target::get(color).unwrap();
+        target::resize(&color, size, size).unwrap();
+        target::resize(&depth.target(), size, size).unwrap();
+        assert_eq!(depth.target().size(), [size, size]);
+        let color_target = color.clone();
         let mut encoder  = device.create_command_encoder(&Default::default());
         execute(
             &mut passes,
@@ -618,6 +594,6 @@ fn depth_ordering_and_resize()
             }
         }
     }
-    target::remove(color);
-    target::remove(depth.id());
+    drop(color);
+    drop(depth);
 }

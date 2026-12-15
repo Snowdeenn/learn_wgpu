@@ -18,7 +18,7 @@ impl ComputeOperation for Noop
 struct TestEffect
 {
     passes: PassList,
-    output: Id<RenderTarget>,
+    output: RenderTarget,
 }
 impl TestEffect
 {
@@ -27,11 +27,15 @@ impl TestEffect
         let mut passes = PassList::new();
         passes.insert(pass::compute(Some("Effect compute 1"), Noop, true));
         passes.insert(pass::compute(Some("Effect compute 2"), Noop, true));
-        let mut ids = Arena::<(), RenderTarget>::new();
+        let (device, queue) = wgpu::Device::noop(&Default::default());
+        let context = crate::backend::context::from_raw(device, queue);
         Self
         {
             passes,
-            output: ids.insert(()),
+            output: crate::backend::target::create_target(&context, &crate::backend::target::RenderTargetDescriptor {
+                label: "test effect", size: crate::backend::target::TargetSize::Fixed { width: 1, height: 1 },
+                format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::RENDER_ATTACHMENT, sample_count: 1,
+            }).unwrap(),
         }
     }
 }
@@ -46,7 +50,7 @@ impl RenderEffect for TestEffect
             kind:     EffectInputKind::Color,
         }]
     }
-    fn set_input(&mut self, _: &str, _: Id<RenderTarget>) -> Result<(), EffectError>
+    fn set_input(&mut self, _: &str, _: RenderTarget) -> Result<(), EffectError>
     {
         Ok(())
     }
@@ -54,9 +58,9 @@ impl RenderEffect for TestEffect
     {
         Ok(())
     }
-    fn output(&self) -> Id<RenderTarget>
+    fn output(&self) -> RenderTarget
     {
-        self.output
+        self.output.clone()
     }
     fn bypass_input(&self) -> Option<&str>
     {

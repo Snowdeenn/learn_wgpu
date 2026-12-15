@@ -340,10 +340,11 @@ démo, `scene::render::render` appelle `resolve_source(Output(blur))` puis
 `Renderer::resize` ignore la taille nulle, reconfigure la surface et actualise
 les cibles `TargetSize::Window` du contexte par défaut. Les cibles fixes ne
 changent pas. Un hôte hors écran appelle explicitement
-`target::resize_window_targets` si nécessaire.
+`target::resize` sur les cibles possédées si nécessaire, ou les suivre avec
+`Renderer::track_window_target`.
 
 Un ID de cible peut rester stable alors que sa texture et sa vue sont remplacées.
-Le résultat de `target::get` partage la cible ; récupérer sa texture courante après
+Un clone de `RenderTarget` partage la cible ; récupérer sa texture courante après
 resize. Les bindings dépendant d'une cible doivent suivre sa révision ; un ancien
 instantané de texture ou bind group ne devient pas automatiquement la nouvelle texture.
 

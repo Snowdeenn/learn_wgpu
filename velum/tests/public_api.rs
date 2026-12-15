@@ -89,7 +89,7 @@ fn global_resource_handles_support_ownership()
     owned::<texture::TextureAsset>();
     owned::<texture::TextureView>();
     supports::<new_collection::Id<shape::MeshResource>>();
-    supports::<target::RenderTargetId>();
+    owned::<target::RenderTarget>();
     owned::<bindings::BindingSet>();
     owned::<text::TextResource>();
     owned::<text::TextBatch>();

@@ -31,6 +31,7 @@ crate::unique_resource!(TriangleMesh, Id<MeshResource>);
 
 pub struct SceneRendering
 {
+    pub window_targets: Vec<backend::target::RenderTarget>,
     pub scene:       SceneId,
     pub mode:        RenderDataId<ScenePipeline>,
     pub instances:   RenderDataId<InstanceData>,

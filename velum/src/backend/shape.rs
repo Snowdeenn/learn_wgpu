@@ -75,6 +75,14 @@ pub fn register<V>(
 where
     V: VertexFormat + bytemuck::Pod + Send + Sync + 'static,
 {
+    register_in(&crate::backend::context::context(context_id), mesh)
+}
+
+/// Register a mesh using an explicit GPU connection.
+pub fn register_in<V>(context: &super::context::Context, mesh: Mesh<V>) -> OwnedResource<Id<MeshResource>>
+where
+    V: VertexFormat + bytemuck::Pod + Send + Sync + 'static,
+{
     assert!(!mesh.vertices().is_empty(), "A mesh must contain vertices");
     assert!(!mesh.indices().is_empty(), "A mesh must contain indices");
     assert!(
@@ -84,7 +92,7 @@ where
         "Mesh index out of bounds"
     );
     let index_count = u32::try_from(mesh.indices().len()).expect("Too many mesh indices");
-    let allocator   = crate::backend::buffer::BufferAllocator::new(&crate::backend::context::context(context_id));
+    let allocator   = crate::backend::buffer::BufferAllocator::new(context);
     let vertices = buffer::vertex(&allocator, mesh.vertices().len() as u64)
         .expect("Impossible d'allouer les sommets du mesh");
     let indices = match buffer::index(&allocator, mesh.indices().len() as u64)

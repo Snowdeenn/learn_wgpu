@@ -8,22 +8,17 @@
 //! These are the backend's own modules: registration through this API and
 //! rendering through the backend use the same global storages. Registries are
 //! shared by all scenes and all `Velum` instances in this process.
-//! The `buffer` and `texture` reexports provide owned resources without global registries.
+//! The `buffer`, `texture`, `target` and `text` reexports provide owned resources without global registries.
 //!
-//! Initialize [`context::init`] before creating GPU resources. Keep the returned
-//! [`crate::OwnedResource`] (or a shared owner) alive while its ID is in use.
-//! Dropping an owner removes its entry; copying an ID does not retain it.
+//! Render targets are autonomous shared owners created with an explicit context.
 //!
 //! ```no_run
-//! use velum::registries::{context, target};
+//! use velum::registries::{context::Context, target};
 //!
-//! fn initialize(adapter: &wgpu::Adapter, descriptor: target::RenderTargetDescriptor)
-//!     -> Result<velum::OwnedResource<target::RenderTargetId>, context::InitError>
+//! fn create(context: &Context, descriptor: target::RenderTargetDescriptor)
+//!     -> velum::backend::RenderResult<target::RenderTarget>
 //! {
-//!     context::init_with_adapter(adapter)?;
-//!     let owner = target::register(None, descriptor);
-//!     let target = target::get(owner.id()).expect("registered target");
-//!     Ok(owner)
+//!     target::create_target(context, &descriptor)
 //! }
 //! ```
 

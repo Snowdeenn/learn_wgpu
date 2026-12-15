@@ -106,12 +106,12 @@ Le renderer peut intercaler compute et render via le même planning local.
 
 ## Profondeur
 
-`DepthTarget::new(resolution)` possède une cible de profondeur :
+`DepthTarget::new(&context, resolution)` possède une cible de profondeur :
 
 ```rust
-let depth = velum::backend::depth::DepthTarget::new(resolution);
+let depth = velum::backend::depth::DepthTarget::new(&context, resolution);
 let pass = velum::backend::pass::render(Some("Scene objects"), target_id, load, operation, true)
-    .with_depth(depth.id());
+    .with_depth(depth.target());
 data.insert(depth);
 ```
 

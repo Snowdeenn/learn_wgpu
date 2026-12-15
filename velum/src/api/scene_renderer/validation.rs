@@ -4,7 +4,7 @@
 // See the LICENSE file for details.
 
 use super::{EffectId, EffectSource, SceneRenderer, ScheduleError, ScheduledPass};
-use crate::backend::{pass::PassContext, target};
+use crate::backend::{pass::PassContext};
 use crate::effects::EffectInputKind;
 
 impl SceneRenderer
@@ -140,7 +140,7 @@ impl SceneRenderer
             let mut resolved = Vec::new();
             for desc in self.entry(id)?.effect.inputs()
             {
-                let source = self.entry(id)?.inputs.get(desc.name).copied();
+                let source = self.entry(id)?.inputs.get(desc.name).cloned();
                 let Some(source) = source else
                 {
                     if desc.required
@@ -152,9 +152,7 @@ impl SceneRenderer
                     }
                     continue;
                 };
-                let target_id = self.resolve_source(source)?;
-                let target = target::get(target_id)
-                    .ok_or_else(|| ScheduleError("Missing input target".into()))?;
+                let target = self.resolve_source(source)?;
                 let target_texture = target.texture();
                 let texture = target_texture.as_raw();
                 let is_depth = texture.format().is_depth_stencil_format();
@@ -165,14 +163,14 @@ impl SceneRenderer
                 {
                     return Err(ScheduleError(format!("Incompatible input: {}", desc.name)));
                 }
-                resolved.push((desc.name.to_owned(), target_id));
+                resolved.push((desc.name.to_owned(), target));
             }
             let entry = self.effects.get_mut(id).unwrap();
             for (name, target) in &resolved
             {
                 entry
                     .effect
-                    .set_input(name, *target)
+                    .set_input(name, target.clone())
                     .map_err(|e| ScheduleError(e.to_string()))?;
             }
             entry
@@ -188,7 +186,7 @@ impl SceneRenderer
                 {
                     if resolved
                         .iter()
-                        .any(|(_, input)| target::get(*input).is_some_and(|input| input.same_target(output)))
+                        .any(|(_, input)| input.same_target(output))
                     {
                         return Err(ScheduleError(
                                 "Effect writes to one of its input targets".into(),
@@ -196,8 +194,7 @@ impl SceneRenderer
                     }
                 }
             }
-            let output = target::get(entry.effect.output())
-                .ok_or_else(|| ScheduleError("Missing effect output".into()))?;
+            let output = entry.effect.output();
             if !output
                 .texture()
                 .as_raw()

@@ -12,26 +12,27 @@ use crate::backend::{
     self,
     bindings::{self, BindingSet, BindingResource},
     pipeline::{self, RenderPipeline},
-    target::{self, RenderTargetId},
+    target::RenderTarget,
 };
 
 pub struct CompositeEffect
 {
     pub pipeline: RenderPipeline,
     pub source:   BindingSet,
-    input:        RenderTargetId,
+    input:        RenderTarget,
     sampler:      wgpu::Sampler,
 }
 impl CompositeEffect
 {
-    pub fn new(source: RenderTargetId, format: wgpu::TextureFormat) -> Self
+    pub fn new(source: RenderTarget, format: wgpu::TextureFormat) -> Self
     {
+        let context = source.context().clone();
         let sampler       = backend::sampler::filtering(
-            &backend::context::context(None),
+            &context,
             "Composition sampler",
         )
             .expect("Impossible de créer le sampler Composition");
-        let composition_shader = backend::shader::from_wgsl(&backend::context::context(None), Some("Composition shader"),
+        let composition_shader = backend::shader::from_wgsl(&context, Some("Composition shader"),
             include_str!("../../assets/shaders/composition.wgsl"),
         )
             .unwrap();
@@ -47,9 +48,9 @@ impl CompositeEffect
             targets: vec![Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
         };
 
-        let composition_binding = bindings::create(&backend::context::context(None), 0,
+        let composition_binding = bindings::create(&context, 0,
             vec![
-                (0, BindingResource::Target(target::get(source).expect("Unknown render target").as_ref().clone())),
+                (0, BindingResource::Target(source.clone())),
                 (1, BindingResource::Sampler(sampler.as_raw().clone())),
             ],
         )
@@ -64,9 +65,9 @@ impl CompositeEffect
         }
     }
 
-    pub fn set_source(&mut self, input: RenderTargetId,) -> Result<(), backend::RenderError>
+    pub fn set_source(&mut self, input: RenderTarget,) -> Result<(), backend::RenderError>
     {
-        if input == self.input
+        if input.same_target(&self.input)
         {
             return Ok(());
         }
@@ -74,7 +75,7 @@ impl CompositeEffect
             .source
             .replace_entries(
             vec![
-                (0, BindingResource::Target(target::get(input).ok_or_else(|| backend::RenderError::new("composition", "Unknown render target"))?.as_ref().clone())),
+                (0, BindingResource::Target(input.clone())),
                 (1, BindingResource::Sampler(self.sampler.clone())),
             ],
         )?;

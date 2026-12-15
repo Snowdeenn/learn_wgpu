@@ -23,6 +23,7 @@ egui-wgpu = "0.37.0"
 paste = { workspace = true }
 
 [dev-dependencies]
+wgpu = { workspace = true, features = ["noop"] }
 pollster = { workspace = true }
 
 [workspace.dependencies]

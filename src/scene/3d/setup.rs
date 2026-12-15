@@ -190,6 +190,7 @@ const NUM_CUBE_VERTICES: usize = CUBE_VERTICES.len();
 
 pub struct Scene3dData
 {
+    pub depth: backend::target::RenderTarget,
     pub scene_id:       Id<velum::Scene>,
     pub pass_id:        PassId,
     pub cam:            Camera3d,
@@ -200,6 +201,7 @@ pub struct Scene3dData
 
 /// Called once on the first selection of 3D. Register its resources here.
 pub fn setup_3d_scene(
+    context: &context::Context,
     velum: &mut velum::Velum,
     resources: &mut Resources,
     format: wgpu::TextureFormat,
@@ -224,7 +226,7 @@ pub fn setup_3d_scene(
         cube_mesh.push_triangle(base, base + 2, base + 3);
     }
 
-    let allocator = buffer::BufferAllocator::new(&backend::context::context(None));
+    let allocator = buffer::BufferAllocator::new(context);
     let cube_geo  = backend::geometry::from_mesh(&allocator, &cube_mesh).unwrap();
     let cube_geo  = std::sync::Arc::new(cube_geo);
 
@@ -239,7 +241,7 @@ pub fn setup_3d_scene(
         zfar:   100.0
     };
 
-    let allocator   = buffer::BufferAllocator::new(&context::context(None));
+    let allocator   = buffer::BufferAllocator::new(context);
     let cam_uniform = buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
     let transform   = buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
 
@@ -252,7 +254,7 @@ pub fn setup_3d_scene(
     data.insert(cam_buffer_region.clone());
     data.insert(transform_buffer_region.clone());
 
-    let shader = shader::from_file(&context::context(None), Some("Cube Shader"), "assets/shaders/cube.wgsl").unwrap();
+    let shader = shader::from_file(context, Some("Cube Shader"), "assets/shaders/cube.wgsl").unwrap();
 
     let mut pipeline = backend::PipelineDescriptor::new(shader, format);
 
@@ -261,8 +263,9 @@ pub fn setup_3d_scene(
     pipeline.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
     // Le schéma des bindings est généré depuis cube.wgsl (mode Auto par défaut).
 
-    let pipeline_ctx = backend::pipeline::create_render(&context::context(None), pipeline).unwrap();
+    let pipeline_ctx = backend::pipeline::create_render(context, pipeline).unwrap();
     let cube_binding_set = velum::binding_set! {
+        context: context,
         group: 0,
         entries: [
             0 => backend::BindingResource::buffer(cam_buffer_region),
@@ -295,16 +298,16 @@ pub fn setup_3d_scene(
     };
 
 
-    let depth_target = backend::depth::DepthTarget::new(resolution);
+    let depth_target = backend::depth::DepthTarget::new(context, resolution);
     let pass = pass::render(Some("Cube Pass"),
         PassTarget::Surface,
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         cube_op,
         true
     )
-        .with_depth(depth_target.id());
+        .with_depth(depth_target.target());
     let pass_id = sc_renderer.add_pass(pass);
-    data.insert(depth_target);
+    let depth = depth_target.target();
 
     let cube_scene = velum.add_scene(velum::Scene
         {
@@ -316,6 +319,7 @@ pub fn setup_3d_scene(
 
     resources.insert(Scene3dData
         {
+            depth,
             scene_id: cube_scene,
             pass_id,
             cam,
@@ -325,4 +329,36 @@ pub fn setup_3d_scene(
         });
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "Requires a GPU adapter and demo shader"]
+    fn scene_3d_uses_explicit_context_for_setup_and_render() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+        let context = context::Context::new(&adapter).unwrap();
+        let mut velum = velum::Velum::new();
+        let mut resources = Resources::new();
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        setup_3d_scene(&context, &mut velum, &mut resources, format, [64, 64]).unwrap();
+        let data = resources.read_resource::<Scene3dData>();
+        assert!(data.depth.context().same_device(&context));
+        assert!(data.cam_uniform.context().same_device(&context));
+        let scene = velum.scene_mut(data.scene_id).unwrap();
+        let output = context.device().create_texture(&wgpu::TextureDescriptor {
+            label: Some("Explicit-context 3D regression"),
+            size: wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
+            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[],
+        });
+        let mut frame = backend::renderer::OffscreenFrame::new(&context, output.create_view(&Default::default())).unwrap();
+        frame.execute(&mut scene.renderer, &mut scene.data).unwrap();
+        let report = frame.finish();
+        assert_eq!(report.draw_calls, 1);
+        assert!(report.diagnostics.is_empty());
+    }
 }

@@ -8,7 +8,7 @@
 //! Implémenter ce contrat pour raccorder un effet au `SceneRenderer`.
 //! La simulation des particules utilise des traits distincts.
 
-use crate::backend::{pass::PassList, target::RenderTargetId};
+use crate::backend::{pass::PassList, target::RenderTarget};
 
 use super::{EffectError, EffectInputDesc};
 
@@ -17,7 +17,7 @@ pub trait RenderEffect: EffectAny
 {
     fn inputs(&self) -> &[EffectInputDesc];
 
-    fn set_input(&mut self, name: &str, target: RenderTargetId) -> Result<(), EffectError>;
+    fn set_input(&mut self, name: &str, target: RenderTarget) -> Result<(), EffectError>;
 
     /// Validates inputs and updates bindings/parameters before pass encoding.
 
@@ -25,7 +25,7 @@ pub trait RenderEffect: EffectAny
 
     fn prepare(&mut self) -> Result<(), EffectError>;
 
-    fn output(&self) -> RenderTargetId;
+    fn output(&self) -> RenderTarget;
     /// Input used as the effective output when this effect is disabled.
 
     fn bypass_input(&self) -> Option<&str>;

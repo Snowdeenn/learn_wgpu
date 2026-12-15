@@ -14,13 +14,13 @@ use crate::backend::{
     bindings::{self, BindingSet, BindingResource},
     pass::{self, PassList},
     pipeline::{self, RenderPipeline},
-    target::{self, RenderTargetId},
+    target::{self, RenderTarget},
 };
 use crate::backend::{
     buffer::{self, Buffer, Uniform},
     target::{RenderTargetDescriptor, TargetSize},
 };
-use crate::core::OwnedResource;
+
 pub const MAX_BLUR_RADIUS: usize = 16;
 
 #[cfg(test)]
@@ -126,6 +126,31 @@ mod tests
     use super::*;
 
     #[test]
+    fn explicit_context_and_owned_inputs_do_not_need_a_registry() {
+        let (device, queue) = wgpu::Device::noop(&Default::default());
+        let context = backend::context::from_raw(device, queue);
+        let mut blur = BlurEffect::new(&context, wgpu::TextureFormat::Rgba8Unorm, [4, 4]);
+        let source = target::create_target(&context, &RenderTargetDescriptor {
+            label: "Owned source", size: TargetSize::Fixed { width: 4, height: 4 },
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            sample_count: 1,
+        }).unwrap();
+        let weak = source.downgrade();
+        blur.set_input(BlurEffect::SOURCE, source).unwrap();
+        drop(context);
+        assert!(weak.upgrade().is_some());
+        blur.prepare().unwrap();
+        let (device, queue) = wgpu::Device::noop(&Default::default());
+        let foreign = backend::context::from_raw(device, queue);
+        let invalid = target::create_target(&foreign, &weak.upgrade().unwrap().descriptor()).unwrap();
+        assert!(matches!(blur.set_input(BlurEffect::SOURCE, invalid), Err(EffectError::IncompatibleInput { .. })));
+        blur.prepare().unwrap(); // Rejected input leaves the previous connection intact.
+        drop(blur);
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
     fn normalized_kernel_preserves_constant_colors_for_every_radius()
     {
         for radius in 0..=MAX_BLUR_RADIUS as u32
@@ -163,8 +188,8 @@ mod tests
 
 pub struct BlurEffect
 {
-    pub target_a:         OwnedResource<RenderTargetId>,
-    pub target_b:         OwnedResource<RenderTargetId>,
+    pub target_a:         RenderTarget,
+    pub target_b:         RenderTarget,
     pub pipeline:         RenderPipeline,
     pub source_a:         BindingSet,
     pub source_b:         BindingSet,
@@ -175,7 +200,7 @@ pub struct BlurEffect
     vertical_params:      Buffer<BlurParams, Uniform>,
     horizontal_params:    Buffer<BlurParams, Uniform>,
     passes:               PassList,
-    input:                Option<RenderTargetId>,
+    input:                Option<RenderTarget>,
     input_dirty:          bool,
     sampler:              wgpu::Sampler,
 }
@@ -188,11 +213,9 @@ impl BlurEffect
         required: true,
         kind:     EffectInputKind::Color,
     }];
-    pub fn new(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Self
+    pub fn new(context: &backend::context::Context, format: wgpu::TextureFormat, resolution: [u32; 2]) -> Self
     {
-        let blur_target_a = target::register(
-            None,
-            RenderTargetDescriptor
+        let blur_target_a = target::create_target(context, &RenderTargetDescriptor
             {
                 label: "Blur A",
                 size: TargetSize::Window
@@ -206,12 +229,9 @@ impl BlurEffect
                        | wgpu::TextureUsages::COPY_SRC,
                 sample_count: 1,
                 // jsp combien et ce que ça modifie
-            },
-        );
+            }).expect("Invalid render target");
 
-        let blur_target_b = target::register(
-            None,
-            RenderTargetDescriptor
+        let blur_target_b = target::create_target(context, &RenderTargetDescriptor
             {
                 label: "Blur B",
                 size: TargetSize::Window
@@ -225,18 +245,17 @@ impl BlurEffect
                        | wgpu::TextureUsages::COPY_SRC,
                 sample_count: 1,
                 // jsp combien et ce que ça modifie
-            },
-        );
+            }).expect("Invalid render target");
 
         let blur_sampler = backend::sampler::filtering(
-            &backend::context::context(None),
+            context,
             "Blur sampler",
         )
             .expect("Impossible de créer le sampler Blur");
 
 
 
-        let allocator       = crate::backend::buffer::BufferAllocator::new(&crate::backend::context::context(None));
+        let allocator       = crate::backend::buffer::BufferAllocator::new(context);
         let vertical_unif   = buffer::uniform::<BlurParams>(&allocator, 1).unwrap();
         let horizontal_unif = buffer::uniform::<BlurParams>(&allocator, 1).unwrap();
 
@@ -244,17 +263,17 @@ impl BlurEffect
         backend::write(&horizontal_unif, 0, &[blur_settings.params([1.0, 0.0])]);
         backend::write(&vertical_unif, 0, &[blur_settings.params([0.0, 1.0])]);
 
-        let vertical_group = bindings::create(&backend::context::context(None), 1,
+        let vertical_group = bindings::create(context, 1,
             vec![(0, BindingResource::buffer(backend::BufferRegion::from_buffer(&vertical_unif).unwrap()))],
         )
             .unwrap();
 
-        let horizontal_group = bindings::create(&backend::context::context(None), 1,
+        let horizontal_group = bindings::create(context, 1,
             vec![(0, BindingResource::buffer(backend::BufferRegion::from_buffer(&horizontal_unif).unwrap()))],
         )
             .unwrap();
 
-        let blur_shader = backend::shader::from_wgsl(&backend::context::context(None), Some("Blur shader"),
+        let blur_shader = backend::shader::from_wgsl(context, Some("Blur shader"),
             include_str!("../../assets/shaders/blur.wgsl"),
         )
             .unwrap();
@@ -270,17 +289,17 @@ impl BlurEffect
             targets: vec![Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
         };
 
-        let blur_binding_a = bindings::create(&backend::context::context(None), 0,
+        let blur_binding_a = bindings::create(context, 0,
             vec![
-                (0, BindingResource::Target(target::get(blur_target_a.id()).expect("Unknown render target").as_ref().clone())),
+                (0, BindingResource::Target(blur_target_a.clone())),
                 (1, BindingResource::Sampler(blur_sampler.as_raw().clone())),
             ],
         )
             .unwrap();
 
-        let blur_binding_b = bindings::create(&backend::context::context(None), 0,
+        let blur_binding_b = bindings::create(context, 0,
             vec![
-                (0, BindingResource::Target(target::get(blur_target_b.id()).expect("Unknown render target").as_ref().clone())),
+                (0, BindingResource::Target(blur_target_b.clone())),
                 (1, BindingResource::Sampler(blur_sampler.as_raw().clone())),
             ],
         )
@@ -289,7 +308,7 @@ impl BlurEffect
         let mut passes = PassList::new();
         passes.insert(pass::render(
                 Some("Blur horizontal"),
-                blur_target_b.id(),
+                blur_target_b.clone(),
                 wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                 BlurHorizontalOperation
                 {
@@ -301,7 +320,7 @@ impl BlurEffect
             ));
         passes.insert(pass::render(
                 Some("Blur vertical"),
-                blur_target_a.id(),
+                blur_target_a.clone(),
                 wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                 BlurVerticalOperation
                 {
@@ -359,14 +378,14 @@ impl RenderEffect for BlurEffect
         &Self::INPUTS
     }
 
-    fn set_input(&mut self, name: &str, target: RenderTargetId) -> Result<(), EffectError>
+    fn set_input(&mut self, name: &str, target: RenderTarget) -> Result<(), EffectError>
     {
         if name != Self::SOURCE
         {
             return Err(EffectError::UnknownInput(name.to_owned()));
         }
-        self.validate_input(target)?;
-        if self.input != Some(target)
+        self.validate_input(&target)?;
+        if !self.input.as_ref().is_some_and(|input| input.same_target(&target))
         {
             self.input       = Some(target);
             self.input_dirty = true;
@@ -378,15 +397,16 @@ impl RenderEffect for BlurEffect
     {
         let input = self
             .input
+            .clone()
             .ok_or_else(|| EffectError::MissingInput(Self::SOURCE.to_owned()))?;
-        self.validate_input(input)?;
+        self.validate_input(&input)?;
         if self.input_dirty
         {
             self
                 .source_a
                 .replace_entries(
                 vec![
-                    (0, BindingResource::Target(target::get(input).ok_or(EffectError::MissingTarget(input))?.as_ref().clone())),
+                    (0, BindingResource::Target(input.clone())),
                     (1, BindingResource::Sampler(self.sampler.clone())),
                 ],
             )
@@ -401,9 +421,9 @@ impl RenderEffect for BlurEffect
         Ok(())
     }
 
-    fn output(&self) -> RenderTargetId
+    fn output(&self) -> RenderTarget
     {
-        self.target_a.id()
+        self.target_a.clone()
     }
     fn bypass_input(&self) -> Option<&str>
     {
@@ -421,21 +441,24 @@ impl RenderEffect for BlurEffect
 
 impl BlurEffect
 {
-    fn validate_input(&self, input: RenderTargetId) -> Result<(), EffectError>
+    fn validate_input(&self, input: &RenderTarget) -> Result<(), EffectError>
     {
         let incompatible = |reason: &str| EffectError::IncompatibleInput
         {
             name:   Self::SOURCE.to_owned(),
             reason: reason.to_owned(),
         };
-        if input     == self.target_a.id()
-            || input == self.target_b.id()
+        if input.same_target(&self.target_a)
+            || input.same_target(&self.target_b)
         {
             return Err(incompatible(
                     "Source must be distinct from both private blur targets",
                 ));
         }
-        let source  = target::get(input).ok_or(EffectError::MissingTarget(input))?;
+        if !input.context().same_device(self.target_a.context()) {
+            return Err(incompatible("Source belongs to another device"));
+        }
+        let source = input;
         let source_texture = source.texture();
         let texture = source_texture.as_raw();
         if texture.dimension()                 != wgpu::TextureDimension::D2
@@ -454,9 +477,8 @@ impl BlurEffect
                     "Source must be a filterable, single-sample 2D color texture with TEXTURE_BINDING usage",
                 ));
         }
-        for id in [self.target_a.id(), self.target_b.id()]
+        for output in [&self.target_a, &self.target_b]
         {
-            let output = target::get(id).ok_or(EffectError::MissingTarget(id))?;
             if source.size() != output.size()
             {
                 return Err(incompatible(

@@ -36,11 +36,11 @@ impl ApplicationHandler for App
                 return;
             }
         };
-        let debug = DebugManager::init(&window, renderer.conf.format);
+        let debug = DebugManager::init(renderer.context(), &window, renderer.conf.format);
         if let Err(error) = self
             .scenes
             .select(
-            SceneKind::D2, renderer.conf.format, [renderer.conf.width, renderer.conf.height],
+            renderer.context(), SceneKind::D2, renderer.conf.format, [renderer.conf.width, renderer.conf.height],
         )
         {
             tracing::error!("Scene initialization failed: {error}");
@@ -108,7 +108,7 @@ impl ApplicationHandler for App
                     if let Err(error) = self
                         .scenes
                         .select(
-                        selected, renderer.conf.format, [size.width.max(1), size.height.max(1)],
+                        renderer.context(), selected, renderer.conf.format, [size.width.max(1), size.height.max(1)],
                     )
                     {
                         tracing::error!("Scene selection failed: {error}");
@@ -144,7 +144,7 @@ impl ApplicationHandler for App
                         let size_in_pixels = frame.size_in_pixels();
                         if selected != self.scenes.selected()
                         {
-                            if let Err(error) = self.scenes.select(selected, renderer.conf.format, size_in_pixels)
+                            if let Err(error) = self.scenes.select(renderer.context(), selected, renderer.conf.format, size_in_pixels)
                             {
                                 tracing::error!("Scene selection failed: {error}");
                                 event_loop.exit();

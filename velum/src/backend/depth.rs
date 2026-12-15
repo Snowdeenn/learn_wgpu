@@ -8,8 +8,8 @@
 //! Associer le format et l’état de profondeur au pipeline et à l’attachment
 //! de la passe. La profondeur calculée depuis Y suit la convention de ce module.
 
-use super::target::{self, RenderTargetDescriptor, RenderTargetId, TargetSize};
-use crate::core::OwnedResource;
+use super::target::{self, RenderTargetDescriptor, RenderTarget, TargetSize};
+
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 pub fn depth_from_ground_y(y: f32, min_y: f32, max_y: f32) -> f32
 {
@@ -20,15 +20,15 @@ pub fn depth_from_ground_y(y: f32, min_y: f32, max_y: f32) -> f32
 /// Shares the scene color target's window resize policy.
 pub struct DepthTarget
 {
-    id: OwnedResource<RenderTargetId>,
+    target: RenderTarget,
 }
 impl DepthTarget
 {
-    pub fn new([width, height]: [u32; 2]) -> Self
+    pub fn new(context: &super::context::Context, [width, height]: [u32; 2]) -> Self
     {
         Self
         {
-            id: target::register(None, RenderTargetDescriptor
+            target: target::create_target(context, &RenderTargetDescriptor
                 {
                     label: "Scene depth",
                     size: TargetSize::Window
@@ -39,12 +39,12 @@ impl DepthTarget
                     format:       FORMAT,
                     usage:        wgpu::TextureUsages::RENDER_ATTACHMENT,
                     sample_count: 1,
-                }),
+                }).expect("Invalid render target"),
         }
     }
-    pub fn id(&self) -> RenderTargetId
+    pub fn target(&self) -> RenderTarget
     {
-        self.id.id()
+        self.target.clone()
     }
 }
 pub fn opaque_state() -> wgpu::DepthStencilState

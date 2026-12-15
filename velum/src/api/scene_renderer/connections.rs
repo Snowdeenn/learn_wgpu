@@ -4,16 +4,16 @@
 // See the LICENSE file for details.
 
 use super::EffectId;
-use crate::backend::target::RenderTargetId;
-#[derive(Clone, Copy)]
+use crate::backend::target::RenderTarget;
+#[derive(Clone)]
 pub enum EffectSource
 {
-    Target(RenderTargetId),
+    Target(RenderTarget),
     Output(EffectId),
 }
 
 use super::{SceneRenderer, ScheduleError};
-use crate::backend::target;
+
 impl SceneRenderer
 {
     pub fn connect(&mut self, id: EffectId, name: &str, source: EffectSource,) -> Result<(), ScheduleError>
@@ -26,19 +26,13 @@ impl SceneRenderer
         {
             return Err(ScheduleError(format!("Unknown effect input: {name}")));
         }
-        match source
+        match &source
         {
             EffectSource::Output(producer) =>
             {
-                self.entry(producer)?;
+                self.entry(*producer)?;
             }
-            EffectSource::Target(t) =>
-            {
-                if target::get(t).is_none()
-                {
-                    return Err(ScheduleError("Missing input target".into()));
-                }
-            }
+            EffectSource::Target(_) => {}
         }
         let old = self
             .effects
@@ -63,17 +57,16 @@ impl SceneRenderer
         }
         Ok(())
     }
-    pub fn resolve_source(&self, source: EffectSource) -> Result<RenderTargetId, ScheduleError>
+    pub fn resolve_source(&self, source: EffectSource) -> Result<RenderTarget, ScheduleError>
     {
         self.resolve(source, &mut Vec::new())
     }
-    fn resolve(&self, source: EffectSource, path: &mut Vec<EffectId>,) -> Result<RenderTargetId, ScheduleError>
+    fn resolve(&self, source: EffectSource, path: &mut Vec<EffectId>,) -> Result<RenderTarget, ScheduleError>
     {
         match source
         {
             EffectSource::Target(id) =>
             {
-                target::get(id).ok_or_else(|| ScheduleError("Missing input target".into()))?;
                 Ok(id)
             }
             EffectSource::Output(id) =>
@@ -94,10 +87,10 @@ impl SceneRenderer
                         .effect
                         .bypass_input()
                         .ok_or_else(|| ScheduleError("Disabled effect has no bypass".into()))?;
-                    let input = *entry
+                    let input = entry
                         .inputs
                         .get(name)
-                        .ok_or_else(|| ScheduleError("Missing bypass input".into()))?;
+                        .ok_or_else(|| ScheduleError("Missing bypass input".into()))?.clone();
                     self.resolve(input, path)
                 };
                 path.pop();

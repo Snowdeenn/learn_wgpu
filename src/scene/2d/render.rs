@@ -2,14 +2,14 @@ use super::resources::*;
 use crate::scene::resources::FrameTimings;
 use crate::{
     api::{SceneError, scene::Scene},
-    backend::{self, RenderPhase, Sprite, SpriteInstance, shape, standard, text},
+    backend::{self, RenderPhase, Sprite, standard, text},
     camera::Camera2D,
     core::Resources,
     particle,
 };
 use std::time::Instant;
 
-use crate::backend::{pass::PassError, pipeline, renderer::Frame};
+use crate::backend::{pass::PassError, renderer::Frame};
 
 use crate::api::Velum;
 
@@ -54,37 +54,48 @@ crate::define_render_operation! {
     Particle {
         pipelines: ScenePipelines,
         geometry: std::sync::Arc<backend::Geometry>,
+        mesh_material: backend::Material,
+        sprite_materials: std::collections::HashMap<backend::texture::TextureAsset, backend::Material>,
+        phase: RenderPhase,
     }
 
     execute(this, pass, _frame) {
-        let mesh = &this.pipelines.mesh;
-        let texture = &this.pipelines.texture;
-        let texture_array = &this.pipelines.texture_array;
-        bind_particle_pipeline(mesh, &this.pipelines.camera, pass)?;
-
-        let mut draw_result = Ok(());
+        this.phase.clear();
+        let binding = standard::Slots::default().instance_binding();
+        let mut result = Ok(());
         particle::for_each_prepared_effect(|instances| {
-            if draw_result.is_ok() {
-                draw_result = shape::draw_all(instances.shape(), pass);
+            if result.is_ok() {
+                result = standard::submit_shapes(instances.shape(), this.mesh_material.clone(), binding.clone(), &mut this.phase);
             }
         });
-        draw_result?;
-        let geometry = &this.geometry;
-        for vertex in &geometry.vertices {
-            let (buffer, range) = vertex.region.raw_region();
-            pass.set_vertex_buffer(vertex.slot, buffer.slice(range));
-        }
-        if let Some(index) = &geometry.indices {
-            let (buffer, range) = index.region.raw_region();
-            pass.set_index_buffer(buffer.slice(range), index.format);
-        }
-        let mut draw_result = Ok(());
+        result?;
+        let mut result = Ok(());
         particle::for_each_prepared_effect(|instances| {
-            if draw_result.is_ok() {
-                draw_result = draw_sprites(texture, texture_array, &this.pipelines.camera, pass, instances.sprite());
+            if result.is_ok() {
+                result = standard::submit_sprites(
+                    instances.sprite(), this.geometry.clone(), binding.clone(), &mut this.phase,
+                    |sprite| {
+                        let texture = match sprite {
+                            Sprite::Separate { texture, .. } | Sprite::Array { texture, .. }
+                            | Sprite::Animated { texture, .. } | Sprite::Atlas { texture, .. } => texture,
+                        };
+                        if let Some(material) = this.sprite_materials.get(texture) { return Ok(material.clone()); }
+                        let pipeline = match texture.resource() {
+                            backend::texture::TextureResource::Array(_) => this.pipelines.texture_array.clone(),
+                            _ => this.pipelines.texture.clone(),
+                        };
+                        let material = standard::try_sprite_material(pipeline, texture.clone(), standard::Slots::default())?;
+                        let mut bindings = material.bindings().to_vec();
+                        bindings.push(this.pipelines.camera.clone());
+                        let material = backend::material::create(material.pipeline().clone(), bindings)?;
+                        this.sprite_materials.insert(texture.clone(), material.clone());
+                        Ok(material)
+                    },
+                );
             }
         });
-        draw_result?;
+        result?;
+        this.phase.execute(pass)?;
         Ok(())
     }
 }
@@ -166,46 +177,4 @@ pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneE
         .record(elapsed);
 
     result
-}
-
-fn draw_sprites<T: SpriteInstance>(
-    texture: &backend::pipeline::RenderPipeline,
-    texture_array: &backend::pipeline::RenderPipeline,
-    camera: &backend::BindingSet,
-    pass: &mut wgpu::RenderPass<'_>,
-    instances: &mut [T],
-) -> Result<(), PassError>
-{
-    let end = instances.len() as u32;
-
-    for batch in backend::batch(instances, 0..end)
-    {
-        match instances[batch.range.start as usize].sprite()
-        {
-            Sprite::Separate { .. } | Sprite::Atlas { .. } =>
-            {
-                bind_particle_pipeline(texture, camera, pass)?;
-            }
-            Sprite::Array { .. } | Sprite::Animated { .. } =>
-            {
-                bind_particle_pipeline(texture_array, camera, pass)?;
-            }
-        }
-
-        backend::draw(instances, &batch, pass)?;
-    }
-    Ok(())
-}
-
-fn bind_particle_pipeline(
-    pipeline: &backend::pipeline::RenderPipeline,
-    camera: &backend::BindingSet,
-    pass: &mut wgpu::RenderPass<'_>,
-) -> Result<(), PassError>
-{
-    let schema = pipeline.schema().groups.iter().find(|group| group.index == camera.group())
-        .ok_or_else(|| backend::RenderError::new("particles", "missing camera schema"))?;
-    let group = schema.try_resolve(camera)?;
-    pipeline::bind_resolved(pipeline.as_raw(), [(group.index, &group.group, &[][..])], std::iter::empty(), None, pass);
-    Ok(())
 }

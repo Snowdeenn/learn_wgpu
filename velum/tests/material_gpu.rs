@@ -826,11 +826,11 @@ fn frame_leases_and_contexts()
         usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         sample_count: 1,
     };
-    let default_target  = target::register(None, descriptor);
-    let explicit_target = target::register(context_id, descriptor);
-    target::resize_window_targets(context_id, [8, 8]);
-    assert_eq!(target::get(default_target.id()).unwrap().size(), [4, 4]);
-    let resized = target::get(explicit_target.id()).unwrap();
+    let default_target  = target::create_target(&velum::backend::context::context(None), &descriptor).expect("Invalid render target");
+    let explicit_target = target::create_target(&velum::backend::context::context(context_id), &descriptor).expect("Invalid render target");
+    target::resize(&explicit_target, 8, 8).unwrap();
+    assert_eq!(default_target.clone().size(), [4, 4]);
+    let resized = explicit_target.clone();
     assert_eq!(resized.size(), [8, 8]);
     assert!(resized.context().same_device(&context::context(context_id)));
     let raw        = texture::TextureBuilder::new().build_in(context_id);
@@ -1172,9 +1172,7 @@ fn standard_materials_particles_and_cameras()
 fn target_revisions()
 {
     use velum::backend::target;
-    let target = target::register(
-        None,
-        target::RenderTargetDescriptor
+    let target = target::create_target(&velum::backend::context::context(None), &target::RenderTargetDescriptor
         {
             label: "resize",
             size: target::TargetSize::Window
@@ -1185,9 +1183,7 @@ fn target_revisions()
             format:       wgpu::TextureFormat::Rgba8Unorm,
             usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             sample_count: 1,
-        },
-    )
-        .share();
+        }).expect("Invalid render target");
     let shader = shader::from_wgsl(&context::context(None), Some("resize sampling"), r#"
 @group(3) @binding(11) var t:texture_2d<f32>;
 @vertex fn vs_main(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {var p=array<vec2f,3>(vec2f(-1.,-1.),vec2f(3.,-1.),vec2f(-1.,3.));return vec4f(p[i],0.,1.);}
@@ -1202,7 +1198,7 @@ fn target_revisions()
     desc.schema = velum::binding_schema! {3 => [BindingEntry {binding:11, visibility:wgpu::ShaderStages::FRAGMENT,ty:wgpu::BindingType::Texture {sample_type:wgpu::TextureSampleType::Float {filterable:true}, view_dimension:wgpu::TextureViewDimension::D2,multisampled:false},count:None}]}
         .into();
     let template = pipeline::create_render(&context::context(None), desc).unwrap();
-    let set = velum::backend::bindings::create(&velum::backend::context::context(None), 3, vec![(11, BindingResource::Target(target::get(target.id()).unwrap().as_ref().clone()))])
+    let set = velum::backend::bindings::create(&velum::backend::context::context(None), 3, vec![(11, BindingResource::Target(target.clone()))])
         .unwrap();
     let material = material::create(template, vec![set])
         .unwrap();
@@ -1210,8 +1206,8 @@ fn target_revisions()
     let texture  = output(4, 4);
     for (size, color) in [(2, [255, 0, 0, 255]), (4, [0, 255, 0, 255])]
     {
-        target::resize_window_targets(None, [size, size]);
-        let raw = target::get(target.id()).unwrap();
+        target::resize(&target, size, size).unwrap();
+        let raw = target.clone();
         context::queue(None)
             .write_texture(
             raw.texture().as_raw().as_image_copy(),
@@ -1229,7 +1225,7 @@ fn target_revisions()
         render(&texture, phase);
         assert_eq!(pixel(&texture), color);
     }
-    assert_eq!(target::get(target.id()).unwrap().revision(), 1);
+    assert_eq!(target.clone().revision(), 1);
 }
 fn compute_and_abandon()
 {

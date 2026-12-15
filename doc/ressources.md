@@ -2,62 +2,32 @@
 
 ## Accès depuis une application
 
-`velum::registries` expose les registres globaux : `context`,
-`texture`, `shape`, `pipeline`, `compute`, `target`, `binding_set`, `text`
-et `particle`. Ce sont les mêmes modules et les mêmes stockages que ceux
-utilisés par le backend, partagés entre les scènes et les instances de `Velum`.
+`RenderTarget` est un handle propriétaire clonable créé avec un `Context` explicite.
+Il ne dépend d'aucun registre global. Les passes, bindings et effets conservent leurs
+propres clones ; détruire la variable initiale ne détruit pas la cible utilisée.
 
 ```rust
-use velum::registries::{context, target, texture};
-
-// Après context::init_with_adapter(&adapter) :
-let owner = target::register(None, descriptor);
-let snapshot = target::get(owner.id()).unwrap();
-// Conserver owner dans l'application ou dans les données d'une scène.
+use velum::backend::target;
+let target = target::create_target(&context, &descriptor)?;
+let shared = target.clone();
+data.insert(shared);
 ```
 
-Les ressources GPU nécessitent l'initialisation du contexte par défaut avec
-`context::init_with_adapter(&adapter)`. L'application peut ensuite enregistrer ses ressources
-et transmettre leurs IDs aux commandes de rendu de Velum.
+Les modules réexportés par `velum::registries` incluent encore des API historiques
+fondées sur des identifiants. `OwnedResource` et `SharedResource` restent propres
+à ces API ; ils ne sont pas nécessaires pour `RenderTarget`.
 
-## Handle, propriétaire, instantané
+## Handle et instantané
 
-Un handle copiable (`RenderTargetId`, `PipelineId`, etc.) est un accès logique.
-`OwnedResource<H>` en est le propriétaire exclusif, non clonable. Son `Drop`
-appelle `ResourceHandle::release` pour retirer la ressource du stockage global.
-
-```rust
-let owner = target::register(None, descriptor);
-let id = owner.id();
-data.insert(owner); // La scène conserve la propriété.
-```
-
-Ne pas écrire `let id = target::register(None, descriptor).id();` : le propriétaire
-temporaire est détruit à la fin de l'instruction et l'ID devient invalide.
-Ne pas recréer plusieurs `OwnedResource::new(id)` sur des copies du même ID :
-le constructeur ne garantit pas l'unicité à ta place.
-
-Pour partager la propriété :
-
-```rust
-let shared = owner.share();
-world_data.insert(shared.clone());
-menu_data.insert(shared);
-```
-
-`share()` consomme le propriétaire. Le dernier `SharedResource` détruit retire
-la ressource. Copier seulement `.id()` ne prolonge jamais sa durée de vie.
-
-Un `RenderTarget` cloné ou obtenu par `target::get` partage la cible et observe
-ses redimensionnements. Les passes et bindings conservent ce handle, même après
-le retrait du registre. `target.texture()` et `target.snapshot()` retournent
-la texture courante ; ces instantanés restent valides mais ne suivent pas les resize.
+Un `RenderTarget` cloné partage la cible et observe ses redimensionnements.
+`target.texture()` et `target.snapshot()` retournent la texture courante ; ces
+instantanés restent valides mais ne suivent pas les remplacements ultérieurs.
 
 ## Ce qui est enregistré
 
 Les fonctions de création/enregistrement retournent des propriétaires pour les
-textures/arrays/atlas, meshes, pipelines graphiques/compute, cibles,
-ensembles de bindings, textes et effets de particules. Les régions d'un atlas
+ressources historiques encore enregistrées, notamment meshes et effets de particules.
+Les cibles, textes, textures et bindings utilisent leurs handles autonomes. Les régions d'un atlas
 appartiennent à l'atlas ; elles ne constituent pas des propriétaires indépendants.
 
 Les fonctions de recherche retournent un accès à une ressource existante, pas un
@@ -146,14 +116,16 @@ création. Les manipulations des buffers existants n'utilisent aucun registre.
 
 ## Cibles et resize
 
-`TargetSize::Fixed` conserve sa taille. `TargetSize::Window` suit la fenêtre.
-`Renderer::resize` remplace les cibles concernées et incrémente leur révision.
-Les IDs restent les points d'accès ; résoudre à nouveau un ID après resize.
+`target::resize(&target, width, height)` redimensionne explicitement une cible.
+Pour suivre la fenêtre, appeler `Renderer::track_window_target(&target)` sur une
+cible `TargetSize::Window`. `Renderer::resize` actualise ensuite les cibles suivies.
+Les clones observent la nouvelle texture et sa révision ; les cibles fixes ne sont
+pas suivies automatiquement.
 
 Une cible lue par un shader doit avoir `TEXTURE_BINDING`, une pièce jointe
 `RENDER_ATTACHMENT`, une lecture CPU via copie `COPY_SRC`. Les formats et nombres
 d'échantillons doivent correspondre au pipeline. `PassTarget::Surface` est une
-destination de frame, pas un RenderTargetId utilisable comme entrée d'effet.
+destination de frame, pas un `RenderTarget` utilisable comme entrée d'effet.
 
 ## Contextes
 

@@ -1,9 +1,10 @@
-use crate::backend::context;
+use crate::backend::context::Context;
 
 use super::WidgetBuilder;
 
 pub struct DebugManager
 {
+    context:          Context,
     ctx:              egui::Context,
     state:            egui_winit::State,
     renderer:         egui_wgpu::Renderer,
@@ -12,7 +13,7 @@ pub struct DebugManager
 
 impl DebugManager
 {
-    pub fn init(window: &winit::window::Window, format: wgpu::TextureFormat) -> Self
+    pub fn init(context: &Context, window: &winit::window::Window, format: wgpu::TextureFormat) -> Self
     {
         let ctx = egui::Context::default();
         let state = egui_winit::State::new(
@@ -24,7 +25,7 @@ impl DebugManager
             None,
         );
         let renderer = egui_wgpu::Renderer::new(
-            &context::device(None),
+            context.device(),
             format,
             egui_wgpu::RendererOptions
             {
@@ -37,6 +38,7 @@ impl DebugManager
 
         Self
         {
+            context: context.clone(),
             ctx,
             state,
             renderer,
@@ -98,9 +100,8 @@ impl DebugManager
         size_in_pixels: [u32; 2],
     )
     {
-        let context = context::context(None);
-
         let mut full_output = self.end_frame();
+        let context = &self.context;
         self.state.handle_platform_output(window, full_output.platform_output);
 
         let paint_jobs = self.ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
@@ -110,7 +111,7 @@ impl DebugManager
             for delta in deltas
             {
                 self
-                    .renderer.update_texture(&context.device, &context.queue, *id, delta);
+                    .renderer.update_texture(context.device(), context.queue(), *id, delta);
             }
         }
 
@@ -123,8 +124,8 @@ impl DebugManager
 
         self
             .renderer.update_buffers(
-            &context.device,
-            &context.queue,
+            context.device(),
+            context.queue(),
             encoder,
             &paint_jobs,
             &screen_descriptor,

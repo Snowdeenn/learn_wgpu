@@ -28,13 +28,14 @@ impl AppScene for Scene3D
 {
     fn initialize(
         &mut self,
+        context: &crate::backend::context::Context,
         resources: &mut Resources,
         format: wgpu::TextureFormat,
         resolution: [u32; 2],
     ) -> SceneResult
     {
         let mut velum = velum::Velum::new();
-        setup::setup_3d_scene(&mut velum, resources, format, resolution)?;
+        setup::setup_3d_scene(context, &mut velum, resources, format, resolution)?;
         resources.insert(velum);
         Ok(())
     }
@@ -106,6 +107,7 @@ impl AppScene for Scene3D
     {
         if resolution[0] > 0 && resolution[1] > 0
         {
+            crate::backend::target::resize(&resources.read_resource::<Scene3dData>().depth, resolution[0], resolution[1]).expect("Unable to resize scene depth");
             resources.write_resource::<Scene3dData>().cam.aspect =
                 resolution[0] as f32 / resolution[1] as f32;
         }

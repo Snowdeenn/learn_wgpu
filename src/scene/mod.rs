@@ -19,6 +19,7 @@ pub trait AppScene
 {
     fn initialize(
         &mut self,
+        context: &crate::backend::context::Context,
         resources: &mut Resources,
         format: wgpu::TextureFormat,
         resolution: [u32; 2]

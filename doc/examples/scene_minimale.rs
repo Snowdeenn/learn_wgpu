@@ -25,16 +25,17 @@ impl RenderOperation for ClearOnly
 pub struct DemoHandles
 {
     pub blur:  EffectId,
+    pub window_targets: Vec<target::RenderTarget>,
     presenter: RenderDataId<CompositeEffect>,
 }
 
-pub fn build_scene(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Result<(Scene, DemoHandles), Error>
+pub fn build_scene(context: &velum::backend::context::Context, format: wgpu::TextureFormat, resolution: [u32; 2]) -> Result<(Scene, DemoHandles), Error>
 {
     let mut data     = RenderData::new();
     let mut renderer = SceneRenderer::new();
-    let source = target::register(
-        None,
-        RenderTargetDescriptor
+    let source = target::create_target(
+        context,
+        &RenderTargetDescriptor
         {
             label: "Documentation source",
             size: TargetSize::Window
@@ -46,10 +47,10 @@ pub fn build_scene(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Result<
             usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             sample_count: 1,
         },
-    );
+    )?;
     renderer.add_pass(pass::render(
             Some("Scene objects"),
-            source.id(),
+            source.clone(),
             wgpu::LoadOp::Clear(wgpu::Color
                 {
                     r: 0.1,
@@ -60,10 +61,11 @@ pub fn build_scene(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Result<
             ClearOnly,
             true,
         ));
-    let blur      = BlurEffect::new(format, resolution);
+    let blur      = BlurEffect::new(context, format, resolution);
+    let window_targets = vec![source.clone(), blur.target_a.clone(), blur.target_b.clone()];
     let presenter = CompositeEffect::new(blur.output(), format);
     let blur_id   = renderer.add_effect(blur);
-    renderer.connect(blur_id, BlurEffect::SOURCE, EffectSource::Target(source.id()))?;
+    renderer.connect(blur_id, BlurEffect::SOURCE, EffectSource::Target(source.clone()))?;
     renderer.append_effect(blur_id)?;
     renderer.add_pass(pass::render(
             Some("Present"),
@@ -86,6 +88,7 @@ pub fn build_scene(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Result<
         },
         DemoHandles
         {
+            window_targets,
             blur: blur_id,
             presenter,
         },
@@ -105,6 +108,9 @@ pub fn draw_frame(
         || size.height == 0
     {
         return Ok(());
+    }
+    for target in &handles.window_targets {
+        target::resize(target, size.width, size.height)?;
     }
     // A local final pass is not an effect-graph consumer: follow bypass explicitly.
     let output = scene.renderer.resolve_source(EffectSource::Output(handles.blur))?;

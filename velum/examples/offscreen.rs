@@ -81,9 +81,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         [0.; 2],
     );
     particles.update(0.016);
-    let source = target::register(
-        None,
-        RenderTargetDescriptor
+    let source = target::create_target(&velum::backend::context::context(None), &RenderTargetDescriptor
         {
             label: "World",
             size: TargetSize::Window
@@ -94,15 +92,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             format,
             usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             sample_count: 1,
-        },
-    );
+        }).expect("Invalid render target");
     let mut renderer = SceneRenderer::new();
     let mut data     = RenderData::new();
     let world        = data.insert(RenderPhase::new(PhaseId::OPAQUE, SortPolicy::BackToFront));
     let hud          = data.insert(RenderPhase::new(PhaseId::OVERLAY, SortPolicy::DrawOrder));
     renderer.add_pass(pass::render(
             Some("Scene objects"),
-            source.id(),
+            source.clone(),
             wgpu::LoadOp::Clear(wgpu::Color
                 {
                     r: 0.015,
@@ -116,10 +113,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             },
             true,
         ));
-    let blur      = BlurEffect::new(format, [320, 180]);
+    let blur      = BlurEffect::new(&velum::backend::context::context(None), format, [320, 180]);
     let presenter = CompositeEffect::new(blur.output(), format);
     let blur      = renderer.add_effect(blur);
-    renderer.connect(blur, BlurEffect::SOURCE, EffectSource::Target(source.id()))?;
+    renderer.connect(blur, BlurEffect::SOURCE, EffectSource::Target(source.clone()))?;
     renderer.append_effect(blur)?;
     renderer.add_pass(pass::render(
             Some("Present"),
@@ -169,7 +166,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
                 view_formats: &[],
             });
         let mut frame = OffscreenFrame::new(&context::context(None), output.create_view(&Default::default()))?;
-        target::resize_window_targets(None, size);
+        target::resize(&source, size[0], size[1])?;
+        let effect = renderer.effect::<BlurEffect>(blur)?;
+        target::resize(&effect.target_a, size[0], size[1])?;
+        target::resize(&effect.target_b, size[0], size[1])?;
         renderer.set_effect_active(blur, index != 1)?;
         presenter.set_source(renderer.resolve_source(EffectSource::Output(blur))?)?;
         let dpi = if index == 2

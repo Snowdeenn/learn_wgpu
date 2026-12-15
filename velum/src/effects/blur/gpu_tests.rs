@@ -12,7 +12,7 @@ pub(crate) fn gpu_regression()
     let device = context::device(None);
     let source = ||
     {
-        target::register(None, RenderTargetDescriptor
+        target::create_target(&crate::backend::context::context(None), &RenderTargetDescriptor
             {
                 label: "Blur source regression",
                 size: TargetSize::Window
@@ -23,14 +23,14 @@ pub(crate) fn gpu_regression()
                 format:       wgpu::TextureFormat::Rgba8Unorm,
                 usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 sample_count: 1,
-            })
+            }).expect("Invalid render target")
     };
     let red      = source();
     let blue     = source();
-    let mut blur = BlurEffect::new(wgpu::TextureFormat::Rgba8Unorm, [5, 5]);
+    let mut blur = BlurEffect::new(&crate::backend::context::context(None), wgpu::TextureFormat::Rgba8Unorm, [5, 5]);
     assert!(matches!(blur.prepare(), Err(EffectError::MissingInput(_))));
     assert!(matches!(
-        blur.set_input("unknown", red.id()),
+        blur.set_input("unknown", red.clone()),
         Err(EffectError::UnknownInput(_))
     ));
     assert!(matches!(
@@ -38,9 +38,9 @@ pub(crate) fn gpu_regression()
         Err(EffectError::IncompatibleInput { .. })
     ));
     assert_eq!(blur.bypass_input(), Some(BlurEffect::SOURCE));
-    let upload = |id, color: [u8; 4]|
+    let upload = |id: RenderTarget, color: [u8; 4]|
     {
-        let target = target::get(id).unwrap();
+        let target = id;
         let [w, h] = target.size();
         let bytes: Vec<u8> = (0..w * h)
             .flat_map(|_| color)
@@ -61,7 +61,7 @@ pub(crate) fn gpu_regression()
     let render = |blur: &mut BlurEffect|
     {
         blur.prepare().unwrap();
-        let output = target::get(blur.output()).unwrap();
+        let output = blur.output();
         let [w, h] = output.size();
         let staging = device.create_buffer(&wgpu::BufferDescriptor
             {
@@ -113,21 +113,21 @@ pub(crate) fn gpu_regression()
         staging.unmap();
         pixels
     };
-    upload(red.id(), [255, 0, 0, 255]);
-    upload(blue.id(), [0, 0, 255, 255]);
-    blur.set_input(BlurEffect::SOURCE, red.id()).unwrap();
+    upload(red.clone(), [255, 0, 0, 255]);
+    upload(blue.clone(), [0, 0, 255, 255]);
+    blur.set_input(BlurEffect::SOURCE, red.clone()).unwrap();
     blur.settings.radius = 0;
     assert_eq!(&render(&mut blur)[..4], &[255, 0, 0, 255]);
     let stable_binding = blur.source_a.clone();
-    // Both sources have the same revision: changing the ID must still reconnect.
-    blur.set_input(BlurEffect::SOURCE, blue.id()).unwrap();
+    // Both sources have the same revision: changing the target must still reconnect.
+    blur.set_input(BlurEffect::SOURCE, blue.clone()).unwrap();
     assert_eq!(&render(&mut blur)[..4], &[0, 0, 255, 255]);
     assert!(stable_binding.same_set(&blur.source_a));
 
     // A single red pixel must spread in both axes through the owned H/V passes.
     let mut impulse = vec![0_u8; 5 * 5 * 4];
     impulse[(2 * 5 + 2) * 4] = 255;
-    let texture = target::get(blue.id()).unwrap();
+    let texture = blue.clone();
     context::queue(None)
         .write_texture(
         texture.texture().as_raw().as_image_copy(),
@@ -153,22 +153,22 @@ pub(crate) fn gpu_regression()
     blur.settings.radius = 0;
     assert_eq!(render(&mut blur), impulse);
 
-    target::resize_window_targets(None, [8, 8]);
-    upload(blue.id(), [0, 255, 0, 255]);
+    for target in [&red, &blue, &blur.target_a, &blur.target_b] { target::resize(target, 8, 8).unwrap(); }
+    upload(blue.clone(), [0, 255, 0, 255]);
     assert_eq!(&render(&mut blur)[..4], &[0, 255, 0, 255]);
-    assert_eq!(target::get(blur.output()).unwrap().size(), [8, 8]);
+    assert_eq!(blur.output().size(), [8, 8]);
 
     // The same two effects are now owned and encoded through one renderer.
     use crate::api::scene_renderer::{EffectSource, SceneRenderer};
     let mut renderer = SceneRenderer::new();
-    let mut first    = BlurEffect::new(wgpu::TextureFormat::Rgba8Unorm, [8, 8]);
+    let mut first    = BlurEffect::new(&crate::backend::context::context(None), wgpu::TextureFormat::Rgba8Unorm, [8, 8]);
     first.settings.radius = 0;
     let first      = renderer.add_effect(first);
-    let mut second = BlurEffect::new(wgpu::TextureFormat::Rgba8Unorm, [8, 8]);
+    let mut second = BlurEffect::new(&crate::backend::context::context(None), wgpu::TextureFormat::Rgba8Unorm, [8, 8]);
     second.settings.radius = 0;
     let second = renderer.add_effect(second);
     renderer
-        .connect(first, BlurEffect::SOURCE, EffectSource::Target(blue.id()))
+        .connect(first, BlurEffect::SOURCE, EffectSource::Target(blue.clone()))
         .unwrap();
     renderer
         .connect(second, BlurEffect::SOURCE, EffectSource::Output(first))
@@ -180,7 +180,7 @@ pub(crate) fn gpu_regression()
         let output_id = renderer
             .resolve_source(EffectSource::Output(second))
             .unwrap();
-        let output = target::get(output_id).unwrap();
+        let output = output_id;
         let staging = device.create_buffer(&wgpu::BufferDescriptor
             {
                 label:              None,
@@ -236,25 +236,20 @@ pub(crate) fn gpu_regression()
     renderer.set_effect_active(first, false).unwrap();
     render_chain(&mut renderer, 2);
     renderer.set_effect_active(second, false).unwrap();
-    assert_eq!(
-        renderer
-            .resolve_source(EffectSource::Output(second))
-            .unwrap(),
-        blue.id()
-    );
+    assert!(renderer.resolve_source(EffectSource::Output(second)).unwrap().same_target(&blue));
     // No effect work remains when both blocks are disabled.
     crate::backend::metrics::reset();
     let mut encoder = device.create_command_encoder(&Default::default());
     renderer
         .execute_into(
         &mut encoder,
-        target::get(blur.output()).unwrap().texture().view(),
+        blur.output().texture().view(),
         &mut RenderData::new(),
     )
         .unwrap();
     assert_eq!(crate::backend::metrics::snapshot().draw_calls, 0);
     drop(encoder);
-    let id = blue.id();
     drop(blue);
-    assert!(matches!(blur.prepare(), Err(EffectError::MissingTarget(missing)) if missing == id));
+    // Connected effects own their inputs even after the caller drops its handle.
+    blur.prepare().unwrap();
 }

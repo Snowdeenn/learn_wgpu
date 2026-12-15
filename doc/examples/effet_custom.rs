@@ -1,8 +1,8 @@
 //! Example effect: composite a premultiplied color image over transparent black.
-use velum::OwnedResource;
+
 use velum::backend::{
     pass::{self, PassList},
-    target::{self, RenderTargetDescriptor, RenderTargetId, TargetSize},
+    target::{self, RenderTargetDescriptor, RenderTarget, TargetSize},
 };
 use velum::effects::{
     EffectError, EffectInputDesc, EffectInputKind, RenderEffect,
@@ -11,10 +11,10 @@ use velum::effects::{
 
 pub struct OverlayEffect
 {
-    output:      OwnedResource<RenderTargetId>,
+    output:      RenderTarget,
     composition: CompositeEffect,
     passes:      PassList,
-    input:       Option<RenderTargetId>,
+    input:       Option<RenderTarget>,
 }
 
 impl OverlayEffect
@@ -27,13 +27,13 @@ impl OverlayEffect
         kind:     EffectInputKind::Color,
     }];
 
-    /// Call only after initializing Velum's default GPU context.
+    /// Create resources on the supplied GPU context.
 
-    pub fn new(format: wgpu::TextureFormat, resolution: [u32; 2]) -> Self
+    pub fn new(context: &velum::backend::context::Context, format: wgpu::TextureFormat, resolution: [u32; 2]) -> Self
     {
-        let output = target::register(
-            None,
-            RenderTargetDescriptor
+        let output = target::create_target(
+            context,
+            &RenderTargetDescriptor
             {
                 label: "Custom overlay output",
                 size: TargetSize::Window
@@ -45,13 +45,13 @@ impl OverlayEffect
                 usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 sample_count: 1,
             },
-        );
+        ).unwrap();
         // Temporary binding. prepare() must reconnect it before this pass executes.
-        let composition = CompositeEffect::new(output.id(), format);
+        let composition = CompositeEffect::new(output.clone(), format);
         let mut passes  = PassList::new();
         passes.insert(pass::render(
                 Some("Custom effect"),
-                output.id(),
+                output.clone(),
                 wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                 CompositionOperation
                 {
@@ -69,18 +69,17 @@ impl OverlayEffect
         }
     }
 
-    fn validate_source(&self, id: RenderTargetId) -> Result<(), EffectError>
+    fn validate_source(&self, source: &RenderTarget) -> Result<(), EffectError>
     {
         let incompatible = |reason: &str| EffectError::IncompatibleInput
         {
             name:   Self::SOURCE.into(),
             reason: reason.into(),
         };
-        if id == self.output.id()
+        if source.same_target(&self.output)
         {
             return Err(incompatible("Cannot read and write the same target"));
         }
-        let source  = target::get(id).ok_or(EffectError::MissingTarget(id))?;
         let source_texture = source.texture();
         let texture = source_texture.as_raw();
         if texture.dimension()                          != wgpu::TextureDimension::D2
@@ -104,13 +103,13 @@ impl RenderEffect for OverlayEffect
     {
         &Self::INPUTS
     }
-    fn set_input(&mut self, name: &str, target: RenderTargetId) -> Result<(), EffectError>
+    fn set_input(&mut self, name: &str, target: RenderTarget) -> Result<(), EffectError>
     {
         if name != Self::SOURCE
         {
             return Err(EffectError::UnknownInput(name.into()));
         }
-        self.validate_source(target)?;
+        self.validate_source(&target)?;
         self.input = Some(target);
         Ok(())
     }
@@ -118,8 +117,9 @@ impl RenderEffect for OverlayEffect
     {
         let source = self
             .input
+            .clone()
             .ok_or_else(|| EffectError::MissingInput(Self::SOURCE.into()))?;
-        self.validate_source(source)?;
+        self.validate_source(&source)?;
         self
             .composition
             .set_source(source)
@@ -129,9 +129,9 @@ impl RenderEffect for OverlayEffect
                 reason: error.to_string(),
             })
     }
-    fn output(&self) -> RenderTargetId
+    fn output(&self) -> RenderTarget
     {
-        self.output.id()
+        self.output.clone()
     }
     fn bypass_input(&self) -> Option<&str>
     {

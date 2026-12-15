@@ -171,7 +171,7 @@ impl SceneRenderer
                 {
                     for source in effect.inputs.values()
                     {
-                        self.resolve_source(*source)?;
+                        self.resolve_source(source.clone())?;
                     }
                 }
                 Ok(())

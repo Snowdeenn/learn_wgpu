@@ -61,7 +61,7 @@ La résolution suit les relais successifs. Sans relais valide, une sortie utilis
 provoque une erreur, et une modification d'activation refusée conserve l'état
 précédent. Désactiver ne libère pas les ressources.
 
-Une passe locale qui garde un RenderTargetId fixe n'est pas automatiquement un
+Une passe locale qui garde un `RenderTarget` direct n'est pas automatiquement un
 consommateur du graphe. Il faut résoudre la sortie effective et reconnecter son
 binding au besoin. Le banc d'essai le fait avec CompositeEffect::set_source.
 Ne pas utiliser directement effect.output() si le résultat doit suivre le bypass.
@@ -69,9 +69,9 @@ Ne pas utiliser directement effect.output() si le résultat doit suivre le bypas
 ## BlurEffect actuel
 
 ```rust
-let blur = BlurEffect::new(format, resolution);
+let blur = BlurEffect::new(&context, format, resolution);
 let id = renderer.add_effect(blur);
-renderer.connect(id, BlurEffect::SOURCE, EffectSource::Target(source_id))?;
+renderer.connect(id, BlurEffect::SOURCE, EffectSource::Target(source.clone()))?;
 renderer.append_effect(id)?;
 renderer.effect_mut::<BlurEffect>(id)?.settings.sigma = 2.0;
 ```

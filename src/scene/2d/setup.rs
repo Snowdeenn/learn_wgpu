@@ -30,33 +30,36 @@ use crate::{
     },
 };
 
-pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::TextureFormat, resolution: [u32; 2],)
+pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut Resources, format: wgpu::TextureFormat, resolution: [u32; 2],)
 {
     let mut data           = RenderData::new();
     let mut scene_textures = Vec::new();
     let texture_shader = shader::from_wgsl(
-        &context::context(None),
+        context,
         Some("Texture Shader"),
         include_str!("../../../velum/assets/shaders/texture.wgsl")
-    ).expect("Failed to load texture shader");
+    )
+        .expect("Failed to load texture shader");
     let mesh_shader = shader::from_wgsl(
-        &context::context(None),
+        context,
         Some("Texture Shader"),
         include_str!("../../../velum/assets/shaders/mesh.wgsl")
-    ).expect("Failed to load mesh shader");
+    )
+        .expect("Failed to load mesh shader");
     let tex_array_shader = shader::from_wgsl(
-        &context::context(None), 
-        Some("Texture Array"), 
+        context,
+        Some("Texture Array"),
         include_str!("../../../velum/assets/shaders/texture_array.wgsl")
-    ).expect("Failed to load texture array shader");
+    )
+        .expect("Failed to load texture array shader");
 
     let rand = |min: f32, max: f32| rand::random_range(min..max);
 
     let mut instance_data = Vec::new();
 
-    let texture_a = backend::texture::load(&backend::context::context(None), "assets/textures/image2.webp").unwrap();
+    let texture_a = backend::texture::load(context, "assets/textures/image2.webp").unwrap();
     let texture_b =
-        backend::texture::load(&backend::context::context(None), "assets/textures/thats-funny.webp").unwrap();
+        backend::texture::load(context, "assets/textures/thats-funny.webp").unwrap();
 
     let id_a = backend::sprite_texture(texture_a).unwrap();
     scene_textures.push(id_a.clone());
@@ -72,7 +75,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         "assets/textures/idle/IDLE5.png",
         "assets/textures/idle/IDLE6.png",
     ];
-    let texture_array  = backend::texture::load_array(&backend::context::context(None), &path).unwrap();
+    let texture_array  = backend::texture::load_array(context, &path).unwrap();
     let id_tex_array_a = backend::sprite_array(texture_array).unwrap();
     scene_textures.push(id_tex_array_a.clone());
 
@@ -87,7 +90,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         "assets/textures/run/RUN7.png",
     ];
 
-    let tex_array_b    = backend::texture::load_array(&backend::context::context(None), &path_b).unwrap();
+    let tex_array_b    = backend::texture::load_array(context, &path_b).unwrap();
     let id_tex_array_b = backend::sprite_array(tex_array_b).unwrap();
     scene_textures.push(id_tex_array_b.clone());
 
@@ -99,7 +102,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         "assets/textures/attack/ATTACK2_4.png",
     ];
 
-    let tex_array_c    = backend::texture::load_array(&backend::context::context(None), &path_c).unwrap();
+    let tex_array_c    = backend::texture::load_array(context, &path_c).unwrap();
     let id_tex_array_c = backend::sprite_array(tex_array_c).unwrap();
     scene_textures.push(id_tex_array_c.clone());
 
@@ -107,11 +110,11 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     let (circle_mesh, _) =
         crate::geometry::create_circle_vertices(crate::geometry::CircleOptions::default());
     let (triangle_mesh, _) = crate::geometry::create_triangle_vertices();
-    let rectangle          = backend::shape::register(None, rect_mesh.clone());
+    let rectangle          = backend::shape::register_in(context, rect_mesh.clone());
     let rectangle          = keep(&mut data, rectangle);
-    let circle             = backend::shape::register(None, circle_mesh.clone());
+    let circle             = backend::shape::register_in(context, circle_mesh.clone());
     let circle             = keep(&mut data, circle);
-    let triangle           = backend::shape::register(None, triangle_mesh);
+    let triangle           = backend::shape::register_in(context, triangle_mesh);
     let triangle           = keep(&mut data, triangle);
 
     let inst_1 = Dummy
@@ -198,7 +201,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     };
     instance_data.push(inst_5);
 
-    let atlas = backend::texture::load_atlas(&backend::context::context(None), "assets/textures/spritesheet.png", "assets/textures/sprites.json")
+    let atlas = backend::texture::load_atlas(context, "assets/textures/spritesheet.png", "assets/textures/sprites.json")
         .unwrap();
     let atlas_region = atlas.region_at(0).unwrap();
     let id_atlas     = backend::sprite_atlas(atlas).unwrap();
@@ -225,7 +228,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         instance.ground_y = instance.scale[1] * 0.5;
     }
 
-    let allocator = buffer::BufferAllocator::new(&context::context(None));
+    let allocator = buffer::BufferAllocator::new(context);
     let instance_buffer =
         buffer::storage::<backend::RenderInstance>(&allocator, instance_data.len() as u64)
             .expect("Impossible d'allouer le buffer d'instances");
@@ -255,7 +258,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     let cam_buff   = cam_shared.clone();
     data.insert(cam_shared.clone());
 
-    let camera = backend::bindings::create(&context::context(None), 1, vec![(
+    let camera = backend::bindings::create(context, 1, vec![(
             0,
             backend::BindingResource::buffer(
                 backend::BufferRegion::from_buffer(&cam_shared).expect("Valid camera allocation"),
@@ -265,19 +268,16 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     let mesh_pipe_ctx = scene_context(
         format,
         mesh_shader.clone(),
-        None,
         false,
     );
     let texture_pipe_ctx = scene_context(
         format,
         texture_shader.clone(),
-        Some(false),
         false,
     );
     let tex_array_pipe_ctx = scene_context(
         format,
         tex_array_shader.clone(),
-        Some(true),
         false,
     );
     let cam = Camera2D::new();
@@ -294,14 +294,13 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         texture_array: tex_array_pipe_ctx.clone(),
     };
     data.insert((mesh_pipe_ctx, texture_pipe_ctx, tex_array_pipe_ctx));
-    let mesh_template = scene_context(format, mesh_shader.clone(), None, true);
+    let mesh_template = scene_context(format, mesh_shader.clone(), true);
     let texture_template = scene_context(
         format,
         texture_shader.clone(),
-        Some(false),
         true,
     );
-    let array_template = scene_context(format, tex_array_shader.clone(), Some(true), true);
+    let array_template = scene_context(format, tex_array_shader.clone(), true);
     let mesh_material = backend::material::create(mesh_template, vec![camera.clone()])
         .expect("Valid scene material");
     let mut sprite_materials = std::collections::HashMap::new();
@@ -352,7 +351,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     resources.insert(CircleMesh(circle));
     resources.insert(TriangleMesh(triangle));
 
-    let text_system = backend::text::TextSystem::new(&context::context(None), format);
+    let text_system = backend::text::TextSystem::new(context, format);
     let world_label = backend::text::create(&text_system, backend::text::TextDescription
         {
             content:     "Origine du monde",
@@ -384,9 +383,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
     let text_batch       = text_batch_owner.clone();
     data.insert(text_batch_owner);
 
-    let target = target::register(
-        None,
-        RenderTargetDescriptor
+    let target = target::create_target(context, &RenderTargetDescriptor
         {
             label: "Scene",
             size: TargetSize::Window
@@ -397,13 +394,10 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
             format,
             usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             sample_count: 1,
-        },
-    );
-    let target = keep(&mut data, target);
+        }).expect("Invalid render target");
 
-    let particle_target = target::register(
-        None,
-        RenderTargetDescriptor
+
+    let particle_target = target::create_target(context, &RenderTargetDescriptor
         {
             label: "Particles source",
             size: TargetSize::Window
@@ -414,14 +408,13 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
             format,
             usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             sample_count: 1,
-        },
-    );
-    let particle_target = keep(&mut data, particle_target);
-    let mut blur        = crate::effects::blur::BlurEffect::new(format, resolution);
+        }).expect("Invalid render target");
+
+    let mut blur        = crate::effects::blur::BlurEffect::new(context, format, resolution);
     blur
-        .set_input(crate::effects::blur::BlurEffect::SOURCE, particle_target)
+        .set_input(crate::effects::blur::BlurEffect::SOURCE, particle_target.clone())
         .expect("Valid blur input");
-    let present     = crate::effects::present::PresentEffect::new(target, format);
+    let present     = crate::effects::present::PresentEffect::new(target.clone(), format);
     let composition = crate::effects::composite::CompositeEffect::new(blur.output(), format);
 
     let mode = data.insert(*resources.read_resource::<ScenePipeline>());
@@ -446,6 +439,9 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
 
     let particle_op = ParticleOperation
     {
+        mesh_material: backend::material::create(particle_pipelines.mesh.clone(), vec![camera.clone()]).expect("Valid particle material"),
+        sprite_materials: std::collections::HashMap::new(),
+        phase: backend::RenderPhase::new(backend::PhaseId::TRANSPARENT, backend::SortPolicy::PreserveOrder),
         pipelines: particle_pipelines,
         geometry:  geometry.clone(),
     };
@@ -456,22 +452,23 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         source:   composition.source.clone(),
     };
 
-    let depth = backend::depth::DepthTarget::new(resolution);
+    let depth = backend::depth::DepthTarget::new(context, resolution);
 
+    let window_targets = vec![target.clone(), particle_target.clone(), depth.target(), blur.target_a.clone(), blur.target_b.clone()];
     let mut renderer = scene_renderer::renderer();
     renderer.add_pass(
         pass::render(
             Some("Scene objects"),
-            PassTarget::from(target),
+            PassTarget::from(target.clone()),
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             operation,
             true,
         )
-            .with_depth(depth.id()),
+            .with_depth(depth.target()),
     );
     renderer.add_pass(pass::render(
             Some("Scene text"),
-            PassTarget::from(target),
+            PassTarget::from(target.clone()),
             wgpu::LoadOp::Load,
             SceneTextOperation
             {
@@ -481,7 +478,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         ));
     renderer.add_pass(pass::render(
             Some("Particles"),
-            PassTarget::from(particle_target),
+            PassTarget::from(particle_target.clone()),
             wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
             particle_op,
             true,
@@ -500,7 +497,7 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
         .expect("Valid blur schedule");
     renderer.add_pass(pass::render(
             Some("Particle composition"),
-            PassTarget::from(target),
+            PassTarget::from(target.clone()),
             wgpu::LoadOp::Load,
             composition_op,
             true,
@@ -531,12 +528,13 @@ pub fn initialize(velum: &mut Velum, resources: &mut Resources, format: wgpu::Te
             instances,
             texts,
             text_batch,
+            window_targets,
             blur: blur_id,
             composition,
         });
 
     let bubble = backend::texture::load(
-        &backend::context::context(None),
+        context,
         "assets/textures/Bubbles/Coloured/128x128/bubble_4.png",
     )
         .unwrap();
@@ -623,11 +621,10 @@ fn keep<H: ResourceHandle>(data: &mut RenderData, owner: OwnedResource<H>) -> H
 fn scene_context(
     format: wgpu::TextureFormat,
     shader: shader::Shader,
-    array: Option<bool>,
     cutout: bool,
 ) -> backend::pipeline::RenderPipeline
 {
-    use backend::{BindingSchema, GroupSchema, bindings};
+    let context = shader.context().clone();
     let mut template =
         backend::PipelineDescriptor::fullscreen("Scene cutout", shader, format);
     if cutout
@@ -640,68 +637,7 @@ fn scene_context(
     }
     template.vertex_layouts = vec![Some(Vertex::layout().into())];
     template.depth_stencil  = cutout.then(backend::depth::opaque_state);
-    let mut schema = BindingSchema
-    {
-        groups: vec![
-            GroupSchema {
-                index: 0,
-                entries: vec![bindings::buffer_entry(
-                    0,
-                    wgpu::ShaderStages::VERTEX,
-                    wgpu::BufferBindingType::Storage { read_only: true },
-                    if cutout {
-                        std::mem::size_of::<backend::RenderInstance>() as u64
-                    } else {
-                        0
-                    },
-                    false,
-                )],
-            },
-            GroupSchema {
-                index: 1,
-                entries: vec![bindings::buffer_entry(
-                    0,
-                    wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    wgpu::BufferBindingType::Uniform,
-                    64,
-                    false,
-                )],
-            },
-        ],
-    };
-    if let Some(array) = array
-    {
-        schema
-            .groups
-            .push(GroupSchema
-            {
-                index: 2,
-                entries: vec![
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: if array {
-                            wgpu::TextureViewDimension::D2Array
-                        } else {
-                            wgpu::TextureViewDimension::D2
-                        },
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
-            });
-    }
-    template.schema = schema.into();
-    backend::pipeline::create_render(&context::context(None), template)
+    backend::pipeline::create_render(&context, template)
         .expect("Valid scene template")
 }
 
@@ -715,19 +651,19 @@ mod tests
     fn scene_object_phase_renders_meshes_and_all_sprite_kinds() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-        backend::context::init_with_adapter(&adapter).unwrap();
+        let context = context::Context::new(&adapter).unwrap();
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
         let resolution = [320, 180];
         let mut velum = Velum::new();
         let mut resources = Resources::new();
-        initialize(&mut velum, &mut resources, format, resolution);
+        initialize(&context, &mut velum, &mut resources, format, resolution);
         particle::update_effects(1.0 / 60.0);
         let rendering = resources.read_resource::<SceneRendering>();
         let scene = velum.scene_mut(rendering.scene).unwrap();
         let camera = resources.read_resource::<Camera2D>();
         let camera_buffer = resources.read_resource::<CamBuffer>();
         backend::write(&**camera_buffer, 0, &[camera.get_view_proj(320., 180.)]);
-        let output = backend::context::device(None).create_texture(&wgpu::TextureDescriptor {
+        let output = context.device().create_texture(&wgpu::TextureDescriptor {
             label: Some("Scene migration regression"),
             size: wgpu::Extent3d {
                 width: 320,
@@ -743,7 +679,7 @@ mod tests
         });
         for mode in [ScenePipeline::Mesh, ScenePipeline::Texture] {
             let mut frame = backend::renderer::OffscreenFrame::new(
-                &context::context(None),
+                &context,
                 output.create_view(&Default::default()),
             )
             .unwrap();

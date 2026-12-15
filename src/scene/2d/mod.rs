@@ -37,13 +37,14 @@ impl AppScene for Scene2D
 {
     fn initialize(
         &mut self,
+        context: &crate::backend::context::Context,
         resources: &mut Resources,
         format: wgpu::TextureFormat,
         resolution: [u32; 2],
     ) -> SceneResult
     {
         let mut velum = Velum::new();
-        setup::initialize(&mut velum, resources, format, resolution);
+        setup::initialize(context, &mut velum, resources, format, resolution);
         resources.insert(velum);
         Ok(())
     }
@@ -111,6 +112,13 @@ impl AppScene for Scene2D
             _ =>
             {
             }
+        }
+    }
+
+    fn resize(&mut self, resources: &Resources, resolution: [u32; 2]) {
+        if resolution.contains(&0) { return; }
+        for target in &resources.read_resource::<SceneRendering>().window_targets {
+            backend::target::resize(target, resolution[0], resolution[1]).expect("Unable to resize scene target");
         }
     }
 

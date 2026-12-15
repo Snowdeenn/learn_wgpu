@@ -1,17 +1,9 @@
 //! Cibles de rendu et politique de redimensionnement.
 //!
-//! `register` conserve une cible dans le registre et retourne son propriétaire ;
-//! `create_target` crée une cible non inscrite. Les cibles `TargetSize::Window`
-//! suivent le resize du renderer ; les cibles fixes gardent leurs dimensions.
-//! Un identifiant de cible ne possède pas sa texture.
-
-mod storage;
-
-#[allow(
-    unused_imports,
-    reason = "Reexport de l'API du moteur, non utilise par la scene actuelle."
-)]
-pub use storage::{RenderTargetId, get, register, remove, resize_window_targets};
+//! `create_target` crée un handle propriétaire clonable avec un contexte explicite.
+//! Les clones partagent les remplacements de texture et la révision de la cible.
+//! `resize` redimensionne une cible explicitement. Les cibles `TargetSize::Window`
+//! suivies avec `Renderer::track_window_target` suivent le resize du renderer.
 
 use crate::backend::{RenderError, RenderResult, texture::{self}};
 
@@ -329,22 +321,6 @@ impl std::fmt::Debug for RenderTarget
             .finish()
     }
 }
-impl From<RenderTargetId> for PassTarget
-{
-    fn from(id: RenderTargetId) -> Self
-    {
-        Self::Offscreen(id.into())
-    }
-}
-
-impl From<RenderTargetId> for RenderTarget
-{
-    fn from(id: RenderTargetId) -> Self
-    {
-        get(id).expect("Unknown render target").as_ref().clone()
-    }
-}
-
 #[cfg(test)]
 mod tests
 {

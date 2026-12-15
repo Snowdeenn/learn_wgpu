@@ -49,9 +49,9 @@ dans les guides.
 
 ## Cibles et ressources de dessin
 
-- `target::{RenderTarget, RenderTargetId, RenderTargetDescriptor, TargetSize,
-  PassTarget, register, get, remove, create_target, resize_window_targets}`.
-  create_target produit une cible brute non inscrite ; register l'inscrit.
+- `target::{RenderTarget, WeakRenderTarget, RenderTargetDescriptor, TargetSize,
+  PassTarget, create_target, resize}`.
+  create_target produit un handle autonome clonable ; resize remplace sa texture.
 - `depth::{DepthTarget, FORMAT, opaque_state, depth_from_ground_y}`.
 - `bindings::{BindingSet, BindingResource, BindingUse, create, resolve_group}`.
   Les sets possèdent leur contexte et leurs ressources ; leurs clones partagent

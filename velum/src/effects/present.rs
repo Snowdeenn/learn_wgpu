@@ -12,7 +12,7 @@ use crate::backend::{
     self,
     bindings::{self, BindingSet, BindingResource},
     pipeline::{self, RenderPipeline},
-    target::{self, RenderTargetId},
+    target::RenderTarget,
 };
 
 pub struct PresentEffect
@@ -22,24 +22,25 @@ pub struct PresentEffect
 }
 impl PresentEffect
 {
-    pub fn new(source: RenderTargetId, format: wgpu::TextureFormat) -> Self
+    pub fn new(source: RenderTarget, format: wgpu::TextureFormat) -> Self
     {
+        let context = source.context().clone();
         let sampler      = backend::sampler::filtering(
-            &backend::context::context(None),
+            &context,
             "Scene sampler",
         )
             .expect("Impossible de créer le sampler Scene");
 
 
-        let scene_bindings = bindings::create(&backend::context::context(None), 0,
+        let scene_bindings = bindings::create(&context, 0,
             vec![
-                (0, BindingResource::Target(target::get(source).expect("Unknown render target").as_ref().clone())),
+                (0, BindingResource::Target(source.clone())),
                 (1, BindingResource::Sampler(sampler.as_raw().clone())),
             ],
         )
             .expect("Impossible de créer les bindings de la scène");
 
-        let present_shader = backend::shader::from_wgsl(&backend::context::context(None), Some("Present"),
+        let present_shader = backend::shader::from_wgsl(&context, Some("Present"),
             include_str!("../../assets/shaders/present.wgsl"),
         )
             .unwrap();

@@ -66,12 +66,18 @@ impl SceneManager
 {
     /// Initializes a scene only on its first selection. Switching back preserves its state.
 
-    pub fn select(&mut self, requested: SceneKind, format: wgpu::TextureFormat, resolution: [u32; 2]) -> SceneResult
+    pub fn select(
+        &mut self,
+        context: &crate::backend::context::Context,
+        requested: SceneKind,
+        format: wgpu::TextureFormat,
+        resolution: [u32; 2]
+    ) -> SceneResult
     {
         let next = &mut self.slots[requested.index()];
         if !next.initialized
         {
-            next.scene.initialize(&mut next.resources, format, resolution)?;
+            next.scene.initialize(context, &mut next.resources, format, resolution)?;
             next.initialized = true;
         }
         if requested != self.active
@@ -155,6 +161,7 @@ mod tests
     {
         fn initialize(
             &mut self,
+            context: &crate::backend::context::Context,
             resources: &mut Resources,
             _format: wgpu::TextureFormat,
             _resolution: [u32; 2]
@@ -165,6 +172,7 @@ mod tests
             {
                 return Err(std::io::Error::other("initialization failed").into());
             }
+            resources.insert(context.clone());
             resources.insert(0_usize);
             Ok(())
         }
@@ -210,22 +218,26 @@ mod tests
     #[test]
     fn switching_preserves_isolated_state_and_initializes_each_scene_once()
     {
+        let (device, queue)     = wgpu::Device::noop(&Default::default());
+        let context             = crate::backend::context::from_raw(device, queue);
         let (mut scenes, calls) = manager(false);
         let format              = wgpu::TextureFormat::Rgba8UnormSrgb;
-        scenes.select(SceneKind::D2, format, [320, 180]).unwrap();
+        scenes.select(&context, SceneKind::D2, format, [320, 180]).unwrap();
         let slot = scenes.active_mut();
+        assert!(slot.resources.read_resource::<crate::backend::context::Context>().same_device(&context));
         slot.scene.update(&slot.resources, 0.1, [320, 180]);
         *slot.resources.write_resource::<usize>() = 42;
 
-        scenes.select(SceneKind::D3, format, [320, 180]).unwrap();
+        scenes.select(&context, SceneKind::D3, format, [320, 180]).unwrap();
         assert_eq!(*scenes.active_mut().resources.read_resource::<usize>(), 0);
         let slot = scenes.active_mut();
+        assert!(slot.resources.read_resource::<crate::backend::context::Context>().same_device(&context));
         slot.scene.update(&slot.resources, 0.1, [320, 180]);
         scenes.resize([640, 360]);
-        scenes.select(SceneKind::D2, format, [640, 360]).unwrap();
+        scenes.select(&context, SceneKind::D2, format, [640, 360]).unwrap();
 
         assert_eq!(*scenes.active_mut().resources.read_resource::<usize>(), 42);
-        scenes.select(SceneKind::D3, format, [640, 360]).unwrap();
+        scenes.select(&context, SceneKind::D3, format, [640, 360]).unwrap();
         assert_eq!(*scenes.active_mut().resources.read_resource::<usize>(), 1);
         for calls in &calls
         {
@@ -239,10 +251,12 @@ mod tests
     #[test]
     fn failed_initialization_keeps_the_current_scene_active()
     {
+        let (device, queue)     = wgpu::Device::noop(&Default::default());
+        let context             = crate::backend::context::from_raw(device, queue);
         let (mut scenes, calls) = manager(true);
         let format              = wgpu::TextureFormat::Rgba8UnormSrgb;
-        scenes.select(SceneKind::D2, format, [320, 180]).unwrap();
-        assert!(scenes.select(SceneKind::D3, format, [320, 180]).is_err());
+        scenes.select(&context, SceneKind::D2, format, [320, 180]).unwrap();
+        assert!(scenes.select(&context, SceneKind::D3, format, [320, 180]).is_err());
         assert_eq!(scenes.selected(), SceneKind::D2);
         assert_eq!(calls[0].borrow().deactivate, 0);
         assert!(!scenes.slots[1].initialized);
