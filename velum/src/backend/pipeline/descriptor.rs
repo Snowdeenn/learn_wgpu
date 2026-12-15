@@ -44,13 +44,30 @@ impl ShaderEntry
         }
     }
 }
+
+#[derive(Clone, Debug, Default)]
+pub enum SchemaMode
+{
+    #[default]
+    Auto,
+    Manual(BindingSchema),
+}
+
+impl From<BindingSchema> for SchemaMode
+{
+    fn from(schema: BindingSchema) -> Self
+    {
+        Self::Manual(schema)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PipelineDescriptor
 {
     pub label:          String,
     pub vertex:         ShaderEntry,
     pub fragment:       Option<ShaderEntry>,
-    pub schema:         BindingSchema,
+    pub schema:         SchemaMode,
     pub vertex_layouts: Vec<Option<VertexLayout>>,
     pub primitive:      wgpu::PrimitiveState,
     pub depth_stencil:  Option<wgpu::DepthStencilState>,
@@ -71,7 +88,7 @@ impl PipelineDescriptor
             label:          label.into(),
             vertex:         ShaderEntry::new(shader.clone(), "vs_main"),
             fragment:       Some(ShaderEntry::new(shader, "fs_main")),
-            schema:         BindingSchema::default(),
+            schema:         SchemaMode::Auto,
             vertex_layouts: vec![],
             primitive:      Default::default(),
             depth_stencil:  None,
@@ -86,7 +103,7 @@ pub struct ComputePipelineDescriptor
 {
     pub label:  String,
     pub shader: ShaderEntry,
-    pub schema: BindingSchema,
+    pub schema: SchemaMode,
 }
 
 impl ComputePipelineDescriptor
@@ -97,7 +114,7 @@ impl ComputePipelineDescriptor
         {
             label:  "Velum compute pipeline".into(),
             shader,
-            schema: BindingSchema::default(),
+            schema: SchemaMode::Auto,
         }
     }
 }

@@ -43,7 +43,7 @@ impl CompositeEffect
             schema: backend::BindingSchema { groups: vec![
                 backend::bindings::sampled_texture_group(0, wgpu::TextureViewDimension::D2),
 
-            ] },
+            ] }.into(),
             targets: vec![Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
         };
 

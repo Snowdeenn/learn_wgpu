@@ -51,7 +51,7 @@ impl PresentEffect
             schema: backend::BindingSchema { groups: vec![
                 backend::bindings::sampled_texture_group(0, wgpu::TextureViewDimension::D2),
 
-            ] },
+            ] }.into(),
             targets: vec![Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
         };
 

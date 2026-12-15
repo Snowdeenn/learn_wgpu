@@ -12,7 +12,7 @@
 
 mod descriptor;
 mod material;
-pub use descriptor::{ComputePipelineDescriptor, PipelineDescriptor, ShaderEntry, VertexLayout};
+pub use descriptor::{ComputePipelineDescriptor, PipelineDescriptor, SchemaMode, ShaderEntry, VertexLayout};
 pub(crate) use material::validate_current_attachments;
 pub use material::{AttachmentScope, AttachmentSignature, ComputePipeline, create_compute, dispatch};
 

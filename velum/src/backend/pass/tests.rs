@@ -232,7 +232,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     let description = pipeline::PipelineDescriptor {
         schema: crate::backend::BindingSchema { groups: vec![
             crate::backend::bindings::sampled_texture_group(0, wgpu::TextureViewDimension::D2),
-        ] },
+        ] }.into(),
         ..pipeline::PipelineDescriptor::new(read_shader, wgpu::TextureFormat::Rgba8Unorm)
     };
     let read_pipeline = pipeline::create_render(&context::context(None), description).unwrap();

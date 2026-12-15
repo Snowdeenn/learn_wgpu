@@ -86,7 +86,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
                 7, wgpu::ShaderStages::VERTEX,
                 wgpu::BufferBindingType::Storage { read_only: true }, 32, false,
             )],
-        },
+        }.into(),
     }?;
     let material = velum::try_material! {context:pipeline_context,bindings:[]}?;
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));

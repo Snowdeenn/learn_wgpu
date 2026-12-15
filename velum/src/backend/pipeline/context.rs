@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use super::{PipelineDescriptor, material::build_gpu_pipeline};
+use super::{interface, PipelineDescriptor, material::build_gpu_pipeline};
 use crate::backend::{
     BindingSet, BindingUse, RenderError, RenderResult,
     bindings::{self, ResolvedLayouts},
@@ -70,8 +70,9 @@ pub fn create_render(context: &Context, description: PipelineDescriptor,) -> Ren
 {
     validate_description(context, &description)?;
 
-    let layouts = description.schema.try_layouts(context)?;
-
+    let interface = interface::from_render(&description.vertex, description.fragment.as_ref())?;
+    let schema    = interface::resolve_schema(&interface, &description.schema)?;
+    let layouts   = schema.try_layouts(context)?;
     let pipeline = build_gpu_pipeline(&description, &layouts)?;
 
     Ok(RenderPipeline

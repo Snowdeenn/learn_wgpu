@@ -266,7 +266,7 @@ impl BlurEffect
             schema: backend::BindingSchema { groups: vec![
                 backend::bindings::sampled_texture_group(0, wgpu::TextureViewDimension::D2),
                 backend::GroupSchema { index: 1, entries: vec![backend::bindings::buffer_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT, wgpu::BufferBindingType::Uniform, 0, false)] },
-            ] },
+            ] }.into(),
             targets: vec![Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
         };
 

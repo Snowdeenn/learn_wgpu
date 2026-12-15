@@ -52,7 +52,7 @@ macro_rules! try_compute_context {
             .ok_or_else(|| $crate::backend::RenderError::new("compute pipeline", "GPU context is missing"))
             .and_then(|context| {
             $crate::backend::pipeline::create_compute(&context, $crate::backend::pipeline::ComputePipelineDescriptor {
-                schema: $schema,
+                schema: ($schema).into(),
                 ..$crate::backend::pipeline::ComputePipelineDescriptor::new($shader)
             })
         })

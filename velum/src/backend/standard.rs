@@ -157,7 +157,7 @@ pub fn try_context(
                 entries
             })
             .collect(),
-    };
+    }.into();
     let max_buffers = super::gpu(context)?.device.limits().max_vertex_buffers;
     if slots.vertices >= max_buffers
     {

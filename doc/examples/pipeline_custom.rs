@@ -39,7 +39,7 @@ pub fn create_resources(format: wgpu::TextureFormat,) -> Result<SolidResources, 
         bindings: [],
         schema: velum::binding_schema! { 0 => [velum::backend::bindings::buffer_entry(
             0, wgpu::ShaderStages::FRAGMENT, wgpu::BufferBindingType::Uniform, 16, false,
-        )] },
+        )] }.into(),
     }?;
     Ok(SolidResources
         {

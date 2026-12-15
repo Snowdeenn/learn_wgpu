@@ -647,7 +647,7 @@ fn scene_context(
     }
     template.vertex_layouts = vec![Some(Vertex::layout().into())];
     template.depth_stencil  = cutout.then(backend::depth::opaque_state);
-    template.schema = BindingSchema
+    let mut schema = BindingSchema
     {
         groups: vec![
             GroupSchema {
@@ -678,8 +678,7 @@ fn scene_context(
     };
     if let Some(array) = array
     {
-        template
-            .schema
+        schema
             .groups
             .push(GroupSchema
             {
@@ -708,6 +707,7 @@ fn scene_context(
             ],
             });
     }
+    template.schema = schema.into();
     backend::pipeline::create_render(&context::context(None), template)
         .expect("Valid scene template")
 }

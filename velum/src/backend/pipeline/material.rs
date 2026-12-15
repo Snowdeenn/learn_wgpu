@@ -5,8 +5,9 @@
 
 use crate::backend::{PipelineDescriptor, RenderResult, bindings::ResolvedLayouts
 , context::Context, bindings::{self, BindingUse, BindingSchema}, RenderError};
-use super::ComputePipelineDescriptor;
+use super::{ComputePipelineDescriptor, interface};
 use std::sync::Arc;
+
 #[derive(Clone, Debug)]
 pub struct AttachmentSignature
 {
@@ -111,7 +112,7 @@ pub(super) fn build_gpu_pipeline(
                 .collect()
         })
         .unwrap_or_default();
-    let vertex_module = description.vertex.shader.module();
+    let vertex_module   = description.vertex.shader.module();
     let fragment_module = description.fragment.as_ref().map(|fragment| fragment.shader.module());
     let pipeline = crate::backend::checked(&device, &description.label, ||
         {
@@ -217,7 +218,16 @@ pub fn create_compute(context: &Context, description: ComputePipelineDescriptor,
             ));
     }
 
-    let layouts = description.schema.try_layouts(context)?;
+    let interface = interface::from_compute(
+        &description.shader,
+    )?;
+
+    let schema = interface::resolve_schema(
+        &interface,
+        &description.schema,
+    )?;
+
+    let layouts = schema.try_layouts(context)?;
 
     let pipeline = build_gpu_compute_pipeline(
         &description,
