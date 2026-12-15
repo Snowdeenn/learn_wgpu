@@ -320,7 +320,7 @@ fn merge_sampling(existing: &mut Vec<SamplingPair>, incoming: &[SamplingPair],)
     }
 }
 
-fn select_entry_point(
+pub(super) fn select_entry_point(
     shader: &ShaderEntry,
     stage: naga::ShaderStage,
 ) -> RenderResult<(&ShaderReflection, &ShaderEntryPoint)>

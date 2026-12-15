@@ -3,13 +3,9 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use super::{interface, PipelineDescriptor, material::build_gpu_pipeline};
+use super::{io, interface, PipelineDescriptor, material::build_gpu_pipeline};
 use crate::backend::{
-    BindingSet, BindingUse, RenderError, RenderResult,
-    bindings::{self, ResolvedLayouts},
-    storage::{self, ResourceId},
-    context::Context,
-    bindings::BindingSchema,
+    BindingSet, BindingUse, RenderError, RenderResult, bindings::{self, BindingSchema, ResolvedLayouts}, context::Context, pipeline::vertex, storage::{self, ResourceId}
 };
 use crate::{OwnedResource, SharedResource};
 use std::sync::Arc;
@@ -68,12 +64,21 @@ impl std::fmt::Debug for RenderPipeline
 
 pub fn create_render(context: &Context, description: PipelineDescriptor,) -> RenderResult<RenderPipeline>
 {
+    let limits = context.device().limits();
     validate_description(context, &description)?;
+    vertex::validate_vertex_layouts(&description.vertex, &description.vertex_layouts, &limits)?;
+    io::validate_stage_interfaces(&description.vertex, description.fragment.as_ref())?;
+    io::validate_fragment_outputs(
+        description.fragment.as_ref(),
+        &description.targets,
+        description.depth_stencil.as_ref(),
+        &limits,
+    )?;
 
     let interface = interface::from_render(&description.vertex, description.fragment.as_ref())?;
     let schema    = interface::resolve_schema(&interface, &description.schema)?;
     let layouts   = schema.try_layouts(context)?;
-    let pipeline = build_gpu_pipeline(&description, &layouts)?;
+    let pipeline  = build_gpu_pipeline(&description, &layouts)?;
 
     Ok(RenderPipeline
         {

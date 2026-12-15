@@ -20,6 +20,8 @@ pub mod compute;
 mod context;
 mod storage;
 mod interface;
+mod vertex;
+mod io;
 pub use context::*;
 
 use crate::backend::context as gpu_context;
@@ -766,3 +768,6 @@ fn build(builder: RenderPipelineBuilder, layout: &wgpu::PipelineLayout, device: 
 
     device.create_render_pipeline(&pipeline_desc)
 }
+
+#[cfg(test)]
+mod compatibility_tests;

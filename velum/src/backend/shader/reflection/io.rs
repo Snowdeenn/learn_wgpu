@@ -3,9 +3,9 @@ use super::naga;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ShaderIo
 {
-    name:    Option<String>,
-    ty:      naga::Handle<naga::Type>,
-    binding: naga::Binding,
+    pub name:    Option<String>,
+    pub ty:      naga::Handle<naga::Type>,
+    pub binding: naga::Binding,
 }
 
 
@@ -49,7 +49,10 @@ fn extract_io(
     }
 }
 
-pub(super) fn extract_inputs(types: &naga::UniqueArena<naga::Type>, arguments: &[naga::FunctionArgument],) -> Vec<ShaderIo>
+pub(super) fn extract_inputs(
+    types: &naga::UniqueArena<naga::Type>,
+    arguments: &[naga::FunctionArgument],
+) -> Vec<ShaderIo>
 {
     let mut inputs = Vec::new();
 
@@ -67,7 +70,10 @@ pub(super) fn extract_inputs(types: &naga::UniqueArena<naga::Type>, arguments: &
     inputs
 }
 
-pub(super) fn extract_outputs(types: &naga::UniqueArena<naga::Type>, result: Option<&naga::FunctionResult>,) -> Vec<ShaderIo>
+pub(super) fn extract_outputs(
+    types: &naga::UniqueArena<naga::Type>,
+    result: Option<&naga::FunctionResult>,
+) -> Vec<ShaderIo>
 {
     let mut outputs = Vec::new();
 
