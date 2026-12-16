@@ -14,7 +14,7 @@ mod input;
 
 pub use input::*;
 mod resources;
-pub use resources::{OwnedResource, ResourceHandle, Resources, SharedResource};
+pub use resources::{Resources};
 
 pub fn next_id() -> u64
 {

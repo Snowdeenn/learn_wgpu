@@ -109,44 +109,44 @@ pub trait RenderModule: Send + Sync
 }
 
 /// Attach persistent mesh/texture owners without changing historical module structs.
-pub struct RetainedRenderModule<M, H: crate::ResourceHandle>
-{
-    module: M,
-    _owner: crate::SharedResource<H>,
-}
-pub trait RenderModuleExt: RenderModule + Sized
-{
-    fn with_resource<H: crate::ResourceHandle + Send + Sync>(
-        self,
-        owner: crate::SharedResource<H>,
-    ) -> RetainedRenderModule<Self, H>
-    {
-        RetainedRenderModule
-        {
-            module: self,
-            _owner: owner,
-        }
-    }
-}
-impl<M: RenderModule> RenderModuleExt for M
-{
-}
-impl<M: RenderModule, H: crate::ResourceHandle + Send + Sync> RenderModule
-    for RetainedRenderModule<M, H>
-{
-    fn trail_capacity(&self) -> usize
-    {
-        self.module.trail_capacity()
-    }
-    fn read_mask(&self) -> u32
-    {
-        self.module.read_mask()
-    }
-    fn prepare(&self, view: ParticleView<'_>, output: &mut RenderModuleOutput)
-    {
-        self.module.prepare(view, output);
-    }
-}
+// pub struct RetainedRenderModule<M, H: crate::ResourceHandle>
+// {
+//     module: M,
+//     _owner: crate::SharedResource<H>,
+// }
+// pub trait RenderModuleExt: RenderModule + Sized
+// {
+//     fn with_resource<H: crate::ResourceHandle + Send + Sync>(
+//         self,
+//         owner: crate::SharedResource<H>,
+//     ) -> RetainedRenderModule<Self, H>
+//     {
+//         RetainedRenderModule
+//         {
+//             module: self,
+//             _owner: owner,
+//         }
+//     }
+// }
+// impl<M: RenderModule> RenderModuleExt for M
+// {
+// }
+// impl<M: RenderModule, H: crate::ResourceHandle + Send + Sync> RenderModule
+//     for RetainedRenderModule<M, H>
+// {
+//     fn trail_capacity(&self) -> usize
+//     {
+//         self.module.trail_capacity()
+//     }
+//     fn read_mask(&self) -> u32
+//     {
+//         self.module.read_mask()
+//     }
+//     fn prepare(&self, view: ParticleView<'_>, output: &mut RenderModuleOutput)
+//     {
+//         self.module.prepare(view, output);
+//     }
+// }
 
 /// CPU attributes extracted for one drawable particle or trail segment.
 /// This is input to an application's encoder, not a GPU buffer layout.
