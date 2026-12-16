@@ -11,7 +11,6 @@
 use std::any::{Any, TypeId};
 use std::cell::{Ref, RefCell, RefMut};
 use std::collections::HashMap;
-use std::sync::Arc;
 /// Registre centralisé pour l'injection de dépendances et la gestion des ressources clients.
 ///
 /// Chaque type de ressource est identifié de façon unique par son [`TypeId`].
