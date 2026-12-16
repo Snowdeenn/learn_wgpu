@@ -75,9 +75,9 @@ let schema = velum::binding_schema! {
     )],
 };
 let parameters = velum::try_binding_set! {
-    context: None,
+    context: &context,
     group: 0,
-    entries: [5 => BindingResource::uniform(&context::context(None), &[1.0_f32; 4])?],
+    entries: [5 => BindingResource::uniform(&buffer::BufferAllocator::new(&context), &[1.0_f32; 4])?],
 }?;
 ```
 
@@ -165,11 +165,14 @@ peuvent être communs à plusieurs catégories si leurs bindings sont distincts.
 avec leurs matériaux sous forme de `RenderObject`. `standard::submit_sprites`
 adapte les UV, couches et textures puis utilise ce même chemin de soumission.
 
-Les sorties de particules exposent `output.geometries()` et `output.sprites()`
-pour plusieurs visites immuables après une seule préparation. `RenderGeometry`
-conserve directement un `Arc<Geometry>` ; `RenderSprite` possède sa texture.
-Les traînées et les sprites animés restent des sorties de sprites. `velum::geometry::Tesselator` ajoute les formes CPU de Prism,
-dont le nine-patch, directement au format de sommets Velum.
+Les sorties de particules exposent `output.instances::<T>()` pour visiter
+les données typées après préparation, et `output.submit(&mut phase)` pour les
+soumettre. Chaque `ParticleRenderInstance<T>` conserve son `RenderObject`.
+`RenderGeometry`, `RenderAnimatedSprite` et `RenderTrail` reçoivent un
+objet et une fonction `encode(ParticleSample) -> T` : l'application choisit le
+format GPU et ses bindings en accord avec le matériau.
+`velum::geometry::Tesselator` ajoute les formes CPU de Prism, dont le nine-patch,
+directement au format de sommets Velum.
 
 ## Phases, passes et erreurs
 

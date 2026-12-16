@@ -55,17 +55,17 @@ fn owned_views_keep_resources_alive_and_validate_devices()
 {
     let gpu        = test_context();
     let other      = test_context();
-    let registered = context::register(gpu.device().clone(), gpu.queue().clone());
-    // Distinct context registrations of one device must remain compatible.
-    let alias   = context::register(gpu.device().clone(), gpu.queue().clone());
-    let foreign = context::register(other.device().clone(), other.queue().clone());
+    let registered = context::from_raw(gpu.device().clone(), gpu.queue().clone());
+    // Distinct context handles of one device must remain compatible.
+    let alias   = context::from_raw(gpu.device().clone(), gpu.queue().clone());
+    let foreign = context::from_raw(other.device().clone(), other.queue().clone());
     let texture = create(&gpu, &descriptor());
     let weak    = std::sync::Arc::downgrade(&texture.inner);
     let view    = view(&texture, &Default::default());
-    let set     = |context_id, resource| bindings::create(&context::context(Some(context_id)), 0, vec![(0, resource)]);
-    assert!(set(foreign.id(), BindingResource::Texture(view.clone())).is_err());
-    assert!(set(foreign.id(), BindingResource::TextureArray(vec![view.clone()])).is_err());
-    let owner = set(alias.id(), BindingResource::Texture(view.clone())).unwrap();
+    let set     = |gpu: &context::Context, resource| bindings::create(gpu, 0, vec![(0, resource)]);
+    assert!(set(&foreign, BindingResource::Texture(view.clone())).is_err());
+    assert!(set(&foreign, BindingResource::TextureArray(vec![view.clone()])).is_err());
+    let owner = set(&alias, BindingResource::Texture(view.clone())).unwrap();
     drop(texture);
     drop(view);
     drop(registered);
@@ -101,7 +101,7 @@ fn arrays_atlases_and_load_options_are_owned_and_checked()
     assert_eq!(handle.texture().as_raw().width(), 2);
     assert!(atlas_region(handle.atlas(), "missing").is_none());
     assert!(matches!(atlas(handle.texture().clone(), [AtlasRect { name: "bad".into(), x: u32::MAX, y: 0, width: 2, height: 1 }]), Err(AtlasError::InvalidRectangle { .. })));
-    let path = std::env::temp_dir().join(format!("velum-texture-{}-{}.png", std::process::id(), context::next_id()));
+    let path = std::env::temp_dir().join(format!("velum-texture-{}-{}.png", std::process::id(), crate::core::next_id()));
     image::RgbaImage::from_pixel(2, 2, image::Rgba([255, 0, 0, 255])).save(&path).unwrap();
     let options = || LoadOptions
     {
@@ -122,8 +122,8 @@ fn sprite_materials_retain_views_and_use_the_pipeline_device()
     use crate::backend::standard;
     let gpu        = test_context();
     let foreign    = test_context();
-    let registered = context::register(gpu.device().clone(), gpu.queue().clone());
-    let pipeline = standard::try_context(&context::context(Some(registered.id())), wgpu::TextureFormat::Rgba8Unorm, standard::Slots::default(), Some(false), None, None)
+    let registered = context::from_raw(gpu.device().clone(), gpu.queue().clone());
+    let pipeline = standard::try_context(&registered, wgpu::TextureFormat::Rgba8Unorm, standard::Slots::default(), Some(false), None, None)
         .unwrap();
     let foreign_sprite = sprite_texture(create(&foreign, &descriptor())).unwrap();
     assert!(standard::try_sprite_material(pipeline.clone(), foreign_sprite, standard::Slots::default()).is_err());

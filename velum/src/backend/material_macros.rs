@@ -18,15 +18,14 @@ macro_rules! try_binding_set {
 }
 #[macro_export]
 macro_rules! binding_set { ($($tokens:tt)*) => { $crate::try_binding_set!($($tokens)*).expect("Invalid binding set") }; }
-/// An optional leading `context_id` checks that the pipeline belongs to that GPU context.
+/// An optional leading `gpu: &Context` checks that the pipeline belongs to that GPU context.
 #[macro_export]
 macro_rules! try_material {
-    (context_id: $context_id:expr, context: $context:expr, bindings: [$($binding:expr),* $(,)?] $(,)?) => {
+    (gpu: $gpu:expr, context: $context:expr, bindings: [$($binding:expr),* $(,)?] $(,)?) => {
         (|| {
             let pipeline = $context;
-            let gpu = $crate::backend::context::try_context($context_id)
-                .ok_or_else(|| $crate::backend::RenderError::new("material", "GPU context is missing"))?;
-            if !pipeline.context().same_device(&gpu) {
+            let gpu = $gpu;
+            if !pipeline.context().same_device(gpu) {
                 return Err($crate::backend::RenderError::new("material", "GPU context mismatch"));
             }
             $crate::backend::material::create(pipeline, vec![$($binding),*])

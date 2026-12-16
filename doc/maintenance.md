@@ -203,10 +203,10 @@ correction, identifier les utilisateurs des deux chemins.
    les passes et les particules, puis active la scène dans `Velum`.
 6. `Resources` conserve notamment `Velum`, la caméra, ses buffers et les métriques.
 
-Le contexte par défaut est un `OnceLock` : il ne peut être initialisé qu'une
-fois par processus. Détruire un renderer n'autorise pas une seconde initialisation.
-Pour intégrer un device existant, étudier `context::init_from` ou
-`context::register`, ainsi que les limites multicontexte décrites plus bas.
+Le renderer possède une connexion GPU explicite, clonable avec `Context`.
+Pour intégrer un device existant, utiliser `context::from_raw(device, queue)`.
+Les ressources et les effets reçoivent leur contexte lors de leur construction ;
+plusieurs connexions peuvent coexister sans initialisation globale unique.
 
 ### Simulation et mise à jour
 

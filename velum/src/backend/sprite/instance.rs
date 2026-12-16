@@ -9,20 +9,7 @@ use crate::backend::{
     texture::{AtlasRegionHandle, TextureAsset},
 };
 
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct RenderInstance {
-    pub color: [f32; 4],
-    pub offset: [f32; 2],
-    pub scale: [f32; 2],
-    pub layer: u32,
-    /// Rotation in radians.
-    pub rotation: f32,
-    pub depth: f32,
-    pub _padding: u32,
-    pub uv_min: [f32; 2],
-    pub uv_max: [f32; 2],
-}
+pub use crate::backend::standard::RenderInstance;
 
 #[derive(Debug, Clone)]
 pub enum Sprite

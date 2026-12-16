@@ -295,8 +295,8 @@ mod tests
             })],
                 update_modules: vec![Box::new(UpdateAge), Box::new(IntegratePosition)],
                 render_modules: vec![Box::new(RenderTrail {
-                texture: crate::backend::texture::test_asset(),
-                indices: 0..6,
+                object: crate::particle::modules::test_object(),
+            encode: crate::particle::modules::test_encode,
                 max_points: 3,
                 width: 1.0,
             })],

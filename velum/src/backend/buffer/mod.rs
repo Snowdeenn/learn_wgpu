@@ -13,8 +13,8 @@
 
 //! ```no_run
 //! # fn example(adapter: &wgpu::Adapter) -> Result<(), Box<dyn std::error::Error>> {
-//! use velum::backend::{buffer::{self, BufferAllocator}, context::Context};
-//! let context = Context::new(adapter)?;
+//! use velum::backend::{buffer::{self, BufferAllocator}, context};
+//! let context = pollster::block_on(context::create(adapter, &Default::default()))?;
 //! let allocator = BufferAllocator::new(&context);
 //! let vertices = buffer::vertex::<[f32; 2]>(&allocator, 128)?;
 //! buffer::write(&vertices, 0, &[[0.0, 0.0], [1.0, 0.0]]);

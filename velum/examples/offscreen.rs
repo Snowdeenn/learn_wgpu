@@ -33,9 +33,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
 {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter  = pollster::block_on(instance.request_adapter(&Default::default()))?;
-    context::init_with_adapter(&adapter)?;
+    let gpu = &pollster::block_on(context::create(&adapter, &Default::default()))?;
     let format     = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let text_system = text::TextSystem::new(&context::context(None), format);
+    let text_system = text::TextSystem::new(gpu, format);
     let text_batch = text::create_batch(&text_system)?;
     let slots = standard::Slots
     {
@@ -46,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         vertices:  0,
     };
     let template = standard::try_context(
-        &context::context(None),
+        gpu,
         format,
         slots,
         None,
@@ -54,8 +54,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         None,
     )?;
     let material = velum::try_material! { context: template, bindings: [] }?;
-    let cameras  = standard::Cameras::new(&context::context(None), slots.camera)?;
-    let allocator = velum::backend::buffer::BufferAllocator::new(&context::context(None));
+    let cameras  = standard::Cameras::new(gpu, slots.camera)?;
+    let allocator = velum::backend::buffer::BufferAllocator::new(gpu);
     let geometry = Arc::new(velum::backend::geometry::from_mesh(&allocator, &velum::geometry::create_rect_vertices().0)?);
     let particles = particle::create_effect(
         Arc::new(EffectDescription
@@ -71,13 +71,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             ],
                 update_modules: vec![],
                 render_modules: vec![Box::new(
-                RenderGeometry { geometry: geometry.clone() },
+                RenderGeometry {
+                    object: velum::backend::RenderObject::new(geometry.clone(), material.clone()),
+                    encode: encode_particle,
+                },
             )],
             }),
         [0.; 2],
     );
     particle::update_effect(&particles, 0.016);
-    let source = target::create_target(&velum::backend::context::context(None), &RenderTargetDescriptor
+    let source = target::create_target(gpu, &RenderTargetDescriptor
         {
             label: "World",
             size: TargetSize::Window
@@ -109,7 +112,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             },
             true,
         ));
-    let blur      = BlurEffect::new(&velum::backend::context::context(None), format, [320, 180]);
+    let blur      = BlurEffect::new(gpu, format, [320, 180]);
     let presenter = CompositeEffect::new(blur.output(), format);
     let blur      = renderer.add_effect(blur);
     renderer.connect(blur, BlurEffect::SOURCE, EffectSource::Target(source.clone()))?;
@@ -144,7 +147,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
     let mut final_texture = None;
     for (index, size) in [[320, 180], [320, 180], [480, 270]].into_iter().enumerate()
     {
-        let output = context::device(None)
+        let output = gpu.device()
             .create_texture(&wgpu::TextureDescriptor
             {
                 label: Some("Offscreen output"),
@@ -161,7 +164,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
                 usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             });
-        let mut frame = OffscreenFrame::new(&context::context(None), output.create_view(&Default::default()))?;
+        let mut frame = OffscreenFrame::new(gpu, output.create_view(&Default::default()))?;
         target::resize(&source, size[0], size[1])?;
         let effect = renderer.effect::<BlurEffect>(blur)?;
         target::resize(&effect.target_a, size[0], size[1])?;
@@ -182,30 +185,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         particle::prepare_effect(&particles);
         let mut submitted = Ok(());
         particle::with_prepared_effect(&particles, |prepared| {
-            submitted = velum::backend::instances::submit_with(
-                prepared.geometries(), slots.instance_binding(), phase, |instance| {
-                    Ok(velum::backend::RenderObject::new(instance.geometry.clone(), material.clone()))
-                },
-            );
-            // Visiting another category does not prepare or simulate the effect again.
-            assert!(prepared.sprites().is_empty());
+            submitted = prepared.submit(phase);
         });
         submitted?;
         let phase = data.require_mut(hud)?;
         phase.common = vec![cameras.screen_bindings.clone().into()];
-        let panel = [ParticleGeometryInstance
+        let panel = [ParticleRenderInstance
         {
-            geometry: geometry.clone(),
-            render: velum::backend::RenderInstance
+            object: velum::backend::RenderObject::new(geometry.clone(), material.clone()),
+            render: OffscreenInstance(standard::RenderInstance
             {
                 color:  [0.15, 0.65, 1., 0.85],
                 offset: [160., 88.],
                 scale:  [100., 5.],
                 ..bytemuck::Zeroable::zeroed()
-            },
+            }),
         }];
         velum::backend::instances::submit_with(&panel, slots.instance_binding(), phase, |instance| {
-            Ok(velum::backend::RenderObject::new(instance.geometry.clone(), material.clone()))
+            Ok(instance.object.clone())
         })?;
         text::prepare(
             &text_batch,
@@ -232,7 +229,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
     }
     let output = final_texture.unwrap();
     let row    = (output.width() * 4).div_ceil(256) * 256;
-    let device = context::device(None);
+    let device = gpu.device();
     let read = device.create_buffer(&wgpu::BufferDescriptor
         {
             label:              None,
@@ -255,7 +252,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         },
         output.size(),
     );
-    context::queue(None).submit([encoder.finish()]);
+    gpu.queue().submit([encoder.finish()]);
     let (tx, rx) = std::sync::mpsc::channel();
     read.map_async(wgpu::MapMode::Read, .., move |r| tx.send(r).unwrap());
     device.poll(wgpu::PollType::Wait
@@ -281,4 +278,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
     )?;
     println!("{path}");
     Ok(())
+}
+
+#[repr(transparent)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct OffscreenInstance(standard::RenderInstance);
+impl velum::backend::instances::Instance for OffscreenInstance {}
+impl velum::backend::GpuInstance for OffscreenInstance {
+    fn binding() -> velum::backend::InstanceBinding {
+        velum::backend::InstanceBinding::Storage { group: 3, binding: 7 }
+    }
+}
+fn encode_particle(sample: ParticleSample) -> OffscreenInstance {
+    OffscreenInstance(standard::RenderInstance {
+        color: sample.color, offset: sample.position, scale: sample.scale,
+        rotation: sample.rotation, layer: sample.layer, depth: 0.0,
+        _padding: 0, uv_min: [0.0; 2], uv_max: [1.0; 2],
+    })
 }

@@ -39,7 +39,7 @@ struct InstanceSlot
 
 impl InstanceSlot
 {
-    fn new(required: usize) -> Result<Self, InstanceError>
+    fn new(allocator: &buffer::BufferAllocator, required: usize) -> Result<Self, InstanceError>
     {
         if required == 0
         {
@@ -50,7 +50,7 @@ impl InstanceSlot
             return Err(InstanceError::BatchTooLarge);
         }
         let capacity = required.next_power_of_two();
-        let buffer   = buffer::storage::<RenderInstance>(&crate::backend::buffer::BufferAllocator::new(&crate::backend::context::context(None)), capacity as u64)?;
+        let buffer   = buffer::storage::<RenderInstance>(allocator, capacity as u64)?;
         crate::backend::metrics::allocation();
         let (_, group) = crate::try_bind_group! {
             context: buffer.context(),
@@ -76,6 +76,7 @@ struct InstanceCache
 static CACHE: OnceLock<Mutex<InstanceCache>> = OnceLock::new();
 
 pub(in crate::backend) fn prepare<T: SpriteInstance>(
+    allocator: &buffer::BufferAllocator,
     instances: &[T],
     range: std::ops::Range<u32>,
 ) -> Result<wgpu::BindGroup, InstanceError>
@@ -106,10 +107,11 @@ pub(in crate::backend) fn prepare<T: SpriteInstance>(
             }
             Ok(render)
         });
-    try_prepare_render_instances(render_instances, range)
+    try_prepare_render_instances(allocator, render_instances, range)
 }
 
 fn try_prepare_render_instances(
+    allocator: &buffer::BufferAllocator,
     instances: impl Iterator<Item = Result<RenderInstance, InstanceError>>,
     range: Range<u32>,
 ) -> Result<wgpu::BindGroup, InstanceError>
@@ -141,11 +143,12 @@ fn try_prepare_render_instances(
 
     if index == cache.slots.len()
     {
-        cache.slots.push(InstanceSlot::new(required)?);
+        cache.slots.push(InstanceSlot::new(allocator, required)?);
     }
     else if cache.slots[index].capacity < required
+        || !cache.slots[index].buffer.context().same_device(allocator.context())
     {
-        let old = std::mem::replace(&mut cache.slots[index], InstanceSlot::new(required)?);
+        let old = std::mem::replace(&mut cache.slots[index], InstanceSlot::new(allocator, required)?);
         drop(old);
     }
 
@@ -198,22 +201,25 @@ mod tests
     use super::*;
 
     #[test]
-    fn invalid_batches_return_errors_without_initializing_the_gpu()
+    fn invalid_batches_return_errors_before_allocating_slots()
     {
+        let (device, queue) = wgpu::Device::noop(&Default::default());
+        let context = crate::backend::context::from_raw(device, queue);
+        let allocator = buffer::BufferAllocator::new(&context);
         assert!(matches!(
-            try_prepare_render_instances(std::iter::empty(), 4..3),
+            try_prepare_render_instances(&allocator, std::iter::empty(), 4..3),
             Err(InstanceError::InvalidRange)
         ));
         assert!(matches!(
-            try_prepare_render_instances(std::iter::empty(), 0..0),
+            try_prepare_render_instances(&allocator, std::iter::empty(), 0..0),
             Err(InstanceError::InvalidRange)
         ));
         assert!(matches!(
-            try_prepare_render_instances(std::iter::empty(), 0..MAX_INSTANCES_PER_SLOT as u32 + 1),
+            try_prepare_render_instances(&allocator, std::iter::empty(), 0..MAX_INSTANCES_PER_SLOT as u32 + 1),
             Err(InstanceError::BatchTooLarge)
         ));
         assert!(matches!(
-            InstanceSlot::new(usize::MAX),
+            InstanceSlot::new(&allocator, usize::MAX),
             Err(InstanceError::BatchTooLarge)
         ));
     }

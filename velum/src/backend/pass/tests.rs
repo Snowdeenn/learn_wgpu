@@ -76,14 +76,14 @@ fn descriptor(size: TargetSize) -> target::RenderTargetDescriptor
     }
 }
 
-fn read_pixels(buffer: &wgpu::Buffer) -> Vec<u8>
+fn read_pixels(gpu: &context::Context, buffer: &wgpu::Buffer) -> Vec<u8>
 {
     let (send, receive) = std::sync::mpsc::channel();
     buffer.map_async(wgpu::MapMode::Read, .., move |result|
         {
             send.send(result).unwrap()
         });
-    context::device(None)
+    gpu.device()
         .poll(wgpu::PollType::Wait
         {
             submission_index: None,
@@ -103,26 +103,26 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     let adapter =
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
             .expect("GPU adapter required for this test");
-    context::init_with_adapter(&adapter).unwrap();
-    crate::effects::blur::gpu_regression();
-    owned_resource_lifecycle();
-    depth_ordering_and_resize();
-    let device = context::device(None);
+    let gpu = &pollster::block_on(context::create(&adapter, &Default::default())).unwrap();
+    crate::effects::blur::gpu_regression(gpu);
+    owned_resource_lifecycle(gpu);
+    depth_ordering_and_resize(gpu);
+    let device = gpu.device();
 
-    let source = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Window {
+    let source = target::create_target(gpu, &descriptor(TargetSize::Window {
             width: 4,
             height: 4,
         })).expect("Invalid render target");
-    let output = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Window {
+    let output = target::create_target(gpu, &descriptor(TargetSize::Window {
             width: 4,
             height: 4,
         })).expect("Invalid render target");
-    let fixed = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Fixed {
+    let fixed = target::create_target(gpu, &descriptor(TargetSize::Fixed {
             width: 4,
             height: 4,
         })).expect("Invalid render target");
     let surface = target::create_target(
-        &backend::context::context(None),
+        gpu,
         &descriptor(TargetSize::Fixed {
             width: 8,
             height: 8,
@@ -144,8 +144,8 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             wgpu::TextureViewDimension::D2,
             wgpu::StorageTextureAccess::WriteOnly,
         )
-        .build(&context::context(None));
-    let copy_bindings = bindings::create(&backend::context::context(None), 0,
+        .build(gpu);
+    let copy_bindings = bindings::create(gpu, 0,
         vec![
             (0, BindingResource::Target(source.clone())),
             (1, BindingResource::Sampler(sampler.clone())),
@@ -180,16 +180,16 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     });
     let copy_pipeline = std::sync::Arc::new(CopyTargetComputePipelineContext {
         pipeline: compute::ComputePipelineBuilder::from_layout(&copy_pipeline_layout, &copy_shader)
-            .build(&context::context(None)),
+            .build(gpu),
         bind_groups: vec![None],
     });
 
     let read_sampler = backend::sampler::filtering(
-        &backend::context::context(None),
+        gpu,
         "Readback sampler",
     )
     .expect("Impossible de créer le sampler Readback");
-    let read_bindings = bindings::create(&backend::context::context(None), 0,
+    let read_bindings = bindings::create(gpu, 0,
         vec![
             (0, BindingResource::Target(output.clone())),
             (1, BindingResource::Sampler(read_sampler.as_raw().clone())),
@@ -198,7 +198,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     .unwrap();
     let read_bindings_owner = read_bindings;
     let read_bindings = read_bindings_owner.clone();
-    let read_shader = backend::shader::from_wgsl(&context::context(None), None,
+    let read_shader = backend::shader::from_wgsl(gpu, None,
             r#"
             @group(0) @binding(0) var input: texture_2d<f32>;
             @group(0) @binding(1) var input_sampler: sampler;
@@ -217,7 +217,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
         ] }.into(),
         ..pipeline::PipelineDescriptor::new(read_shader, wgpu::TextureFormat::Rgba8Unorm)
     };
-    let read_pipeline = pipeline::create_render(&context::context(None), description).unwrap();
+    let read_pipeline = pipeline::create_render(gpu, description).unwrap();
     let mut frame = RenderData::new();
     let trace = frame.insert(Vec::<Step>::new());
     let mut passes = PassList::new();
@@ -300,8 +300,8 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                 depth_or_array_layers: 1,
             },
         );
-        context::queue(None).submit([encoder.finish()]);
-        let pixels = read_pixels(&staging);
+        gpu.queue().submit([encoder.finish()]);
+        let pixels = read_pixels(gpu, &staging);
         for row in 0..8 {
             for column in 0..8 {
                 assert_eq!(
@@ -390,12 +390,12 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
         &mut frame,
     )
     .unwrap();
-    context::queue(None).submit([encoder.finish()]);
+    gpu.queue().submit([encoder.finish()]);
 
     let source_weak = source.downgrade();
     drop(source);
     assert!(source_weak.upgrade().is_some());
-    let replacement = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Fixed {
+    let replacement = target::create_target(gpu, &descriptor(TargetSize::Fixed {
             width: 8,
             height: 8,
         })).expect("Invalid render target");
@@ -411,16 +411,16 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     // Recorded operations retain the pipeline after the original handle is dropped.
     let retained_pipeline = read_pipeline.clone();
     drop(read_pipeline);
-    assert!(retained_pipeline.context().same_device(&context::context(None)));
+    assert!(retained_pipeline.context().same_device(gpu));
     drop(copy_pipeline);
     drop(output);
     drop(fixed);
     drop(replacement);
 }
 
-fn owned_resource_lifecycle()
+fn owned_resource_lifecycle(gpu: &context::Context)
 {
-    let allocator = crate::backend::buffer::BufferAllocator::new(&context::context(None));
+    let allocator = crate::backend::buffer::BufferAllocator::new(gpu);
     let owner     = crate::backend::buffer::storage::<u32>(&allocator, 4).unwrap();
     let handle    = owner.clone();
     let region    = owner.region().unwrap();
@@ -432,7 +432,7 @@ fn owned_resource_lifecycle()
     drop(region);
     assert_eq!(allocator.memory_stats().active_allocations, 0);
 
-    let owned = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Fixed
+    let owned = target::create_target(gpu, &descriptor(TargetSize::Fixed
             {
                 width:  4,
                 height: 4,
@@ -446,7 +446,7 @@ fn owned_resource_lifecycle()
     drop(other);
     assert!(weak.upgrade().is_none());
 
-    let raw = context::device(None)
+    let raw = gpu.device()
         .create_texture(&wgpu::TextureDescriptor
         {
             label: Some("Owned texture test"),
@@ -463,24 +463,24 @@ fn owned_resource_lifecycle()
             usage:           wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats:    &[],
         });
-    let owner = crate::backend::texture::sprite_texture(crate::backend::texture::Texture::from_raw(&crate::backend::context::context(None), raw))
+    let owner = crate::backend::texture::sprite_texture(crate::backend::texture::Texture::from_raw(gpu, raw))
         .unwrap();
     let texture = owner.texture().clone();
     drop(owner);
     assert_eq!(texture.as_raw().width(), 1);
 
     let (mesh, _) = crate::geometry::create_rect_vertices();
-    let allocator = crate::backend::buffer::BufferAllocator::new(&context::context(None));
+    let allocator = crate::backend::buffer::BufferAllocator::new(gpu);
     let geometry = std::sync::Arc::new(crate::backend::geometry::from_mesh(&allocator, &mesh).unwrap());
     let weak = std::sync::Arc::downgrade(&geometry);
     let shared = geometry.clone();
     drop(geometry);
-    shared.validate_for(&context::context(None)).unwrap();
+    shared.validate_for(gpu).unwrap();
     drop(shared);
     assert!(weak.upgrade().is_none());
 }
 
-fn depth_ordering_and_resize()
+fn depth_ordering_and_resize(gpu: &context::Context)
 {
     use crate::backend::depth;
     struct DrawDepth(wgpu::RenderPipeline);
@@ -494,7 +494,7 @@ fn depth_ordering_and_resize()
             Ok(())
         }
     }
-    let device = context::device(None);
+    let device = gpu.device();
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor
         {
             label: Some("Depth regression"),
@@ -524,13 +524,13 @@ fn depth_ordering_and_resize()
         .with_color_format(wgpu::TextureFormat::Rgba8Unorm)
         .with_depth_stencil(depth::opaque_state())
         .with_blend(None)
-        .build(&context::context(None));
-    let color = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Window
+        .build(gpu);
+    let color = target::create_target(gpu, &descriptor(TargetSize::Window
             {
                 width:  4,
                 height: 4,
             })).expect("Invalid render target");
-    let depth       = depth::DepthTarget::new(&crate::backend::context::context(None), [4, 4]);
+    let depth       = depth::DepthTarget::new(gpu, [4, 4]);
     let mut passes  = PassList::new();
     passes.insert(
         render(
@@ -582,8 +582,8 @@ fn depth_ordering_and_resize()
                 depth_or_array_layers: 1,
             },
         );
-        context::queue(None).submit([encoder.finish()]);
-        let pixels = read_pixels(&staging);
+        gpu.queue().submit([encoder.finish()]);
+        let pixels = read_pixels(gpu, &staging);
         for y in 0..size as usize
         {
             for x in 0..size as usize

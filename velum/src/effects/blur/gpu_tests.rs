@@ -6,13 +6,13 @@
 use super::*;
 use crate::{RenderData, backend::context};
 
-// Called by the single GPU test entry point after initializing the global device.
-pub(crate) fn gpu_regression()
+// Called by the single GPU test entry point with its explicit GPU context.
+pub(crate) fn gpu_regression(gpu: &context::Context)
 {
-    let device = context::device(None);
+    let device = gpu.device();
     let source = ||
     {
-        target::create_target(&crate::backend::context::context(None), &RenderTargetDescriptor
+        target::create_target(gpu, &RenderTargetDescriptor
             {
                 label: "Blur source regression",
                 size: TargetSize::Window
@@ -27,7 +27,7 @@ pub(crate) fn gpu_regression()
     };
     let red      = source();
     let blue     = source();
-    let mut blur = BlurEffect::new(&crate::backend::context::context(None), wgpu::TextureFormat::Rgba8Unorm, [5, 5]);
+    let mut blur = BlurEffect::new(gpu, wgpu::TextureFormat::Rgba8Unorm, [5, 5]);
     assert!(matches!(blur.prepare(), Err(EffectError::MissingInput(_))));
     assert!(matches!(
         blur.set_input("unknown", red.clone()),
@@ -45,7 +45,7 @@ pub(crate) fn gpu_regression()
         let bytes: Vec<u8> = (0..w * h)
             .flat_map(|_| color)
             .collect();
-        context::queue(None)
+        gpu.queue()
             .write_texture(
             target.texture().as_raw().as_image_copy(),
             &bytes,
@@ -92,7 +92,7 @@ pub(crate) fn gpu_regression()
             },
             output.texture().as_raw().size(),
         );
-        context::queue(None).submit([encoder.finish()]);
+        gpu.queue().submit([encoder.finish()]);
         let (tx, rx) = std::sync::mpsc::channel();
         staging.map_async(wgpu::MapMode::Read, .., move |r| tx.send(r).unwrap());
         device
@@ -128,7 +128,7 @@ pub(crate) fn gpu_regression()
     let mut impulse = vec![0_u8; 5 * 5 * 4];
     impulse[(2 * 5 + 2) * 4] = 255;
     let texture = blue.clone();
-    context::queue(None)
+    gpu.queue()
         .write_texture(
         texture.texture().as_raw().as_image_copy(),
         &impulse,
@@ -161,10 +161,10 @@ pub(crate) fn gpu_regression()
     // The same two effects are now owned and encoded through one renderer.
     use crate::api::scene_renderer::{EffectSource, SceneRenderer};
     let mut renderer = SceneRenderer::new();
-    let mut first    = BlurEffect::new(&crate::backend::context::context(None), wgpu::TextureFormat::Rgba8Unorm, [8, 8]);
+    let mut first    = BlurEffect::new(gpu, wgpu::TextureFormat::Rgba8Unorm, [8, 8]);
     first.settings.radius = 0;
     let first      = renderer.add_effect(first);
-    let mut second = BlurEffect::new(&crate::backend::context::context(None), wgpu::TextureFormat::Rgba8Unorm, [8, 8]);
+    let mut second = BlurEffect::new(gpu, wgpu::TextureFormat::Rgba8Unorm, [8, 8]);
     second.settings.radius = 0;
     let second = renderer.add_effect(second);
     renderer
@@ -211,7 +211,7 @@ pub(crate) fn gpu_regression()
             },
             output.texture().as_raw().size(),
         );
-        context::queue(None).submit([encoder.finish()]);
+        gpu.queue().submit([encoder.finish()]);
         let (tx, rx) = std::sync::mpsc::channel();
         staging.map_async(wgpu::MapMode::Read, .., move |r| tx.send(r).unwrap());
         device

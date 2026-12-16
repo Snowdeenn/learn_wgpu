@@ -56,8 +56,8 @@ pub use instances::{GpuInstance, InstanceBinding, InstanceSource, InstanceStream
 pub use material::{Material};
 pub use object::{PhaseId, PhaseOperation, RenderObject, RenderPhase};
 pub use pipeline::{PipelineDescriptor, ShaderEntry, VertexLayout};
-pub use render::{RenderError, RenderResult, discard, submitted, try_shader};
-pub(crate) use render::{checked, gpu, retain};
+pub use render::{RenderError, RenderResult, discard, submitted};
+pub(crate) use render::{retain, checked};
 pub use sort::{DrawSortKey, SortPolicy};
 
 pub use buffer::write;

@@ -69,9 +69,9 @@ fn schemas_keep_sparse_locations_and_reject_conflicts()
 #[test]
 fn fallible_construction_never_requires_a_default_context()
 {
-    assert!(velum::backend::try_shader(None, "missing GPU", "").is_err());
     let (device, queue) = wgpu::Device::noop(&Default::default());
     let gpu = velum::backend::context::from_raw(device, queue);
+    assert!(velum::backend::shader::from_wgsl(&gpu, Some("invalid shader"), "not valid WGSL").is_err());
     assert!(velum::try_binding_set! {context: &gpu, group: 3, entries: []}.is_ok());
 }
 

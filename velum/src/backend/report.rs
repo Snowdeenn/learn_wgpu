@@ -68,20 +68,17 @@ pub(crate) fn reset()
 pub fn begin()
 {
     reset();
-    let id = super::context::next_id();
+    static NEXT_FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let id = NEXT_FRAME.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     FRAME.with_borrow_mut(|r| r.frame_id = id);
 }
-pub(crate) fn begin_gpu(context: Option<super::context::ContextId>)
+pub(crate) fn begin_gpu(context: &super::context::Context)
 {
     let id        = FRAME.with_borrow(|r| r.frame_id);
     let completed = super::gpu_profiler::begin(context, id);
     FRAME.with_borrow_mut(|r| r.completed_gpu_frames = completed);
 }
 pub fn snapshot() -> FrameReport
-{
-    snapshot_in(None)
-}
-pub fn snapshot_in(_context: Option<super::context::ContextId>) -> FrameReport
 {
     let mut result = FRAME.with_borrow(Clone::clone);
     (

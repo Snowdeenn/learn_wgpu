@@ -11,12 +11,33 @@ use super::{
 };
 use crate::backend::{
     context::Context,
-    sprite::{RenderInstance, Sprite, SpriteInstance},
+    sprite::{Sprite, SpriteInstance},
     texture::TextureResource,
 };
 use super::pipeline;
 use std::collections::BTreeMap;
 use crate::geometry::VertexFormat;
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct RenderInstance {
+    pub color: [f32; 4],
+    pub offset: [f32; 2],
+    pub scale: [f32; 2],
+    pub layer: u32,
+    /// Rotation in radians.
+    pub rotation: f32,
+    pub depth: f32,
+    pub _padding: u32,
+    pub uv_min: [f32; 2],
+    pub uv_max: [f32; 2],
+}
+
+impl super::instances::Instance for RenderInstance {}
+impl super::GpuInstance for RenderInstance
+{
+    fn binding() -> InstanceBinding { Slots::default().instance_binding() }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Slots

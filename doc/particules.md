@@ -23,16 +23,16 @@ description sont partagés : leur état mutable éventuel ne devient pas un éta
 propre à chaque instance.
 
 L'[exemple compilé](examples/particules.rs) construit une explosion avec les
-modules intégrés. Il reçoit une géométrie propriétaire `Arc<Geometry>`, conservée
-par `RenderGeometry` et par chaque instance extraite. La plage à dessiner est
-`Geometry::elements`, sans champ d'indices séparé et sans registre de meshes.
+modules intégrés. Il reçoit un `RenderObject` et un encodeur CPU vers GPU.
+L'objet conserve sa géométrie et son matériau ; sa plage de dessin vient de
+`Geometry::elements`.
 
 ```rust
 use std::sync::Arc;
 use velum::particle::{self, EffectDescription, EmitterSettings, ParticleSystem};
 use velum::particle::modules::*;
 
-// geometry : Arc<Geometry>, créée par l'hôte.
+// object : RenderObject ; encode : Fn(ParticleSample) -> MonFormatGpu.
 let description = Arc::new(EffectDescription {
     emitter: EmitterSettings::once(100),
     init_modules: vec![
@@ -46,7 +46,7 @@ let description = Arc::new(EffectDescription {
         Box::new(IntegratePosition),
     ],
     render_modules: vec![Box::new(
-        RenderGeometry { geometry: geometry.clone() }
+        RenderGeometry { object: object.clone(), encode }
     )],
 });
 let mut system = ParticleSystem::default();
@@ -103,9 +103,9 @@ Tous ces types sont accessibles par `velum::particle::modules::*`.
 | Collision | `PlaneCollision { point, normal, restitution, friction }` : droite en 2D, normale vers le côté autorisé |
 | Courbes | `ColorOverLifetime { start, end }`, `ScaleOverLifetime { start, end }` interpolent des valeurs absolues selon l'âge relatif |
 | Variation de taille | `UpdateScale { rate }` ajoute `rate * dt` |
-| Formes et sprites | `RenderGeometry { geometry }`, `RenderSprite { texture, indices }` |
-| Animation | `RenderAnimatedSprite { texture, indices, layers }` parcourt une plage de couches de texture array pendant la vie |
-| Traînée | `RenderTrail { texture, indices, max_points, width }` produit des segments entre positions successives |
+| Formes et sprites | `RenderGeometry { object, encode }` |
+| Animation | `RenderAnimatedSprite { object, encode, layers }` parcourt une plage de couches de texture array pendant la vie |
+| Traînée | `RenderTrail { object, encode, max_points, width }` produit des segments entre positions successives |
 
 Ordre conseillé : position puis vitesse radiale à l'initialisation ; `UpdateAge`,
 forces, `IntegratePosition`, collision, `IntegrateRotation`, puis courbes dans
@@ -116,22 +116,21 @@ Les anciens `InitPos`, `InitAccel` et `UpdatePos` restent disponibles.
 `UpdatePos` utilise le canal scalaire `accel` comme multiplicateur ; ne pas le
 cumuler avec `IntegratePosition` pour un même déplacement.
 
-Pour afficher la rotation avec les rendus classiques, envelopper le module :
+Les extracteurs construisent un `ParticleSample` CPU (position, taille,
+couleur, rotation et couche), puis appellent `encode(sample)`. Le résultat
+implémente `GpuInstance` et définit son propre format GPU et son binding.
+L'encodeur doit produire le layout attendu par le matériau de `object`.
+`RenderGeometry` et `RenderAnimatedSprite` transmettent la rotation des
+particules ; aucun adaptateur de rotation n'est nécessaire.
 
-```rust
-Box::new(WithRotation(RenderSprite { texture, indices: 0..6 }))
-```
+La plage `layers` de l'animation est exclusive à droite et ne produit rien
+si elle est vide. Elle doit correspondre aux couches attendues par le matériau.
+`RenderTrail` calcule un segment à partir d'une géométrie unitaire centrée,
+orientée selon X. Son historique est limité à `max_points`, supprimé à la mort
+de la particule, et ne progresse pas pendant `prepare()`.
 
-`WithRotation` suppose une instance dessinée par particule ; ne pas envelopper
-`RenderTrail`. `RenderAnimatedSprite` gère déjà la rotation. Sa plage `layers`
-est exclusive à droite, doit rester dans les couches valides et ne produit rien
-si elle est vide. `RenderTrail` attend une texture séparée et un rectangle
-unitaire centré. Son historique est propre à chaque instance, limité à
-`max_points` et supprimé à la mort de la particule ; `prepare()` ne le fait pas
-avancer. Il faut au moins deux points pour un segment.
-
-Les modules de rendu intégrés conservent leurs ressources autonomes (géométrie
-ou texture). Leur durée de vie suit celle des descriptions et sorties préparées.
+Les objets extraits conservent leurs ressources pendant la durée de vie de la
+sortie préparée. Les matériaux et géométries sont partagés par clonage des handles.
 
 ## Créer et gérer un effet via son handle
 
@@ -150,7 +149,7 @@ particle::resume_effect(&fire);
 particle::update_effect(&fire, dt);
 particle::prepare_effect(&fire);
 particle::with_prepared_effect(&fire, |output| {
-    // Utiliser output.geometries() et output.sprites().
+    // output.submit(&mut phase)? ou output.instances::<MonFormatGpu>().
 });
 drop(shared); // fire garde l'effet vivant.
 ```
@@ -290,12 +289,13 @@ particules vivantes pour les updates et le rendu.
 Pour un module d'initialisation, implémenter `write_mask` et `init(view)` ;
 `read_mask` vaut zéro par défaut. Pour un module de rendu, implémenter
 `read_mask` et `prepare(view, output)` ; les canaux sont fournis en lecture.
-L'ajout de nouvelles instances dans `RenderModuleOutput` utilise aujourd'hui
-ses champs privés `geometry` et `sprite`, accessibles depuis les sous-modules de
-`modules`. Les accesseurs publics exposent des slices, sans permettre d’ajouter
-des instances : un nouvel extracteur de rendu nécessite donc encore une
-modification interne. Cette limite ne concerne pas les modules init/update. Un rendu qui demande un historique doit aussi définir
-`trail_capacity()` ; sans cela le moteur n'enregistre pas de positions.
+Un extracteur personnalisé ajoute ses instances avec
+`output.push(ParticleRenderInstance { render: mes_donnees_gpu, object })`.
+La sortie accepte plusieurs formats GPU et préserve l'ordre d'insertion.
+`output.instances::<T>()` et `instances_mut::<T>()` permettent de visiter un
+format précis ; `output.submit(&mut phase)` utilise les bindings de chaque type.
+Les clés de tri sont portées par `object.sort_key`, indépendamment du payload GPU.
+Un rendu qui demande un historique doit aussi définir `trail_capacity()`.
 
 Les traits exigent `Send + Sync` et reçoivent `&self`. Conserver les paramètres
 du module dans la description ; ne pas supposer qu'un champ du module sera

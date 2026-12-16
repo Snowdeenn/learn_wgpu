@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+use crate::backend::context::Context;
 use crate::backend::{BufferRegion, RenderError, RenderResult, VertexLayout};
-use crate::backend::{buffer, context::ContextId, instances::Instance};
+use crate::backend::{buffer, instances::Instance};
 
 /// GPU-transferable application data. `Pod` makes padding and byte-copy rules explicit.
 /// The associated binding is checked against the material's schema/layout at draw time.
@@ -101,23 +102,23 @@ pub struct InstanceStream
 }
 impl InstanceStream
 {
-    pub fn upload<T: GpuInstance>(context: Option<ContextId>, values: &[T]) -> RenderResult<Self>
+    pub fn upload<T: GpuInstance>(context: &Context, values: &[T]) -> RenderResult<Self>
     {
         Self::upload_as(context, values, T::binding())
     }
     /// Allows the application's layout to place instances at different locations.
 
     pub fn upload_as<T: bytemuck::Pod + Send + Sync + 'static>(
-        context: Option<ContextId>,
+        context: &Context,
         values: &[T],
         binding: InstanceBinding,
     ) -> RenderResult<Self>
     {
-        Self::upload_as_in(crate::backend::gpu(context)?.as_ref(), values, binding)
+        Self::upload_as_in(context, values, binding)
     }
 
     pub fn upload_as_in<T: bytemuck::Pod + Send + Sync + 'static>(
-        context: &crate::backend::context::Context,
+        context: &Context,
         values: &[T],
         binding: InstanceBinding,
     ) -> RenderResult<Self>

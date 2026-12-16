@@ -4,7 +4,7 @@
 // See the LICENSE file for details.
 
 use super::Texture;
-use crate::backend::context::{self, Context};
+use crate::{backend::context::Context, core};
 use std::sync::Arc;
 /// Shared ownership of a sprite texture, sampler and atlas metadata. No registry lookup.
 #[derive(Debug, Clone)]
@@ -99,7 +99,7 @@ pub(crate) fn test_asset() -> TextureAsset
     let context = CONTEXT.get_or_init(||
         {
             let (device, queue) = wgpu::Device::noop(&Default::default());
-            context::from_raw(device, queue)
+            crate::backend::context::from_raw(device, queue)
         });
     let texture = super::create(context, &wgpu::TextureDescriptor
         {
@@ -184,7 +184,7 @@ fn own(resource: TextureResource) -> TextureAsset
             {
                 context,
                 resource,
-                key: context::next_id()
+                key: core::next_id()
             })
     }
 }

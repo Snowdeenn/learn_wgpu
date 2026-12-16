@@ -4,6 +4,7 @@
 // See the LICENSE file for details.
 
 use super::*;
+use crate::backend::standard::RenderInstance;
 use crate::particle::{*, modules::*};
 
 fn description() -> Arc<EffectDescription>
@@ -16,8 +17,9 @@ fn description() -> Arc<EffectDescription>
             Box::new(InitVelocity { min: 1.0, max: 1.0 }),
         ],
             update_modules: vec![Box::new(UpdateAge), Box::new(IntegratePosition)],
-            render_modules: vec![Box::new(RenderSprite {
-            texture: crate::backend::texture::test_asset(), indices: 0..6,
+            render_modules: vec![Box::new(RenderGeometry {
+            object: crate::particle::modules::test_object(),
+            encode: crate::particle::modules::test_encode,
         })],
         })
 }
@@ -27,7 +29,7 @@ fn positions(effect: &ParticleEffect) -> Vec<[f32; 2]>
     let mut positions = Vec::new();
     with_prepared_effect(effect, |output|
         {
-            positions.extend(output.sprites().iter().map(|instance| instance.render.offset));
+            positions.extend(output.instances::<RenderInstance>().map(|instance| instance.render.offset));
         });
     positions
 }
@@ -109,7 +111,7 @@ fn collective_simulation_is_isolated_and_does_not_double_update_duplicates()
     update_effects(&mut first, 10.0);
     prepare_effects(&mut first);
     let mut count = 0;
-    for_each_prepared_effect(&mut first, |output| count += output.sprites().len());
+    for_each_prepared_effect(&mut first, |output| count += output.len());
     assert_eq!(count, 2);
     resume_effect(&a);
     update_effects(&mut second, 1.0);
@@ -162,9 +164,9 @@ fn callbacks_can_control_effect_and_nested_visits_skip_borrowed_output()
             pause_effect(&effect);
             assert!(!effect_state(&effect).active);
             with_prepared_effect(&effect, |_| panic!("Output already borrowed"));
-            output.sprite()[0].render.depth = 7.0;
+            output.instances_mut::<RenderInstance>().nth(0).unwrap().render.depth = 7.0;
         });
-    with_prepared_effect(&effect, |output| assert_eq!(output.sprites()[0].render.depth, 7.0));
+    with_prepared_effect(&effect, |output| assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().render.depth, 7.0));
 }
 
 #[test]
@@ -192,7 +194,7 @@ fn newer_preparation_during_visit_is_not_overwritten()
         {
             update_effect(&effect, 0.5);
             prepare_effect(&effect);
-            assert_eq!(output.sprites()[0].render.offset, [0.0; 2]);
+            assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().render.offset, [0.0; 2]);
         });
     assert_eq!(positions(&effect), [[0.5; 2]; 2]);
 }

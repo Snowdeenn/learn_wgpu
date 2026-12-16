@@ -4,6 +4,7 @@
 // See the LICENSE file for details.
 
 use super::*;
+use crate::backend::standard::RenderInstance;
 use crate::particle::data::{ParticleData, ParticleView};
 
 fn init(module: &impl InitModule, data: &mut ParticleData)
@@ -319,46 +320,40 @@ fn animation_selects_layers_and_handles_empty_ranges()
     data.rotation.fill(0.7);
     let mut module = RenderAnimatedSprite
     {
-        texture: crate::backend::texture::test_asset(),
-        indices: 0..6,
+        object: crate::particle::modules::test_object(),
+            encode: crate::particle::modules::test_encode,
         layers:  4..8,
     };
     let output = render(&module, &mut data);
     assert_eq!(
         output
-            .sprite
-            .iter()
+            .instances::<RenderInstance>()
             .map(|s| s.render.layer)
             .collect::<Vec<_>>(),
         [4, 6, 7, 7]
     );
-    for instance in output.sprite
+    for instance in output.instances::<RenderInstance>()
     {
         close(instance.render.rotation, 0.7);
-        let Sprite::Array { layer, .. } = instance.sprite else
-        {
-            panic!("expected array sprite");
-        };
-        assert_eq!(layer, instance.render.layer);
     }
     module.layers = 4..4;
-    assert!(render(&module, &mut data).sprite.is_empty());
+    assert!(render(&module, &mut data).is_empty());
 }
 
 #[test]
-fn rotation_adapter_preserves_existing_sprite_output_except_angle()
+fn geometry_encoder_receives_particle_rotation()
 {
     let mut data = ParticleData::new(1);
     data.rotation[0] = 1.2;
     data.pos[0]      = [10.0, 20.0];
-    let module = WithRotation(RenderSprite
+    let module = RenderGeometry
         {
-            texture: crate::backend::texture::test_asset(),
-            indices: 0..6,
-        });
+            object: crate::particle::modules::test_object(),
+            encode: crate::particle::modules::test_encode,
+        };
     let output = render(&module, &mut data);
-    assert_eq!(output.sprite[0].render.offset, [10.0, 20.0]);
-    close(output.sprite[0].render.rotation, 1.2);
+    assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().render.offset, [10.0, 20.0]);
+    close(output.instances::<RenderInstance>().nth(0).unwrap().render.rotation, 1.2);
 }
 
 #[test]
@@ -368,20 +363,20 @@ fn trail_uses_recent_segments_with_correct_midpoint_length_and_angle()
     data.trail[0].extend([[0.0, 0.0], [3.0, 0.0], [3.0, 4.0]]);
     let module = RenderTrail
     {
-        texture:    crate::backend::texture::test_asset(),
-        indices:    0..6,
+        object: crate::particle::modules::test_object(),
+            encode: crate::particle::modules::test_encode,
         max_points: 2,
         width:      0.5,
     };
     let output = render(&module, &mut data);
-    assert_eq!(output.sprite.len(), 1);
-    assert_eq!(output.sprite[0].render.offset, [3.0, 2.0]);
-    assert_eq!(output.sprite[0].render.scale, [4.0, 0.5]);
+    assert_eq!(output.len(), 1);
+    assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().render.offset, [3.0, 2.0]);
+    assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().render.scale, [4.0, 0.5]);
     close(
-        output.sprite[0].render.rotation,
+        output.instances::<RenderInstance>().nth(0).unwrap().render.rotation,
         std::f32::consts::FRAC_PI_2,
     );
-    assert_eq!(render(&module, &mut data).sprite.len(), 1);
+    assert_eq!(render(&module, &mut data).len(), 1);
     assert_eq!(data.trail[0].len(), 3);
 }
 
@@ -455,4 +450,133 @@ fn particle_shaders_validate_and_keep_the_instance_layout()
             }
         }
     }
+}
+
+#[test]
+fn extracted_objects_keep_material_geometry_and_sorting_when_submitted()
+{
+    use crate::backend::{PhaseId, RenderPhase, SortPolicy};
+    let mut data = ParticleData::new(2);
+    data.pos.copy_from_slice(&[[1.0, 2.0], [3.0, 4.0]]);
+    let mut first = test_object();
+    first.sort_key.draw_order = 12;
+    first.sort_key.depth = 2.0;
+    let second = test_object();
+    let mut output = render(&RenderGeometry { object: first.clone(), encode: test_encode }, &mut data);
+    output.instances_mut::<RenderInstance>().nth(0).unwrap().object.sort_key.depth = 5.0;
+    output.instances_mut::<RenderInstance>().nth(1).unwrap().object = second.clone();
+    let binding = crate::backend::standard::Slots::default().instance_binding();
+    let mut phase = RenderPhase::new(PhaseId::TRANSPARENT, SortPolicy::PreserveOrder);
+    output.submit(&mut phase).unwrap();
+    let objects = phase.objects();
+    assert_eq!(objects.len(), 2);
+    for (index, template) in [&first, &second].into_iter().enumerate() {
+        let object = &objects[index];
+        assert!(std::sync::Arc::ptr_eq(&object.geometry, &template.geometry));
+        assert!(object.material.same_material(&template.material));
+        assert_eq!(object.phase, PhaseId::TRANSPARENT);
+        assert_eq!(object.instances, index as u32..index as u32 + 1);
+        assert_eq!(object.instance_stream.as_ref().unwrap().binding(), &binding);
+    }
+    assert_eq!(objects[0].sort_key.draw_order, 12);
+    assert_eq!(objects[0].sort_key.depth, 5.0);
+    assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().object.sort_key.depth, 5.0);
+    assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().render.offset, [1.0, 2.0]);
+}
+
+#[test]
+fn custom_gpu_payloads_keep_their_layout_binding_and_insertion_order()
+{
+    use crate::backend::{GpuInstance, InstanceBinding, PhaseId, RenderPhase, SortPolicy};
+    use crate::backend::instances::Instance;
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct Position { xy: [f32; 2] }
+    impl Instance for Position {}
+    impl GpuInstance for Position {
+        fn binding() -> InstanceBinding { InstanceBinding::Storage { group: 3, binding: 2 } }
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct Tint { rgba: [f32; 4] }
+    impl Instance for Tint {}
+    impl GpuInstance for Tint {
+        fn binding() -> InstanceBinding { InstanceBinding::Storage { group: 4, binding: 0 } }
+    }
+    let mut output = RenderModuleOutput::default();
+    let template = test_object();
+    for (depth, position) in [(1.0, [1.0, 2.0]), (2.0, [3.0, 4.0])] {
+        let mut object = template.clone();
+        object.sort_key.depth = depth;
+        output.push(ParticleRenderInstance { render: Position { xy: position }, object });
+    }
+    let mut object = template.clone();
+    object.sort_key.depth = 3.0;
+    output.push(ParticleRenderInstance { render: Tint { rgba: [0.5; 4] }, object });
+    let mut object = template.clone();
+    object.sort_key.depth = 4.0;
+    output.push(ParticleRenderInstance { render: Position { xy: [5.0, 6.0] }, object });
+    assert_eq!(output.len(), 4);
+    assert_eq!(output.instances::<Position>().map(|i| i.render.xy).collect::<Vec<_>>(),
+        [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]);
+    assert_eq!(output.instances::<Tint>().count(), 1);
+    let mut phase = RenderPhase::new(PhaseId::TRANSPARENT, SortPolicy::PreserveOrder);
+    output.submit(&mut phase).unwrap();
+    assert_eq!(phase.objects().iter().map(|o| o.sort_key.depth).collect::<Vec<_>>(), [1.0, 2.0, 3.0, 4.0]);
+    for (index, object) in phase.objects().iter().enumerate() {
+        let stream = object.instance_stream.as_ref().unwrap();
+        let (stride, binding) = if index == 2 { (16, Tint::binding()) } else { (8, Position::binding()) };
+        assert_eq!(stream.stride, stride);
+        assert_eq!(stream.binding(), &binding);
+    }
+    assert_eq!(phase.objects()[0].instances, 0..1);
+    assert_eq!(phase.objects()[1].instances, 1..2);
+    assert_eq!(phase.objects()[3].instances, 0..1);
+    output.clear();
+    assert!(output.is_empty());
+    assert_eq!(output.instances::<Position>().count(), 0);
+}
+
+#[test]
+fn builtin_extractors_encode_custom_gpu_data_without_the_standard_layout()
+{
+    use crate::backend::{GpuInstance, InstanceBinding};
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct Compact { values: [f32; 2] }
+    impl crate::backend::instances::Instance for Compact {}
+    impl GpuInstance for Compact {
+        fn binding() -> InstanceBinding { InstanceBinding::Storage { group: 3, binding: 1 } }
+    }
+    let mut data = ParticleData::new(1);
+    data.pos[0] = [10.0, 20.0];
+    data.rotation[0] = 0.75;
+    data.curr_lifetime[0] = 0.5;
+    data.lifetime[0] = 1.0;
+    data.trail[0].extend([[0.0, 0.0], [3.0, 4.0]]);
+    let bias = 2.0;
+    let geometry = RenderGeometry {
+        object: test_object(),
+        encode: move |sample: ParticleSample| Compact { values: [sample.position[0] + bias, sample.rotation] },
+    };
+    let output = render(&geometry, &mut data);
+    assert_eq!(output.instances::<Compact>().next().unwrap().render.values, [12.0, 0.75]);
+    assert_eq!(output.instances::<RenderInstance>().count(), 0);
+
+    let animation = RenderAnimatedSprite {
+        object: test_object(), layers: 4..8,
+        encode: |sample: ParticleSample| Compact { values: [sample.layer as f32, sample.rotation] },
+    };
+    let output = render(&animation, &mut data);
+    assert_eq!(output.instances::<Compact>().next().unwrap().render.values, [6.0, 0.75]);
+
+    let trail = RenderTrail {
+        object: test_object(), max_points: 2, width: 0.5,
+        encode: |sample: ParticleSample| Compact { values: [sample.scale[0], sample.rotation] },
+    };
+    let output = render(&trail, &mut data);
+    let values = output.instances::<Compact>().next().unwrap().render.values;
+    close(values[0], 5.0);
+    close(values[1], 4.0_f32.atan2(3.0));
+    assert_eq!(std::mem::size_of::<Compact>(), 8);
 }

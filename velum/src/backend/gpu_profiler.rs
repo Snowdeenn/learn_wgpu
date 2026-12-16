@@ -4,7 +4,8 @@
 // See the LICENSE file for details.
 
 //! Asynchronous, frame-associated GPU timestamps. Enabled in debug builds when supported.
-use super::context::{Context, ContextId};
+//! Each recording retains its explicit GPU context until readback completes.
+use super::context::Context;
 use std::sync::{Arc, Mutex, OnceLock};
 
 const QUERY_COUNT:        u32   = 128;
@@ -68,7 +69,7 @@ impl Block
 struct Recording
 {
     frame_id: u64,
-    context:  Arc<Context>,
+    context:  Context,
     blocks:   Vec<Block>,
 }
 struct Pending
@@ -82,7 +83,7 @@ struct Profiler
     recording:    Option<Recording>,
     pending:      Vec<Pending>,
     free:         Vec<Block>,
-    pool_context: Option<Option<ContextId>>,
+    pool_context: Option<Context>,
 }
 // GPU handles must not be dropped by TLS destructors: wgpu itself uses TLS
 // during resource destruction. Keep per-thread state in a process-owned registry.
@@ -171,15 +172,15 @@ pub fn reserve(label: &str) -> Option<TimestampPair>
         })
 }
 
-pub(crate) fn begin(context_id: Option<ContextId>, frame_id: u64) -> Vec<GpuFrameTiming>
+pub(crate) fn begin(context: &Context, frame_id: u64) -> Vec<GpuFrameTiming>
 {
     PROFILER.with_borrow_mut(|p|
         {
             p.recording = None;
-            if p.pool_context != Some(context_id)
+            if !p.pool_context.as_ref().is_some_and(|pool| pool.same_device(context))
             {
                 p.free.clear();
-                p.pool_context = Some(context_id);
+                p.pool_context = Some(context.clone());
             }
             let mut ready = Vec::new();
             let mut index = 0;
@@ -227,8 +228,7 @@ pub(crate) fn begin(context_id: Option<ContextId>, frame_id: u64) -> Vec<GpuFram
                     }
                     block.labels.clear();
                     // Resources from a different device must never enter this context's pool.
-                    if super::context::try_context(context_id)
-                        .is_some_and(|context| Arc::ptr_eq(&pending.recording.context, &context))
+                    if pending.recording.context.same_device(context)
                     {
                         p.free.push(block);
                     }
@@ -248,22 +248,14 @@ pub(crate) fn begin(context_id: Option<ContextId>, frame_id: u64) -> Vec<GpuFram
             }
             if cfg!(debug_assertions)
                 && p.pending.len() < MAX_PENDING_FRAMES
+                && context.device.features().contains(wgpu::Features::TIMESTAMP_QUERY)
             {
-                if let Some(context) = super::context::try_context(context_id)
-                {
-                    if context
-                        .device
-                        .features()
-                        .contains(wgpu::Features::TIMESTAMP_QUERY)
+                p.recording = Some(Recording
                     {
-                        p.recording = Some(Recording
-                            {
-                                frame_id,
-                                context,
-                                blocks: Vec::new(),
-                            });
-                    }
-                }
+                        frame_id,
+                        context: context.clone(),
+                        blocks: Vec::new(),
+                    });
             }
             ready
         })
@@ -349,9 +341,8 @@ mod tests
             ..Default::default()
         }))
         .unwrap();
-        let owner = super::super::context::register(device.clone(), queue.clone());
-        let context = Some(owner.id());
-        assert!(begin(context, 42).is_empty());
+        let context = super::super::context::from_raw(device.clone(), queue.clone());
+        assert!(begin(&context, 42).is_empty());
         let mut encoder = device.create_command_encoder(&Default::default());
         for index in 0..64 {
             let pair = reserve(&format!("pass {index}")).unwrap();
@@ -390,7 +381,7 @@ mod tests
                 timeout: Some(std::time::Duration::from_secs(10)),
             })
             .unwrap();
-        let ready = begin(context, 43);
+        let ready = begin(&context, 43);
         assert_eq!(ready.len(), 1);
         assert_eq!(ready[0].frame_id, 42);
         assert_eq!(ready[0].passes.len(), 65);

@@ -57,51 +57,16 @@ crate::define_render_operation! {
 crate::define_render_operation! {
     Particle {
         system: crate::api::scene::RenderDataId<particle::ParticleSystem>,
-        pipelines: ScenePipelines,
-        geometry: std::sync::Arc<backend::Geometry>,
-        mesh_material: backend::Material,
-        sprite_materials: std::collections::HashMap<backend::texture::TextureAsset, backend::Material>,
         phase: RenderPhase,
     }
 
     execute(this, pass, frame) {
         let system = frame.require_mut(this.system)?;
         this.phase.clear();
-        let binding = standard::Slots::default().instance_binding();
         let mut result = Ok(());
-        particle::for_each_prepared_effect(system, |instances| {
+        particle::for_each_prepared_effect(system, |output| {
             if result.is_ok() {
-                result = backend::instances::submit_with(instances.geometry(), binding.clone(), &mut this.phase, |instance| {
-                    let mut object = backend::RenderObject::new(instance.geometry.clone(), this.mesh_material.clone());
-                    object.sort_key.depth = instance.render.depth;
-                    Ok(object)
-                });
-            }
-        });
-        result?;
-        let mut result = Ok(());
-        particle::for_each_prepared_effect(system, |instances| {
-            if result.is_ok() {
-                result = standard::submit_sprites(
-                    instances.sprite(), this.geometry.clone(), binding.clone(), &mut this.phase,
-                    |sprite| {
-                        let texture = match sprite {
-                            Sprite::Separate { texture, .. } | Sprite::Array { texture, .. }
-                            | Sprite::Animated { texture, .. } | Sprite::Atlas { texture, .. } => texture,
-                        };
-                        if let Some(material) = this.sprite_materials.get(texture) { return Ok(material.clone()); }
-                        let pipeline = match texture.resource() {
-                            backend::texture::TextureResource::Array(_) => this.pipelines.texture_array.clone(),
-                            _ => this.pipelines.texture.clone(),
-                        };
-                        let material = standard::try_sprite_material(pipeline, texture.clone(), standard::Slots::default())?;
-                        let mut bindings = material.bindings().to_vec();
-                        bindings.push(this.pipelines.camera.clone());
-                        let material = backend::material::create(material.pipeline().clone(), bindings)?;
-                        this.sprite_materials.insert(texture.clone(), material.clone());
-                        Ok(material)
-                    },
-                );
+                result = output.submit(&mut this.phase);
             }
         });
         result?;

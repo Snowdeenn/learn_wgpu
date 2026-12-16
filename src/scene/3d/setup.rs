@@ -340,7 +340,7 @@ mod tests {
     fn scene_3d_uses_explicit_context_for_setup_and_render() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-        let context = context::Context::new(&adapter).unwrap();
+        let context = pollster::block_on(context::create(&adapter, &Default::default())).unwrap();
         let mut velum = velum::Velum::new();
         let mut resources = Resources::new();
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;

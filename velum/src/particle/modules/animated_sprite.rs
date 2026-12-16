@@ -6,22 +6,24 @@
 use std::ops::Range;
 
 use super::over_lifetime::normalized_age;
-use super::{ParticleMask, ParticleSpriteInstance, RenderModule, RenderModuleOutput};
-use crate::backend::{RenderInstance, Sprite, texture::TextureAsset};
+use super::{ParticleMask, ParticleSample, ParticleRenderInstance, RenderModule, RenderModuleOutput};
+use crate::backend::{GpuInstance, RenderObject};
 use crate::particle::data::{Access, ParticleView};
 
 #[allow(
     dead_code,
     reason = "API du moteur conservee pour les autres scenes et modules."
 )]
-pub struct RenderAnimatedSprite
+/// Animates the layer attribute over particle lifetime.
+/// The supplied material must sample a texture array containing `layers`.
+pub struct RenderAnimatedSprite<F>
 {
-    pub texture: TextureAsset,
-    pub indices: Range<u32>,
+    pub object: RenderObject,
+    pub encode: F,
     pub layers:  Range<u32>,
 }
 
-impl RenderModule for RenderAnimatedSprite
+impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for RenderAnimatedSprite<F>
 {
     fn read_mask(&self) -> u32
     {
@@ -63,35 +65,18 @@ impl RenderModule for RenderAnimatedSprite
         {
             unreachable!("animated sprite attributes are required");
         };
-        output.sprite.reserve(positions.len());
         for i in 0..positions.len()
         {
             let progress = normalized_age(ages[i], lifetimes[i]);
             let frame    = ((progress * frame_count as f32) as u32).min(frame_count - 1);
             let layer    = self.layers.start + frame;
-            output
-                .sprite
-                .push(ParticleSpriteInstance
+            output.push(ParticleRenderInstance
                 {
-                    render: RenderInstance
-                    {
-                        color:  colors[i],
-                        offset: positions[i],
-                        scale:  scales[i],
-                        layer,
-                        rotation: rotations[i],
-                        depth:    0.0,
-                        // JSP
-                        _padding: 0,
-                        uv_min:   [0.0; 2],
-                        uv_max:   [1.0; 2],
-                    },
-                    sprite: Sprite::Array
-                    {
-                        texture: self.texture.clone(),
-                        layer,
-                        indices: self.indices.clone(),
-                    },
+                    render: (self.encode)(ParticleSample {
+                        position: positions[i], scale: scales[i], color: colors[i],
+                        rotation: rotations[i], layer,
+                    }),
+                    object: self.object.clone(),
                 });
         }
     }

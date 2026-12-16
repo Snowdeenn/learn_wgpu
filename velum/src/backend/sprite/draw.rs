@@ -11,9 +11,13 @@ use crate::backend::{
     bindings::{self, BindingResource, ResolvedGroup},
 };
 
-fn resolve_bindings<T: SpriteInstance>(texture: &TextureAsset, inst: &T,) -> Result<ResolvedGroup, InstanceError>
+fn resolve_bindings<T: SpriteInstance>(
+    allocator: &crate::backend::buffer::BufferAllocator,
+    texture: &TextureAsset,
+    inst: &T
+) -> Result<ResolvedGroup, InstanceError>
 {
-    if !texture.context().same_device(&crate::backend::context::context(None))
+    if !texture.context().same_device(allocator.context())
     {
         return Err(InstanceError::DeviceMismatch);
     }
@@ -58,6 +62,7 @@ fn resolve_bindings<T: SpriteInstance>(texture: &TextureAsset, inst: &T,) -> Res
 }
 
 pub fn draw<T: SpriteInstance>(
+    allocator: &crate::backend::buffer::BufferAllocator,
     instances: &mut [T],
     batch: &Batch,
     pass: &mut wgpu::RenderPass<'_>,
@@ -70,14 +75,14 @@ pub fn draw<T: SpriteInstance>(
     {
         return Ok(());
     };
-    let texture_bindings = resolve_bindings(&batch.resource, inst)?;
+    let texture_bindings = resolve_bindings(allocator, &batch.resource, inst)?;
     pass.set_bind_group(texture_bindings.index, &texture_bindings.group, &texture_bindings.offsets);
     crate::backend::retain(texture_bindings._resources);
     crate::backend::metrics::batch();
     for range in cache::chunk_ranges(batch.range.clone())
     {
         let count = range.end - range.start;
-        let group = cache::prepare(instances, range)?;
+        let group = cache::prepare(allocator, instances, range)?;
         pass.set_bind_group(0, &group, &[]);
         crate::backend::metrics::draw();
         crate::backend::report::record_instances(count as u64);
@@ -87,13 +92,17 @@ pub fn draw<T: SpriteInstance>(
 }
 
 #[allow(dead_code, reason = "Public drawing API")]
-pub fn draw_all<T: SpriteInstance>(instances: &mut [T], pass: &mut wgpu::RenderPass<'_>,) -> Result<(), InstanceError>
+pub fn draw_all<T: SpriteInstance>(
+    allocator: &crate::backend::buffer::BufferAllocator,
+    instances: &mut [T],
+    pass: &mut wgpu::RenderPass<'_>,
+) -> Result<(), InstanceError>
 {
     let end = u32::try_from(instances.len())
         .map_err(|_| InstanceError::BatchTooLarge)?;
     for batch in backend::batch(instances, 0..end)
     {
-        draw(instances, &batch, pass)?;
+        draw(allocator, instances, &batch, pass)?;
     }
     Ok(())
 }

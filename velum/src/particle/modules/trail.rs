@@ -3,25 +3,25 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use std::ops::Range;
-
-use super::{ParticleMask, ParticleSpriteInstance, RenderModule, RenderModuleOutput};
-use crate::backend::{RenderInstance, Sprite, texture::TextureAsset};
+use super::{ParticleMask, ParticleSample, ParticleRenderInstance, RenderModule, RenderModuleOutput};
+use crate::backend::{GpuInstance, RenderObject};
 use crate::particle::data::{Access, ParticleView};
 
 #[allow(
     dead_code,
     reason = "API du moteur conservee pour les autres scenes et modules."
 )]
-pub struct RenderTrail
+/// Extracts one geometry instance per trail segment.
+/// The object geometry should be centered and have unit length along its X axis.
+pub struct RenderTrail<F>
 {
-    pub texture:    TextureAsset,
-    pub indices:    Range<u32>,
+    pub object: RenderObject,
+    pub encode: F,
     pub max_points: usize,
     pub width:      f32,
 }
 
-impl RenderModule for RenderTrail
+impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for RenderTrail<F>
 {
     fn trail_capacity(&self) -> usize
     {
@@ -60,28 +60,14 @@ impl RenderModule for RenderTrail
                 {
                     continue;
                 }
-                output
-                    .sprite
-                    .push(ParticleSpriteInstance
+                output.push(ParticleRenderInstance
                     {
-                        render: RenderInstance
-                        {
-                            color,
-                            offset:   [a[0] + delta[0] * 0.5, a[1] + delta[1] * 0.5],
-                            scale:    [length, self.width],
-                            layer:    0,
-                            rotation: delta[1].atan2(delta[0]),
-                            depth:    0.0,
-                            // JSP
-                            _padding: 0,
-                            uv_min:   [0.0; 2],
-                            uv_max:   [1.0; 2],
-                        },
-                        sprite: Sprite::Separate
-                        {
-                            texture: self.texture.clone(),
-                            indices: self.indices.clone(),
-                        },
+                        render: (self.encode)(ParticleSample {
+                        position: [a[0] + delta[0] * 0.5, a[1] + delta[1] * 0.5],
+                            scale: [length, self.width], color,
+                            rotation: delta[1].atan2(delta[0]), layer: 0,
+                    }),
+                    object: self.object.clone(),
                     });
             }
         }

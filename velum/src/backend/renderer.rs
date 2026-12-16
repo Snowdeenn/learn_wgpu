@@ -323,7 +323,7 @@ impl Renderer
             });
 
         super::report::begin();
-        super::report::begin_gpu(None);
+        super::report::begin_gpu(&self.context);
         Ok(Some(Frame
                 {
                     context: &self.context,
@@ -383,7 +383,7 @@ impl OffscreenFrame
                 label: Some("Velum offscreen frame"),
             });
         super::report::begin();
-        super::report::begin_gpu(None);
+        super::report::begin_gpu(&context);
         Ok(Self
             {
                 context,
@@ -412,7 +412,7 @@ impl OffscreenFrame
         super::instances::submitted();
         super::text::submitted();
         super::report::submitted();
-        super::report::snapshot_in(None)
+        super::report::snapshot()
     }
 }
 

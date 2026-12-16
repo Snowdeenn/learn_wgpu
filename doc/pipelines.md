@@ -94,7 +94,7 @@ Le compute conserve ses types et macros dédiés.
 ```rust
 use velum::backend::buffer;
 
-let context = context::context(None);
+let context = pollster::block_on(context::create(&adapter, &Default::default()))?;
 let allocator = buffer::BufferAllocator::new(&context);
 let camera = buffer::uniform::<[f32; 4]>(&allocator, 1)?;
 let (layout, group) = velum::try_bind_group! {

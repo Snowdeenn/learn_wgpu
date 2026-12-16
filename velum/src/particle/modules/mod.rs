@@ -16,11 +16,9 @@
 
 use crate::backend::instances::Instance;
 use crate::particle::data::ParticleView;
-use std::sync::Arc;
 use rand::distr::Distribution;
 
-use crate::backend::{Geometry, InstanceSource, InstanceBinding};
-use crate::backend::{RenderInstance, Sprite, SpriteInstance};
+use crate::backend::{GpuInstance, InstanceSource, InstanceBinding, RenderObject, RenderPhase, RenderResult};
 
 mod accel;
 mod animated_sprite;
@@ -150,76 +148,131 @@ impl<M: RenderModule, H: crate::ResourceHandle + Send + Sync> RenderModule
     }
 }
 
-pub struct ParticleSpriteInstance
+/// CPU attributes extracted for one drawable particle or trail segment.
+/// This is input to an application's encoder, not a GPU buffer layout.
+#[derive(Clone, Copy, Debug)]
+pub struct ParticleSample
 {
-    pub render: RenderInstance,
-    pub sprite: Sprite,
+    pub position: [f32; 2],
+    pub scale: [f32; 2],
+    pub color: [f32; 4],
+    pub rotation: f32,
+    pub layer: u32,
 }
 
-impl Instance for ParticleSpriteInstance
+/// A particle's shader-specific GPU payload and owned render description.
+#[derive(Clone)]
+pub struct ParticleRenderInstance<T>
+{
+    pub render: T,
+    pub object: RenderObject,
+}
+impl<T: GpuInstance> Instance for ParticleRenderInstance<T>
 {
 }
-
-impl SpriteInstance for ParticleSpriteInstance
+impl<T: GpuInstance> InstanceSource for ParticleRenderInstance<T>
 {
-    fn render_instance(&self) -> RenderInstance
+    type Gpu = T;
+    fn gpu_data(&self) -> T
     {
         self.render
     }
-
-    fn sprite(&self) -> &Sprite
+    fn binding() -> InstanceBinding
     {
-        &self.sprite
-    }
-
-    fn sprite_mut(&mut self) -> &mut Sprite
-    {
-        &mut self.sprite
+        T::binding()
     }
 }
 
-pub struct ParticleGeometryInstance {
-    pub geometry: Arc<Geometry>,
-    pub render: RenderInstance,
+trait ParticleBatch: Send + Sync
+{
+    fn as_any(&self) -> &dyn std::any::Any;
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any;
+    fn len(&self) -> usize;
+    fn submit(&self, phase: &mut RenderPhase) -> RenderResult<()>;
 }
-impl Instance for ParticleGeometryInstance {}
-impl InstanceSource for ParticleGeometryInstance {
-    type Gpu = RenderInstance;
-    fn gpu_data(&self) -> Self::Gpu { self.render }
-    fn binding() -> InstanceBinding { crate::backend::standard::Slots::default().instance_binding() }
+struct TypedParticleBatch<T: GpuInstance>(Vec<ParticleRenderInstance<T>>);
+impl<T: GpuInstance> ParticleBatch for TypedParticleBatch<T>
+{
+    fn as_any(&self) -> &dyn std::any::Any
+    {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any
+    {
+        self
+    }
+    fn len(&self) -> usize
+    {
+        self.0.len()
+    }
+    fn submit(&self, phase: &mut RenderPhase) -> RenderResult<()>
+    {
+        crate::backend::instances::submit_with(&self.0, T::binding(), phase,
+            |instance| Ok(instance.object.clone()))
+    }
 }
 
+/// Ordered batches of independently typed GPU payloads. No standard shader layout is imposed.
 #[derive(Default)]
 pub struct RenderModuleOutput
 {
-    sprite: Vec<ParticleSpriteInstance>,
-    geometry: Vec<ParticleGeometryInstance>,
+    batches: Vec<Box<dyn ParticleBatch>>,
 }
-
 impl RenderModuleOutput
 {
-    pub fn sprites(&self) -> &[ParticleSpriteInstance]
+    pub fn len(&self) -> usize
     {
-        &self.sprite
+        self.batches.iter().map(|batch| batch.len()).sum()
     }
-    pub fn geometries(&self) -> &[ParticleGeometryInstance]
+    pub fn is_empty(&self) -> bool
     {
-        &self.geometry
+        self.len() == 0
+    }
+    pub fn instances<T: GpuInstance>(&self) -> impl Iterator<Item = &ParticleRenderInstance<T>>
+    {
+        self
+            .batches
+            .iter()
+            .filter_map(|batch| batch.as_any().downcast_ref::<TypedParticleBatch<T>>())
+            .flat_map(|batch| batch.0.iter())
+    }
+    pub fn instances_mut<T: GpuInstance>(&mut self) -> impl Iterator<Item = &mut ParticleRenderInstance<T>>
+    {
+        self
+            .batches
+            .iter_mut()
+            .filter_map(|batch| batch.as_any_mut().downcast_mut::<TypedParticleBatch<T>>())
+            .flat_map(|batch| batch.0.iter_mut())
+    }
+    /// Adjacent payloads of the same type share an upload batch; insertion order is preserved.
+
+    pub fn push<T: GpuInstance>(&mut self, instance: ParticleRenderInstance<T>)
+    {
+        if let Some(batch) = self
+            .batches
+            .last_mut()
+            .and_then(|batch| batch.as_any_mut().downcast_mut::<TypedParticleBatch<T>>())
+        {
+            batch.0.push(instance);
+        }
+        else
+        {
+            self.batches.push(Box::new(TypedParticleBatch(vec![instance])));
+        }
     }
     pub fn clear(&mut self)
     {
-        self.geometry.clear();
-        self.sprite.clear();
+        self.batches.clear();
     }
+    /// Each payload type supplies its own instance binding; sorting belongs to its object.
 
-    pub fn sprite(&mut self) -> &mut [ParticleSpriteInstance]
+    pub fn submit(&self, phase: &mut RenderPhase) -> RenderResult<()>
     {
-        &mut self.sprite
-    }
-
-    pub fn geometry(&mut self) -> &mut [ParticleGeometryInstance]
-    {
-        &mut self.geometry
+        for batch in &self.batches
+        {
+            batch.submit(phase)?;
+        }
+        Ok(())
     }
 }
 
@@ -245,4 +298,33 @@ pub(super) fn sample_uniform(min: f32, max: f32) -> f32
     rand::distr::Uniform::new_inclusive(min, max)
         .unwrap()
         .sample(&mut rng)
+}
+
+#[cfg(test)]
+pub(crate) fn test_object() -> RenderObject
+{
+    use crate::backend::{self, Geometry, standard};
+    static CONTEXT: std::sync::OnceLock<backend::context::Context> = std::sync::OnceLock::new();
+    let context = CONTEXT.get_or_init(||
+        {
+            let (device, queue) = wgpu::Device::noop(&Default::default());
+            backend::context::from_raw(device, queue)
+        });
+    let pipeline = standard::try_context(
+        context, wgpu::TextureFormat::Rgba8Unorm,
+        standard::Slots::default(), None, None, None,
+    )
+        .unwrap();
+    let material = backend::material::create(pipeline, vec![]).unwrap();
+    RenderObject::new(std::sync::Arc::new(Geometry::generated(0..3)), material)
+}
+
+#[cfg(test)]
+pub(crate) fn test_encode(sample: ParticleSample) -> crate::backend::standard::RenderInstance
+{
+    crate::backend::standard::RenderInstance {
+        color: sample.color, offset: sample.position, scale: sample.scale,
+        rotation: sample.rotation, layer: sample.layer, depth: 0.0,
+        _padding: 0, uv_min: [0.0; 2], uv_max: [1.0; 2],
+    }
 }

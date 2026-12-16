@@ -1,11 +1,13 @@
 //! Construction sans initialisation GPU ; la géométrie est fournie par l'hôte.
 use std::sync::Arc;
 
-use velum::backend::Geometry;
+use velum::backend::{GpuInstance, RenderObject};
 use velum::particle::{self, EffectDescription, ParticleEffect, ParticleSystem, EmitterSettings};
 use velum::particle::modules::*;
 
-pub fn explosion(geometry: Arc<Geometry>) -> Arc<EffectDescription>
+pub fn explosion<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync + 'static>(
+    object: RenderObject, encode: F,
+) -> Arc<EffectDescription>
 {
     Arc::new(EffectDescription
         {
@@ -27,7 +29,7 @@ pub fn explosion(geometry: Arc<Geometry>) -> Arc<EffectDescription>
             Box::new(IntegratePosition),
             Box::new(ScaleOverLifetime { start: [3.0; 2], end: [0.0; 2] }),
         ],
-            render_modules: vec![Box::new(RenderGeometry { geometry })],
+            render_modules: vec![Box::new(RenderGeometry { object, encode })],
         })
 }
 
@@ -56,6 +58,6 @@ pub fn local_step(description: Arc<EffectDescription>, dt: f32) -> usize
     particle::update_effect(&effect, dt);
     particle::prepare_effect(&effect);
     let mut count = 0;
-    particle::with_prepared_effect(&effect, |output| count = output.geometries().len());
+    particle::with_prepared_effect(&effect, |output| count = output.len());
     count
 }

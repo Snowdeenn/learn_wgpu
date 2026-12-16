@@ -34,9 +34,8 @@ dans les guides.
 
 ## Backend GPU
 
-- `context::{Context, ContextId, InitError, init, create, remove, context, device,
-  queue, texture_storage, next_id}` : accès global/default et contextes identifiés.
-  next_id est un utilitaire d'identité, pas un constructeur de ressource GPU.
+- `context::{Context, InitError, init, create, from_raw}` : connexions GPU explicites.
+  `Context::device`, `queue`, `same_device` donnent accès aux handles et à leur compatibilité.
 - `renderer::{Renderer, RendererInitError, Frame}` : new, resize, begin_frame ;
   execute, size_in_pixels, render_parts, finish. render est déprécié.
 - `buffer::{Buffer, BufferAllocator, BufferRegion, BufferKind, BindableBufferKind, AllocError,
@@ -54,8 +53,8 @@ dans les guides.
   create_target produit un handle autonome clonable ; resize remplace sa texture.
 - `depth::{DepthTarget, FORMAT, opaque_state, depth_from_ground_y}`.
 - `bindings::{BindingSet, BindingResource, BindingUse, create, resolve_group}`.
-  Les sets poss�dent leur contexte et leurs ressources ; leurs clones partagent
-  les mises � jour via `replace_entries`, sans registre global.
+  Les sets poss�dent leur contexte et leurs ressources ; leurs clones partagent
+  les mises � jour via `replace_entries`, sans registre global.
 - `texture::{Texture, TextureView, TextureArray, TextureAtlas, AtlasRegionHandle,
   TextureAsset, TextureBuilder, LoadOptions, Mipmaps, ColorSpace, create, view,
   load, load_with, load_array, load_array_with, load_atlas, load_atlas_with,

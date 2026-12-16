@@ -23,7 +23,7 @@ use crate::{
         modules::{
             ColorOverLifetime, ConeVelocity, Drag, Gravity, InitAngularVelocity, InitPosition,
             InitRotation, IntegratePosition, IntegrateRotation, NoiseForce, PositionShape,
-            RandomLifetime, RenderGeometry, ScaleOverLifetime, SpawnRegion, UpdateAge, WithRotation,
+            RandomLifetime, RenderGeometry, ScaleOverLifetime, SpawnRegion, UpdateAge,
         },
     },
 };
@@ -434,14 +434,12 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     };
 
     let particles = data.insert(particle::ParticleSystem::default());
+    let particle_material = backend::material::create(particle_pipelines.mesh.clone(), vec![camera.clone()])
+        .expect("Valid particle material");
     let particle_op = ParticleOperation
     {
         system: particles,
-        mesh_material: backend::material::create(particle_pipelines.mesh.clone(), vec![camera.clone()]).expect("Valid particle material"),
-        sprite_materials: std::collections::HashMap::new(),
         phase: backend::RenderPhase::new(backend::PhaseId::TRANSPARENT, backend::SortPolicy::PreserveOrder),
-        pipelines: particle_pipelines,
-        geometry:  geometry.clone(),
     };
 
     let composition_op = CompositionOperation
@@ -595,9 +593,10 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
                     end: [0.75, 0.9, 1.0, 0.0],
                 }),
             ],
-                render_modules: vec![Box::new(WithRotation(RenderGeometry {
-                geometry: rectangle.clone(),
-            }))],
+                render_modules: vec![Box::new(RenderGeometry {
+                object: backend::RenderObject::new(rectangle.clone(), particle_material),
+                encode: particle_gpu_data,
+            })],
             }),
         [30.0, 200.0],
     );
@@ -641,7 +640,7 @@ mod tests
     fn scene_object_phase_renders_meshes_and_all_sprite_kinds() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-        let context = context::Context::new(&adapter).unwrap();
+        let context = pollster::block_on(context::create(&adapter, &Default::default())).unwrap();
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
         let resolution = [320, 180];
         let mut velum = Velum::new();
@@ -693,5 +692,14 @@ mod tests
                 "Scene objects and emitted particles must be submitted"
             );
         }
+    }
+}
+
+fn particle_gpu_data(sample: particle::modules::ParticleSample) -> backend::standard::RenderInstance
+{
+    backend::standard::RenderInstance {
+        color: sample.color, offset: sample.position, scale: sample.scale,
+        rotation: sample.rotation, layer: sample.layer, depth: 0.0,
+        _padding: 0, uv_min: [0.0; 2], uv_max: [1.0; 2],
     }
 }

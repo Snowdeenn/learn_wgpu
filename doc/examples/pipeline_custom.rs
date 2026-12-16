@@ -14,12 +14,12 @@ pub struct SolidResources
     pub color:    Buffer<[f32; 4], Uniform>,
 }
 
-pub fn create_resources(format: wgpu::TextureFormat,) -> Result<SolidResources, Box<dyn std::error::Error>>
+pub fn create_resources(gpu: &context::Context, format: wgpu::TextureFormat,) -> Result<SolidResources, Box<dyn std::error::Error>>
 {
-    let allocator = buffer::BufferAllocator::new(&context::context(None));
+    let allocator = buffer::BufferAllocator::new(gpu);
     let color     = buffer::uniform::<[f32; 4]>(&allocator, 1)?;
     buffer::write(&color, 0, &[[0.1, 0.4, 0.8, 1.0]]);
-    let shader = velum::backend::shader::from_wgsl(&context::context(None), Some("Documentation inline color"), r#"
+    let shader = velum::backend::shader::from_wgsl(gpu, Some("Documentation inline color"), r#"
             @group(0) @binding(0) var<uniform> color: vec4f;
             @vertex fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
                 let positions = array<vec2f, 3>(vec2f(-1.,-1.), vec2f(3.,-1.), vec2f(-1.,3.));
@@ -28,7 +28,7 @@ pub fn create_resources(format: wgpu::TextureFormat,) -> Result<SolidResources, 
             @fragment fn fs_main() -> @location(0) vec4f { return color; }
         "#)?;
     let bindings = velum::try_binding_set! {
-        context: &velum::backend::context::context(None), group: 0,
+        context: gpu, group: 0,
         entries: [0 => velum::backend::BindingResource::buffer(
             color.region()?,
         )],
@@ -64,9 +64,9 @@ impl RenderOperation for SolidOperation
     }
 }
 
-pub fn build_scene(format: wgpu::TextureFormat) -> Result<Scene, Box<dyn std::error::Error>>
+pub fn build_scene(gpu: &context::Context, format: wgpu::TextureFormat) -> Result<Scene, Box<dyn std::error::Error>>
 {
-    let resources    = create_resources(format)?;
+    let resources    = create_resources(gpu, format)?;
     let mut renderer = SceneRenderer::new();
     renderer.add_pass(pass::render(
             Some("Custom pipeline"),

@@ -35,9 +35,9 @@ fn read(context: &Context, buffer: &wgpu::Buffer, bytes: u64) -> Vec<u32>
 fn allocation_owners_devices_and_imports()
 {
     let adapter = adapter();
-    let gpu = Context::new(&adapter).unwrap();
+    let gpu = pollster::block_on(context::create(&adapter, &Default::default())).unwrap();
     let alias = Context::from_device(gpu.device.clone(), gpu.queue.clone());
-    let foreign = Context::new(&adapter).unwrap();
+    let foreign = pollster::block_on(context::create(&adapter, &Default::default())).unwrap();
     let allocator = BufferAllocator::new(&gpu);
     let second = BufferAllocator::new(&alias);
     let vertices = buffer::vertex::<u32>(&allocator, 4).unwrap();
@@ -96,7 +96,7 @@ fn allocation_owners_devices_and_imports()
 
     // Aucun registre : l'allocation conserve seule l'allocateur et le contexte.
     let survivor = {
-        let local = Context::new(&adapter).unwrap();
+        let local = pollster::block_on(context::create(&adapter, &Default::default())).unwrap();
         let allocator = BufferAllocator::new(&local);
         buffer::uniform::<u32>(&allocator, 1).unwrap()
     };
@@ -105,10 +105,10 @@ fn allocation_owners_devices_and_imports()
     drop(survivor);
     assert_eq!(region.len(), 4);
 
-    // La suppression d'un ancien ContextId n'invalide pas les buffers créés.
-    let registered = context::register(gpu.device.clone(), gpu.queue.clone());
+    // Imported context handles can be dropped while their buffers remain alive.
+    let registered = context::from_raw(gpu.device.clone(), gpu.queue.clone());
     let retained = {
-        let gpu = context::context(Some(registered.id()));
+        let gpu = registered.clone();
         buffer::uniform::<u32>(&BufferAllocator::new(&gpu), 1).unwrap()
     };
     drop(registered);
@@ -119,7 +119,7 @@ fn allocation_owners_devices_and_imports()
 #[ignore = "Requires a GPU adapter"]
 fn pending_encoders_and_submissions_never_reuse_retired_storage()
 {
-    let gpu = Context::new(&adapter()).unwrap();
+    let gpu = pollster::block_on(context::create(&adapter(), &Default::default())).unwrap();
     let allocator = BufferAllocator::new(&gpu);
     let source = buffer::allocate_in::<u32, Readback>(&allocator, 4).unwrap();
     buffer::write(&source, 0, &[11, 22, 33, 44]);

@@ -60,9 +60,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
 {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter  = pollster::block_on(instance.request_adapter(&Default::default()))?;
-    context::init_with_adapter(&adapter)?;
+    let gpu = &pollster::block_on(context::create(&adapter, &Default::default()))?;
     let shader = shader::from_wgsl(
-        &context::context(None),
+        gpu,
         Some("application payload"),
         r#"
 struct Instance { transform:vec4f, color:vec4f }
@@ -112,7 +112,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         },
     },
     ];
-    let output = context::device(None)
+    let output = gpu.device()
         .create_texture(&wgpu::TextureDescriptor
         {
             label: Some("custom instance output"),
@@ -129,7 +129,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
             usage:           wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats:    &[],
         });
-    let mut frame = OffscreenFrame::new(&context::context(None), output.create_view(&Default::default()))?;
+    let mut frame = OffscreenFrame::new(gpu, output.create_view(&Default::default()))?;
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     instances::submit(&objects, &mut phase)?;
     let mut data     = velum::RenderData::new();

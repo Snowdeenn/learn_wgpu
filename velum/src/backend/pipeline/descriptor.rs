@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use crate::backend::{BindingSchema, context::ContextId, shader::Shader};
+use crate::backend::{BindingSchema, shader::Shader};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VertexLayout

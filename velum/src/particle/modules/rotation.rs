@@ -4,41 +4,7 @@
 // See the LICENSE file for details.
 
 use super::{InitModule, ParticleMask, UpdateModule, sample_uniform};
-use super::{RenderModule, RenderModuleOutput};
 use crate::particle::data::{Access, ParticleView};
-
-/// Adds particle rotation to an existing renderer producing one instance per particle.
-/// Use WithRotation(RenderSprite { .. }) or WithRotation(RenderGeometry { .. }).
-/// The wrapped modules remain unchanged. Do not wrap RenderTrail (multiple segments).
-pub struct WithRotation<R>(pub R);
-
-impl<R: RenderModule> RenderModule for WithRotation<R>
-{
-    fn read_mask(&self) -> u32
-    {
-        self.0.read_mask() | ParticleMask::ROTATION
-    }
-
-    fn prepare(&self, view: ParticleView<'_>, output: &mut RenderModuleOutput)
-    {
-        let Some(Access::Read(rotations)) = &view.rotation else
-        {
-            unreachable!("rotation must be readable");
-        };
-        let rotations    = *rotations;
-        let sprite_start = output.sprite.len();
-        let geometry_start  = output.geometry.len();
-        self.0.prepare(view, output);
-        for (instance, angle) in output.sprite[sprite_start..].iter_mut().zip(rotations)
-        {
-            instance.render.rotation = *angle;
-        }
-        for (instance, angle) in output.geometry[geometry_start..].iter_mut().zip(rotations)
-        {
-            instance.render.rotation = *angle;
-        }
-    }
-}
 
 /// Initial orientation in radians. Equal bounds give a fixed orientation.
 pub struct InitRotation

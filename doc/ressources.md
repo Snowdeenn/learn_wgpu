@@ -68,9 +68,9 @@ possède une arena indépendante ; plusieurs allocateurs peuvent partager le mê
 contexte, et plusieurs contextes peuvent utiliser des devices indépendants.
 
 ```rust
-use velum::backend::{buffer::{self, BufferAllocator}, context::Context};
+use velum::backend::{buffer::{self, BufferAllocator}, context};
 
-let context = Context::new(&adapter)?;
+let context = pollster::block_on(context::create(&adapter, &Default::default()))?;
 let allocator = BufferAllocator::new(&context);
 let uniform = buffer::uniform::<[f32; 4]>(&allocator, 1)?;
 uniform.write(0, &[[1.0, 0.5, 0.0, 1.0]])?;
@@ -110,9 +110,9 @@ générations encore conservées par wgpu. `report::snapshot_with_allocator(&all
 ajoute ces mesures au rapport de frame. Les rapports sans allocateur explicite
 laissent le champ `buffers` à `None`.
 
-Les helpers de rendu historiques conservent leur sélection `Option<ContextId>`
-pour les autres ressources ; ils construisent leur allocateur à la frontière de
-création. Les manipulations des buffers existants n'utilisent aucun registre.
+Les ressources GPU prennent un `&Context` explicite ; les buffers prennent
+un `&BufferAllocator`. Les helpers directs de sprites prennent aussi l'allocateur
+et refusent les textures provenant d’un autre device.
 
 ## Cibles et resize
 
@@ -129,14 +129,12 @@ destination de frame, pas un `RenderTarget` utilisable comme entrée d'effet.
 
 ## Contextes
 
-`context::init_with_adapter(adapter)` initialise le contexte par défaut une fois.
-`context::create_registered(adapter)` crée un contexte identifié possédé. Les accesseurs
-`device`, `queue`, `context` et `texture_storage` acceptent `Option<ContextId>` :
-None désigne le défaut.
+`context::init().await` choisit un adaptateur et retourne un `Context` autonome.
+`context::create(&adapter, &descriptor).await` utilise un adaptateur explicite.
+`context::from_raw(device, queue)` importe les handles d’un même device.
 
-Cette présence de contextes identifiés ne garantit pas que tous les helpers de
-rendu soient indépendants du contexte par défaut. Plusieurs stockages et effets
-utilisent encore des fonctions globales/default. Ne pas mélanger des ressources
-de devices différents ; l'intégration multidevice complète n'est pas établie.
-
-Les fonctions historiques de création des cibles, textures, samplers, maillages et groupes de textures prennent un `Option<ContextId>` en premier argument. Les fonctions de buffers prennent un `&BufferAllocator`. Passez `None` pour le contexte par défaut ou `Some(contexte.id())` pour un contexte enregistré. Gardez le propriétaire du contexte vivant pendant l’utilisation de ses ressources.
+Un `Context` est clonable ; `context.device()` et `context.queue()` empruntent
+ses handles. Il n’existe plus de contexte global, d’identifiant ni de registre.
+Les ressources conservent leur connexion et restent valides après le lâcher
+du handle qui les a créées. `same_device` vérifie la compatibilité entre
+deux connexions ; les ressources de devices différents ne sont pas mélangeables.

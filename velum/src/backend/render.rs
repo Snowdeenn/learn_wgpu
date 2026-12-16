@@ -57,11 +57,6 @@ impl std::error::Error for RenderError
 {
 }
 
-pub(crate) fn gpu(context: Option<super::context::ContextId>,) -> RenderResult<std::sync::Arc<super::context::Context>>
-{
-    super::context::try_context(context)
-        .ok_or_else(|| RenderError::new("GPU context", "missing context"))
-}
 
 /// Error scopes also cover shader/layout/device validation in all `try_` builders.
 pub(crate) fn checked<T>(device: &wgpu::Device, label: &str, build: impl FnOnce() -> T,) -> RenderResult<T>
@@ -76,23 +71,4 @@ pub(crate) fn checked<T>(device: &wgpu::Device, label: &str, build: impl FnOnce(
     {
         Ok(value)
     }
-}
-
-pub fn try_shader(
-    context: Option<super::context::ContextId>,
-    label: &str,
-    source: &str,
-) -> RenderResult<wgpu::ShaderModule>
-{
-    let gpu = gpu(context)?;
-    checked(&gpu.device, label, ||
-        {
-            gpu
-                .device
-                .create_shader_module(wgpu::ShaderModuleDescriptor
-                {
-                    label:  Some(label),
-                    source: wgpu::ShaderSource::Wgsl(source.into()),
-                })
-        })
 }
