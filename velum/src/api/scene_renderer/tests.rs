@@ -10,7 +10,7 @@ use crate::effects::{EffectError, EffectInputDesc, EffectInputKind};
 struct Noop;
 impl ComputeOperation for Noop
 {
-    fn execute(&mut self, _: &mut wgpu::ComputePass<'_>, _: &mut RenderData,) -> Result<(), PassError>
+    fn execute(&mut self, _: &mut crate::backend::pass::ComputePass<'_>, _: &mut RenderData,) -> Result<(), PassError>
     {
         Ok(())
     }
@@ -28,14 +28,23 @@ impl TestEffect
         passes.insert(pass::compute(Some("Effect compute 1"), Noop, true));
         passes.insert(pass::compute(Some("Effect compute 2"), Noop, true));
         let (device, queue) = wgpu::Device::noop(&Default::default());
-        let context = crate::backend::context::from_raw(device, queue);
+        let context         = crate::backend::context::from_raw(device, queue);
         Self
         {
             passes,
-            output: crate::backend::target::create_target(&context, &crate::backend::target::RenderTargetDescriptor {
-                label: "test effect", size: crate::backend::target::TargetSize::Fixed { width: 1, height: 1 },
-                format: wgpu::TextureFormat::Rgba8Unorm, usage: wgpu::TextureUsages::RENDER_ATTACHMENT, sample_count: 1,
-            }).unwrap(),
+            output: crate::backend::target::create_target(&context, &crate::backend::target::RenderTargetDescriptor
+                {
+                    label: "test effect",
+                    size: crate::backend::target::TargetSize::Fixed
+                    {
+                        width:  1,
+                        height: 1
+                    },
+                    format:       wgpu::TextureFormat::Rgba8Unorm,
+                    usage:        wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    sample_count: 1,
+                })
+                .unwrap(),
         }
     }
 }

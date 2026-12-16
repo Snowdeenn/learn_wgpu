@@ -144,7 +144,9 @@ impl ApplicationHandler for App
                         let size_in_pixels = frame.size_in_pixels();
                         if selected != self.scenes.selected()
                         {
-                            if let Err(error) = self.scenes.select(renderer.context(), selected, renderer.conf.format, size_in_pixels)
+                            if let Err(error) = self
+                                .scenes
+                                .select(renderer.context(), selected, renderer.conf.format, size_in_pixels)
                             {
                                 tracing::error!("Scene selection failed: {error}");
                                 event_loop.exit();
@@ -166,7 +168,7 @@ impl ApplicationHandler for App
                         }
 
                         let (encoder, view) = frame.render_parts();
-                        debug.flush_into(window, encoder, view, size_in_pixels);
+                        debug.flush_into(window, encoder.encoder_mut(), view, size_in_pixels);
                         let measure_wait      = slot.resources.read_resource::<FrameTimings>().measure_gpu_wait;
                         let wait              = frame.finish(measure_wait);
                         let (slots, reserved) = crate::backend::instances::memory_stats();
@@ -224,7 +226,8 @@ impl ApplicationHandler for App
         {
             if requested
             {
-                let result = window.set_cursor_grab(CursorGrabMode::Locked)
+                let result = window
+                    .set_cursor_grab(CursorGrabMode::Locked)
                     .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined));
                 if result.is_ok()
                 {
@@ -258,7 +261,9 @@ impl ApplicationHandler for App
 fn clear_surface(frame: &mut Frame<'_>)
 {
     let (encoder, view) = frame.render_parts();
-    let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor
+    let _pass = encoder
+        .encoder_mut()
+        .begin_render_pass(&wgpu::RenderPassDescriptor
         {
             label: Some("Scene background"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment

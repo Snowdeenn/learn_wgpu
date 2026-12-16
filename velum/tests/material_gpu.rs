@@ -4,6 +4,7 @@
 // See the LICENSE file for details.
 
 //! GPU regression suite. Run with `cargo test --test material_gpu -- --ignored`.
+use velum::backend::encoder;
 use velum::{
     RenderData, Scene, Velum,
     backend::{buffer, context, object::RenderPhase, pass, renderer::OffscreenFrame, report, *},
@@ -914,7 +915,7 @@ fn dynamic_bindings_and_transactional_updates(gpu: &context::Context)
             ..pipeline::ComputePipelineDescriptor::new(ShaderEntry::new(shader, "cs_main"))
         })
         .unwrap();
-    let mut encoder = gpu.device().create_command_encoder(&Default::default());
+    let mut encoder = encoder::CommandEncoder::new(gpu, None);
     {
         let mut pass = encoder.begin_compute_pass(&Default::default());
         assert!(
@@ -943,8 +944,7 @@ fn dynamic_bindings_and_transactional_updates(gpu: &context::Context)
         )
             .unwrap();
     }
-    gpu.queue().submit([encoder.finish()]);
-    velum::backend::submitted();
+    encoder::submit(encoder.finish());
     let result = set.replace_entries(vec![
         (4, BindingResource::buffer(region.clone())),
         (4, BindingResource::buffer(region)),
@@ -1325,8 +1325,9 @@ fn compute_storage_texture_and_text_cleanup(gpu: &context::Context)
     let second_batch = text::create_batch(&text_system).unwrap();
     let instance     = text::Text::new(label.clone(), text::TextSpace::Screen);
     let camera       = velum::camera::Camera2D::new();
-    let abandoned    = OffscreenFrame::new(gpu, texture.create_view(&Default::default())).unwrap();
+    let mut abandoned = OffscreenFrame::new(gpu, texture.create_view(&Default::default())).unwrap();
     text::prepare(
+        abandoned.render_parts().0.retention_mut(),
         &batch,
         std::slice::from_ref(&instance),
         &text::TextView
@@ -1340,6 +1341,7 @@ fn compute_storage_texture_and_text_cleanup(gpu: &context::Context)
     drop(abandoned);
     let mut next = OffscreenFrame::new(gpu, texture.create_view(&Default::default())).unwrap();
     text::prepare(
+        next.render_parts().0.retention_mut(),
         &batch,
         std::slice::from_ref(&instance),
         &text::TextView
@@ -1352,6 +1354,7 @@ fn compute_storage_texture_and_text_cleanup(gpu: &context::Context)
         .unwrap();
     assert!(matches!(
         text::prepare(
+            next.render_parts().0.retention_mut(),
             &batch,
             std::slice::from_ref(&instance),
             &text::TextView {
@@ -1363,6 +1366,7 @@ fn compute_storage_texture_and_text_cleanup(gpu: &context::Context)
         Err(text::TextError::FramePending)
     ));
     text::prepare(
+        next.render_parts().0.retention_mut(),
         &second_batch,
         std::slice::from_ref(&instance),
         &text::TextView
@@ -1394,7 +1398,9 @@ fn compute_storage_texture_and_text_cleanup(gpu: &context::Context)
     drop(second_batch);
     // Pending batch remains alive through submission.
     assert_eq!(next.finish().text_draws, 2);
+    let mut retry = encoder::CommandEncoder::new(gpu, None);
     text::prepare(
+        retry.retention_mut(),
         &batch,
         std::slice::from_ref(&instance),
         &text::TextView
@@ -1405,7 +1411,7 @@ fn compute_storage_texture_and_text_cleanup(gpu: &context::Context)
         },
     )
         .unwrap();
-    text::discard();
+    drop(retry);
 
 }
 

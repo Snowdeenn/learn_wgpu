@@ -4,7 +4,7 @@
 // See the LICENSE file for details.
 
 use super::*;
-use crate::{RenderData, backend::context};
+use crate::{RenderData, backend::{context, encoder::CommandEncoder}};
 
 // Called by the single GPU test entry point with its explicit GPU context.
 pub(crate) fn gpu_regression(gpu: &context::Context)
@@ -21,9 +21,12 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
                     height: 5,
                 },
                 format:       wgpu::TextureFormat::Rgba8Unorm,
-                usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                usage:        wgpu::TextureUsages::RENDER_ATTACHMENT
+                              | wgpu::TextureUsages::TEXTURE_BINDING
+                              | wgpu::TextureUsages::COPY_DST,
                 sample_count: 1,
-            }).expect("Invalid render target")
+            })
+            .expect("Invalid render target")
     };
     let red      = source();
     let blue     = source();
@@ -45,7 +48,8 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
         let bytes: Vec<u8> = (0..w * h)
             .flat_map(|_| color)
             .collect();
-        gpu.queue()
+        gpu
+            .queue()
             .write_texture(
             target.texture().as_raw().as_image_copy(),
             &bytes,
@@ -70,7 +74,7 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
                 usage:              wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                 mapped_at_creation: false,
             });
-        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut encoder = CommandEncoder::new(gpu,None);
         pass::execute(
             blur.passes_mut(),
             &mut encoder,
@@ -78,7 +82,9 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
             &mut RenderData::new(),
         )
             .unwrap();
-        encoder.copy_texture_to_buffer(
+        encoder
+            .encoder_mut()
+            .copy_texture_to_buffer(
             output.texture().as_raw().as_image_copy(),
             wgpu::TexelCopyBufferInfo
             {
@@ -92,7 +98,7 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
             },
             output.texture().as_raw().size(),
         );
-        gpu.queue().submit([encoder.finish()]);
+        backend::encoder::submit(encoder.finish());
         let (tx, rx) = std::sync::mpsc::channel();
         staging.map_async(wgpu::MapMode::Read, .., move |r| tx.send(r).unwrap());
         device
@@ -128,7 +134,8 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
     let mut impulse = vec![0_u8; 5 * 5 * 4];
     impulse[(2 * 5 + 2) * 4] = 255;
     let texture = blue.clone();
-    gpu.queue()
+    gpu
+        .queue()
         .write_texture(
         texture.texture().as_raw().as_image_copy(),
         &impulse,
@@ -153,7 +160,10 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
     blur.settings.radius = 0;
     assert_eq!(render(&mut blur), impulse);
 
-    for target in [&red, &blue, &blur.target_a, &blur.target_b] { target::resize(target, 8, 8).unwrap(); }
+    for target in [&red, &blue, &blur.target_a, &blur.target_b]
+    {
+        target::resize(target, 8, 8).unwrap();
+    }
     upload(blue.clone(), [0, 255, 0, 255]);
     assert_eq!(&render(&mut blur)[..4], &[0, 255, 0, 255]);
     assert_eq!(blur.output().size(), [8, 8]);
@@ -189,7 +199,7 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
                 mapped_at_creation: false,
             });
         crate::backend::metrics::reset();
-        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut encoder = CommandEncoder::new(gpu,None);
         renderer
             .execute_into(
             &mut encoder,
@@ -197,7 +207,9 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
             &mut RenderData::new(),
         )
             .unwrap();
-        encoder.copy_texture_to_buffer(
+        encoder
+            .encoder_mut()
+            .copy_texture_to_buffer(
             output.texture().as_raw().as_image_copy(),
             wgpu::TexelCopyBufferInfo
             {
@@ -211,7 +223,7 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
             },
             output.texture().as_raw().size(),
         );
-        gpu.queue().submit([encoder.finish()]);
+        backend::encoder::submit(encoder.finish());
         let (tx, rx) = std::sync::mpsc::channel();
         staging.map_async(wgpu::MapMode::Read, .., move |r| tx.send(r).unwrap());
         device
@@ -239,7 +251,7 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
     assert!(renderer.resolve_source(EffectSource::Output(second)).unwrap().same_target(&blue));
     // No effect work remains when both blocks are disabled.
     crate::backend::metrics::reset();
-    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut encoder = CommandEncoder::new(gpu,None);
     renderer
         .execute_into(
         &mut encoder,

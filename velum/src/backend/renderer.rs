@@ -11,6 +11,7 @@
 //! fournit un cycle équivalent pour une vue sans surface de fenêtre.
 
 use crate::api::scene::RenderData;
+use crate::backend::{encoder::{CommandEncoder, submit}, pass::RenderPass};
 use crate::backend::{pass::PassList, target::{WeakRenderTarget, self, RenderTarget}, RenderError, RenderResult};
 use std::sync::Arc;
 
@@ -277,15 +278,6 @@ impl Renderer
 
     pub fn begin_frame<'a>(&'a self, window: &'a Window) -> Result<Option<Frame<'a>>, &'a str>
     {
-        let encoder = self
-            .context
-            .device()
-            .create_command_encoder(
-            &wgpu::CommandEncoderDescriptor
-            {
-                label: Some("Main encoder"),
-            }
-        );
         let surface = &self.surface;
         let conf    = &self.conf;
 
@@ -330,7 +322,7 @@ impl Renderer
                     window,
                     texture_surface: frame,
                     view,
-                    encoder,
+                    encoder:  CommandEncoder::new(&self.context, Some("Velum frame encoder")),
                     _cleanup: FrameCleanup::new(),
                 }))
     }
@@ -357,7 +349,7 @@ impl Drop for FrameCleanup
         super::gpu_profiler::abandon();
         super::instances::reset_frame();
         super::text::reset_frame();
-        super::discard();
+        //super::discard();
     }
 }
 
@@ -365,35 +357,29 @@ impl Drop for FrameCleanup
 /// Resources are recycled only after submission or after the encoder is dropped.
 pub struct OffscreenFrame
 {
-    context: Context,
-    encoder: wgpu::CommandEncoder,
-    view: wgpu::TextureView,
+    encoder:  CommandEncoder,
+    view:     wgpu::TextureView,
     _cleanup: FrameCleanup,
-    _thread: std::marker::PhantomData<std::rc::Rc<()>>,
+    _thread:  std::marker::PhantomData<std::rc::Rc<()>>,
 }
 impl OffscreenFrame
 {
     pub fn new(context: &Context, view: wgpu::TextureView,) -> Result<Self, super::RenderError>
     {
         let context = context.clone();
-        let encoder = context
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor
-            {
-                label: Some("Velum offscreen frame"),
-            });
+        let encoder = CommandEncoder::new(&context, Some("Velum offscreen frame encoder"));
         super::report::begin();
         super::report::begin_gpu(&context);
+
         Ok(Self
             {
-                context,
                 encoder,
                 view,
                 _cleanup: FrameCleanup::new(),
                 _thread:  std::marker::PhantomData,
             })
     }
-    pub fn render_parts(&mut self) -> (&mut wgpu::CommandEncoder, &wgpu::TextureView)
+    pub fn render_parts(&mut self) -> (&mut CommandEncoder, &wgpu::TextureView)
     {
         (&mut self.encoder, &self.view)
     }
@@ -408,7 +394,7 @@ impl OffscreenFrame
     pub fn finish(mut self) -> super::report::FrameReport
     {
         super::gpu_profiler::resolve(&mut self.encoder);
-        self.context.queue.submit([self.encoder.finish()]);
+        submit(self.encoder.finish());
         super::instances::submitted();
         super::text::submitted();
         super::report::submitted();
@@ -423,7 +409,7 @@ pub struct Frame<'a>
     texture_surface: wgpu::SurfaceTexture,
 
     pub(crate) view:    wgpu::TextureView,
-    pub(crate) encoder: wgpu::CommandEncoder,
+    pub(crate) encoder: CommandEncoder,
 
     _cleanup: FrameCleanup,
 }
@@ -432,7 +418,7 @@ impl<'a> Frame<'a>
 {
     pub fn execute(&mut self, passes: &mut PassList, data: &mut RenderData,) -> Result<(), super::pass::PassError>
     {
-        super::pass::execute(passes, &mut self.encoder, &self.view, data)
+        super::pass::execute(passes,&mut self.encoder, &self.view, data)
     }
 
     pub fn size_in_pixels(&self) -> [u32; 2]
@@ -443,27 +429,41 @@ impl<'a> Frame<'a>
 
     /// Accesses the encoder and output view for custom rendering integrations.
 
-    pub fn render_parts(&mut self) -> (&mut wgpu::CommandEncoder, &wgpu::TextureView)
+    pub fn render_parts(&mut self) -> (&mut CommandEncoder, &wgpu::TextureView)
     {
         (&mut self.encoder, &self.view)
     }
 
     #[deprecated(note = "Utiliser Frame::execute à la place")]
     #[allow(unused)]
-    pub fn render(&mut self, draw: impl FnOnce(&mut wgpu::RenderPass<'_>)) {
-        let mut pass = RenderPassBuilder::new()
-            .with_label("Test Pass")
-            .with_color_attachment_descriptor(wgpu::RenderPassColorAttachment {
-                view: &self.view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })
-            .begin(&mut self.encoder);
-
+    pub fn render(&mut self, draw: impl FnOnce(&mut RenderPass<'_>)) {
+        // let mut pass = RenderPassBuilder::new()
+        //     .with_label("Test Pass")
+        //     .with_color_attachment_descriptor(wgpu::RenderPassColorAttachment {
+        //         view: &self.view,
+        //         depth_slice: None,
+        //         resolve_target: None,
+        //         ops: wgpu::Operations {
+        //             load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+        //             store: wgpu::StoreOp::Store,
+        //         },
+        //     })
+        //     .begin(self.encoder.encoder_mut());
+        let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &self.view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        }
+                    }
+                )
+            ],
+            ..Default::default()
+        });
         draw(&mut pass);
     }
 
@@ -477,43 +477,42 @@ impl<'a> Frame<'a>
 
     /// Ne pas appeler cette méthode après un échec d’encodage.
 
-    pub fn finish(
-    mut self,
-    measure_gpu_wait: bool,
-) -> Option<std::time::Duration>
-{
-    super::gpu_profiler::resolve(&mut self.encoder);
+    pub fn finish(mut self, measure_gpu_wait: bool,) -> Option<std::time::Duration>
+    {
+        super::gpu_profiler::resolve(&mut self.encoder);
 
-    let submission = self.context.queue()
-        .submit([self.encoder.finish()]);
+        let commands   = self.encoder.finish();
+        let submission = submit(commands);
 
-    let gpu_wait = measure_gpu_wait
-        .then(||
-        {
-            let start = std::time::Instant::now();
+        let gpu_wait = measure_gpu_wait
+            .then(||
+            {
+                let start = std::time::Instant::now();
 
-            self.context.device()
-                .poll(wgpu::PollType::Wait
-                {
-                    submission_index: Some(submission),
-                    timeout: Some(
-                        std::time::Duration::from_secs(10)
-                    ),
-                })
-                .map(|_| start.elapsed())
-        })
-        .and_then(Result::ok);
+                self
+                    .context
+                    .device()
+                    .poll(wgpu::PollType::Wait
+                    {
+                        submission_index: Some(submission),
+                        timeout: Some(
+                            std::time::Duration::from_secs(10)
+                        ),
+                    })
+                    .map(|_| start.elapsed())
+            })
+            .and_then(Result::ok);
 
-    super::instances::submitted();
-    super::text::submitted();
-    super::report::submitted();
+        super::instances::submitted();
+        super::text::submitted();
+        super::report::submitted();
 
-    self.window.pre_present_notify();
+        self.window.pre_present_notify();
 
-    self.context.queue().present(self.texture_surface);
+        self.context.queue().present(self.texture_surface);
 
-    gpu_wait
-}
+        gpu_wait
+    }
 }
 #[cfg(test)]
 mod tests

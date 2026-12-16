@@ -9,12 +9,20 @@ use super::PassError;
 
 pub trait RenderOperation
 {
-    fn execute(&mut self, pass: &mut wgpu::RenderPass<'_>, frame: &mut RenderData,) -> Result<(), PassError>;
+    fn execute(
+        &mut self,
+        pass: &mut crate::backend::pass::RenderPass<'_>,
+        frame: &mut RenderData,
+    ) -> Result<(), PassError>;
 }
 
 pub trait ComputeOperation
 {
-    fn execute(&mut self, pass: &mut wgpu::ComputePass<'_>, frame: &mut RenderData,) -> Result<(), PassError>;
+    fn execute(
+        &mut self,
+        pass: &mut crate::backend::pass::ComputePass<'_>,
+        frame: &mut RenderData,
+    ) -> Result<(), PassError>;
 }
 
 /// Each operation binds its own state before drawing into the same attachment.
@@ -54,7 +62,11 @@ impl RenderSequence
 
 impl RenderOperation for RenderSequence
 {
-    fn execute(&mut self, pass: &mut wgpu::RenderPass<'_>, frame: &mut RenderData,) -> Result<(), PassError>
+    fn execute(
+        &mut self,
+        pass: &mut crate::backend::pass::RenderPass<'_>,
+        frame: &mut RenderData,
+    ) -> Result<(), PassError>
     {
         for operation in &mut self.operations
         {

@@ -675,6 +675,7 @@ mod tests
             *scene.data.require_mut(rendering.mode).unwrap() = mode;
             particle::prepare_effects(scene.data.get_mut(rendering.particles).unwrap());
             backend::text::prepare(
+                frame.render_parts().0.retention_mut(),
                 &rendering.text_batch,
                 scene.data.require(rendering.texts).unwrap(),
                 &backend::text::TextView {

@@ -7,7 +7,6 @@ use super::{io, interface, PipelineDescriptor, material::build_gpu_pipeline};
 use crate::backend::{
     BindingSet, BindingUse, RenderError, RenderResult, bindings::{self, BindingSchema, ResolvedLayouts}, context::Context, pipeline::vertex
 };
-use crate::{OwnedResource, SharedResource};
 use std::sync::Arc;
 
 /// One immutable graphics program, its validated layouts and shared resources.
@@ -118,7 +117,7 @@ fn validate_description(context: &Context, description: &PipelineDescriptor,) ->
 /// Binds a render pipeline using the supplied binding contributions.
 /// All bindings declared in the pipeline schema must be satisfied.
 /// Geometry is bound separately by the caller.
-pub fn bind(pipeline: &RenderPipeline, bindings: &[BindingUse], pass: &mut wgpu::RenderPass<'_>,) -> RenderResult<()>
+pub fn bind(pipeline: &RenderPipeline, bindings: &[BindingUse], pass: &mut crate::backend::pass::RenderPass<'_>,) -> RenderResult<()>
 {
     let groups = bindings::resolve(
         pipeline.layouts(),
@@ -132,7 +131,7 @@ pub fn bind(pipeline: &RenderPipeline, bindings: &[BindingUse], pass: &mut wgpu:
 fn encode_bindings(
     context: &RenderPipeline,
     groups: Vec<bindings::ResolvedGroup>,
-    pass: &mut wgpu::RenderPass<'_>,
+    pass: &mut crate::backend::pass::RenderPass<'_>,
 ) -> RenderResult<()>
 {
     super::validate_current_attachments(context.description())?;
@@ -146,7 +145,7 @@ fn encode_bindings(
         None,
         pass,
     );
-    crate::backend::retain(groups);
+    pass.retain(groups);
     Ok(())
 }
 
@@ -156,7 +155,7 @@ pub fn bind_resolved<'a>(
     groups: impl IntoIterator<Item = (u32, &'a wgpu::BindGroup, &'a [u32])>,
     vertices: impl IntoIterator<Item = (u32, wgpu::BufferSlice<'a>)>,
     indices: Option<(wgpu::BufferSlice<'a>, wgpu::IndexFormat)>,
-    pass: &mut wgpu::RenderPass<'_>,
+    pass: &mut crate::backend::pass::RenderPass<'_>,
 )
 {
     pass.set_pipeline(pipeline);

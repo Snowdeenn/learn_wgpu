@@ -19,7 +19,7 @@ macro_rules! define_render_operation {
             impl $crate::backend::pass::RenderOperation for [<$name Operation>] {
                 fn execute(
                     &mut self,
-                    $pass: &mut wgpu::RenderPass<'_>,
+                    $pass: &mut $crate::backend::pass::RenderPass<'_>,
                     $frame: &mut $crate::api::scene::RenderData,
                 ) -> Result<(), $crate::backend::pass::PassError> {
                     let $this = self;
@@ -44,7 +44,7 @@ macro_rules! define_compute_operation {
             impl $crate::backend::pass::ComputeOperation for [<$name Operation>] {
                 fn execute(
                     &mut self,
-                    $pass: &mut wgpu::ComputePass<'_>,
+                    $pass: &mut $crate::backend::pass::ComputePass<'_>,
                     $frame: &mut $crate::api::scene::RenderData,
                 ) -> Result<(), $crate::backend::pass::PassError> {
                     let $this = self;

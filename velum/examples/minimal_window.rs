@@ -8,7 +8,7 @@ use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::{Ac
 struct Clear;
 impl RenderOperation for Clear
 {
-    fn execute(&mut self, _: &mut wgpu::RenderPass<'_>, _: &mut RenderData) -> Result<(), PassError>
+    fn execute(&mut self, _: &mut velum::backend::pass::RenderPass<'_>, _: &mut RenderData) -> Result<(), PassError>
     {
         Ok(())
     }

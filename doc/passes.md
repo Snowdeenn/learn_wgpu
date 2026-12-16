@@ -21,7 +21,7 @@ struct ClearOnly;
 impl RenderOperation for ClearOnly {
     fn execute(
         &mut self,
-        _pass: &mut wgpu::RenderPass<'_>,
+        _pass: &mut velum::backend::pass::RenderPass<'_>,
         _data: &mut RenderData,
     ) -> Result<(), PassError> {
         Ok(())

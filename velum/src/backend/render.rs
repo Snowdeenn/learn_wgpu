@@ -8,24 +8,24 @@
 //! Resources are created with free functions and kept alive with `OwnedResource`
 //! or `SharedResource`. No slots are reserved. Builders and macros share validation.
 //! A failed draw is diagnosed and returned; discard the encoder on any pass error.
-thread_local! {
-    static FRAME_OWNERS: std::cell::RefCell<Vec<Box<dyn std::any::Any>>> = std::cell::RefCell::new(Vec::new());
-}
-pub(crate) fn retain(owner: impl std::any::Any)
-{
-    FRAME_OWNERS.with_borrow_mut(|owners| owners.push(Box::new(owner)));
-}
-/// Call after submitting all commands referencing allocations. `Frame` and
-/// `OffscreenFrame` handle this automatically. Raw encoder integrations must call it.
-pub fn submitted()
-{
-    FRAME_OWNERS.with_borrow_mut(Vec::clear);
-}
-/// Call after dropping every encoder/command buffer for an abandoned image.
-pub fn discard()
-{
-    FRAME_OWNERS.with_borrow_mut(Vec::clear);
-}
+// thread_local! {
+//     static FRAME_OWNERS: std::cell::RefCell<Vec<Box<dyn std::any::Any>>> = std::cell::RefCell::new(Vec::new());
+// }
+// pub(crate) fn retain(owner: impl std::any::Any)
+// {
+//     FRAME_OWNERS.with_borrow_mut(|owners| owners.push(Box::new(owner)));
+// }
+// /// Call after submitting all commands referencing allocations. `Frame` and
+// /// `OffscreenFrame` handle this automatically. Raw encoder integrations must call it.
+// pub fn submitted()
+// {
+//     FRAME_OWNERS.with_borrow_mut(Vec::clear);
+// }
+// /// Call after dropping every encoder/command buffer for an abandoned image.
+// pub fn discard()
+// {
+//     FRAME_OWNERS.with_borrow_mut(Vec::clear);
+// }
 
 pub type RenderResult<T> = Result<T, RenderError>;
 

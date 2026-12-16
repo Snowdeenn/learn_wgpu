@@ -155,7 +155,7 @@ impl AppScene for Scene2D
                 &[camera.get_view_proj(resolution[0] as f32, resolution[1] as f32)],
             );
         }
-        render::prepare_text(resources, resolution, scale_factor)?;
+        render::prepare_text(frame.render_parts().0, resources, resolution, scale_factor)?;
         render::render(resources, frame)?;
         Ok(())
     }

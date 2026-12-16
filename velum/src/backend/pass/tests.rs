@@ -40,7 +40,7 @@ crate::define_compute_operation! {
         compute::bind(this.pipeline.as_ref(), pass);
         let group = bindings::resolve_group(&this.bindings, &this.layout)?;
         pass.set_bind_group(0, &group.group, &[]);
-        backend::retain(group._resources);
+        pass.retain(group._resources);
         pass.dispatch_workgroups(8, 8, 1);
         frame.get_mut(this.trace).ok_or(PassError::MissingInstances)?.push(Step(3));
         Ok(())
@@ -276,7 +276,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
         });
 
         frame.get_mut(trace).unwrap().clear();
-        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut encoder = backend::encoder::CommandEncoder::new(gpu, None);
         execute(
             &mut passes,
             &mut encoder,
@@ -284,7 +284,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             &mut frame,
         )
         .unwrap();
-        encoder.copy_texture_to_buffer(
+        encoder.encoder_mut().copy_texture_to_buffer(
             surface.texture().as_raw().as_image_copy(),
             wgpu::TexelCopyBufferInfo {
                 buffer: &staging,
@@ -300,7 +300,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                 depth_or_array_layers: 1,
             },
         );
-        gpu.queue().submit([encoder.finish()]);
+        backend::encoder::submit(encoder.finish());
         let pixels = read_pixels(gpu, &staging);
         for row in 0..8 {
             for column in 0..8 {
@@ -361,7 +361,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     ] {
         failing.insert(pass);
     }
-    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut encoder = backend::encoder::CommandEncoder::new(gpu, None);
     assert!(matches!(
         execute(
             &mut failing,
@@ -382,7 +382,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     );
     drop(encoder);
 
-    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut encoder = backend::encoder::CommandEncoder::new(gpu, None);
     execute(
         &mut PassList::new(),
         &mut encoder,
@@ -390,7 +390,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
         &mut frame,
     )
     .unwrap();
-    gpu.queue().submit([encoder.finish()]);
+    backend::encoder::submit(encoder.finish());
 
     let source_weak = source.downgrade();
     drop(source);
@@ -402,7 +402,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     assert!(!source_weak.upgrade().unwrap().same_target(&replacement));
     // Passes and bindings retain targets after the original handle is dropped.
     bindings::resolve_group(&copy_bindings, &copy_layout).unwrap();
-    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut encoder = backend::encoder::CommandEncoder::new(gpu, None);
     execute(&mut passes, &mut encoder, surface.texture().view(), &mut frame).unwrap();
     drop(encoder);
 
@@ -486,7 +486,7 @@ fn depth_ordering_and_resize(gpu: &context::Context)
     struct DrawDepth(wgpu::RenderPipeline);
     impl RenderOperation for DrawDepth
     {
-        fn execute(&mut self, pass: &mut wgpu::RenderPass<'_>, _: &mut RenderData,) -> Result<(), PassError>
+        fn execute(&mut self, pass: &mut crate::backend::pass::RenderPass<'_>, _: &mut RenderData,) -> Result<(), PassError>
         {
             pass.set_pipeline(&self.0);
             // Near green first, far red second: depth must keep green visible.
@@ -555,7 +555,7 @@ fn depth_ordering_and_resize(gpu: &context::Context)
         target::resize(&depth.target(), size, size).unwrap();
         assert_eq!(depth.target().size(), [size, size]);
         let color_target = color.clone();
-        let mut encoder  = device.create_command_encoder(&Default::default());
+        let mut encoder  = backend::encoder::CommandEncoder::new(gpu, None);
         execute(
             &mut passes,
             &mut encoder,
@@ -563,7 +563,7 @@ fn depth_ordering_and_resize(gpu: &context::Context)
             &mut RenderData::new(),
         )
             .unwrap();
-        encoder.copy_texture_to_buffer(
+        encoder.encoder_mut().copy_texture_to_buffer(
             color_target.texture().as_raw().as_image_copy(),
             wgpu::TexelCopyBufferInfo
             {
@@ -582,7 +582,7 @@ fn depth_ordering_and_resize(gpu: &context::Context)
                 depth_or_array_layers: 1,
             },
         );
-        gpu.queue().submit([encoder.finish()]);
+        backend::encoder::submit(encoder.finish());
         let pixels = read_pixels(gpu, &staging);
         for y in 0..size as usize
         {

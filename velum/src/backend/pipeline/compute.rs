@@ -11,63 +11,73 @@
 pub use super::descriptor::ComputePipelineDescriptor;
 use super::interface;
 use crate::backend::{
-    RenderError, RenderResult,
-    bindings::{self, BindingSchema, BindingUse, ResolvedLayouts},
-    context::Context,
+    RenderError, RenderResult, bindings::{self, BindingSchema, BindingUse, ResolvedLayouts}, context::Context, pass::ComputePass,
 };
 use std::sync::Arc;
 
-pub trait ComputePipelineContext {
+pub trait ComputePipelineContext
+{
     fn pipeline(&self) -> &wgpu::ComputePipeline;
     fn bind_groups(&self) -> &[Option<wgpu::BindGroup>];
 }
 
-pub fn bind(context: &impl ComputePipelineContext, pass: &mut wgpu::ComputePass<'_>) {
+pub fn bind(context: &impl ComputePipelineContext, pass: &mut wgpu::ComputePass<'_>)
+{
     pass.set_pipeline(context.pipeline());
-    for (slot, group) in context.bind_groups().iter().enumerate() {
-        if let Some(group) = group {
+    for (slot, group) in context.bind_groups().iter().enumerate()
+    {
+        if let Some(group) = group
+        {
             pass.set_bind_group(slot as u32, group, &[]);
         }
     }
 }
 
-pub struct ComputePipelineBuilder<'a> {
-    layout: &'a wgpu::PipelineLayout,
-    shader: &'a wgpu::ShaderModule,
+pub struct ComputePipelineBuilder<'a>
+{
+    layout:      &'a wgpu::PipelineLayout,
+    shader:      &'a wgpu::ShaderModule,
     entry_point: &'a str,
-    label: Option<&'a str>,
+    label:       Option<&'a str>,
 }
 
-impl<'a> ComputePipelineBuilder<'a> {
-    pub fn from_layout(layout: &'a wgpu::PipelineLayout, shader: &'a wgpu::ShaderModule) -> Self {
-        Self {
+impl<'a> ComputePipelineBuilder<'a>
+{
+    pub fn from_layout(layout: &'a wgpu::PipelineLayout, shader: &'a wgpu::ShaderModule) -> Self
+    {
+        Self
+        {
             layout,
             shader,
             entry_point: "cs_main",
-            label: None,
+            label:       None,
         }
     }
 
-    pub fn with_label(mut self, label: &'a str) -> Self {
+    pub fn with_label(mut self, label: &'a str) -> Self
+    {
         self.label = Some(label);
         self
     }
 
-    pub fn with_entry_point(mut self, entry_point: &'a str) -> Self {
+    pub fn with_entry_point(mut self, entry_point: &'a str) -> Self
+    {
         self.entry_point = entry_point;
         self
     }
 
-    pub fn build(self, context: &crate::backend::context::Context) -> wgpu::ComputePipeline {
+    pub fn build(self, context: &crate::backend::context::Context) -> wgpu::ComputePipeline
+    {
         context
             .device()
-            .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: self.label,
-                layout: Some(self.layout),
-                module: self.shader,
-                entry_point: Some(self.entry_point),
+            .create_compute_pipeline(&wgpu::ComputePipelineDescriptor
+            {
+                label:               self.label,
+                layout:              Some(self.layout),
+                module:              self.shader,
+                entry_point:         Some(self.entry_point),
                 compilation_options: Default::default(),
-                cache: None,
+                cache:               None,
             })
     }
 }
@@ -91,47 +101,54 @@ macro_rules! define_compute_pipeline_context {
 
 /// Compute uses the same explicit schemas and resource resolution as graphics.
 #[derive(Clone)]
-pub struct ComputePipeline {
+pub struct ComputePipeline
+{
     inner: Arc<ComputePipelineInner>,
 }
 
-struct ComputePipelineInner {
+struct ComputePipelineInner
+{
     description: ComputePipelineDescriptor,
-    layouts: ResolvedLayouts,
-    pipeline: wgpu::ComputePipeline,
+    layouts:     ResolvedLayouts,
+    pipeline:    wgpu::ComputePipeline,
 }
 
-impl ComputePipeline {
-    pub fn context(&self) -> &Context {
+impl ComputePipeline
+{
+    pub fn context(&self) -> &Context
+    {
         self.inner.layouts.context()
     }
 
-    pub fn description(&self) -> &ComputePipelineDescriptor {
+    pub fn description(&self) -> &ComputePipelineDescriptor
+    {
         &self.inner.description
     }
 
-    pub fn layouts(&self) -> &ResolvedLayouts {
+    pub fn layouts(&self) -> &ResolvedLayouts
+    {
         &self.inner.layouts
     }
 
-    pub fn schema(&self) -> &BindingSchema {
+    pub fn schema(&self) -> &BindingSchema
+    {
         self.inner.layouts.schema()
     }
 
-    pub fn as_raw(&self) -> &wgpu::ComputePipeline {
+    pub fn as_raw(&self) -> &wgpu::ComputePipeline
+    {
         &self.inner.pipeline
     }
 }
 
-pub fn create_compute(
-    context: &Context,
-    description: ComputePipelineDescriptor,
-) -> RenderResult<ComputePipeline> {
-    if !context.same_device(description.shader.shader.context()) {
+pub fn create_compute(context: &Context, description: ComputePipelineDescriptor,) -> RenderResult<ComputePipeline>
+{
+    if !context.same_device(description.shader.shader.context())
+    {
         return Err(RenderError::new(
-            "compute pipeline",
-            "shader belongs to a different device",
-        ));
+                "compute pipeline",
+                "shader belongs to a different device",
+            ));
     }
 
     let interface = interface::from_compute(&description.shader)?;
@@ -142,19 +159,22 @@ pub fn create_compute(
 
     let pipeline = build_gpu_compute_pipeline(&description, &layouts)?;
 
-    Ok(ComputePipeline {
-        inner: Arc::new(ComputePipelineInner {
-            description,
-            layouts,
-            pipeline,
-        }),
-    })
+    Ok(ComputePipeline
+        {
+            inner: Arc::new(ComputePipelineInner
+                {
+                    description,
+                    layouts,
+                    pipeline,
+                }),
+        })
 }
 
 fn build_gpu_compute_pipeline(
     description: &ComputePipelineDescriptor,
     layouts: &ResolvedLayouts,
-) -> RenderResult<wgpu::ComputePipeline> {
+) -> RenderResult<wgpu::ComputePipeline>
+{
     let device = layouts.context().device();
     let shader = &description.shader;
 
@@ -164,29 +184,33 @@ fn build_gpu_compute_pipeline(
         .map(|(name, value)| (name.as_str(), *value))
         .collect();
 
-    crate::backend::checked(device, "compute pipeline", || {
-        device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some(&description.label),
-            layout: Some(layouts.pipeline()),
-            module: &shader.shader.module(),
-            entry_point: Some(&shader.entry_point),
+    crate::backend::checked(device, "compute pipeline", ||
+        {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor
+                {
+                    label:       Some(&description.label),
+                    layout:      Some(layouts.pipeline()),
+                    module:      &shader.shader.module(),
+                    entry_point: Some(&shader.entry_point),
 
-            compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &constants,
-                ..Default::default()
-            },
+                    compilation_options: wgpu::PipelineCompilationOptions
+                    {
+                        constants: &constants,
+                        ..Default::default()
+                    },
 
-            cache: None,
+                    cache: None,
+                })
         })
-    })
 }
 
 pub fn dispatch(
     pipeline: &ComputePipeline,
     bindings: &[BindingUse],
     workgroups: [u32; 3],
-    pass: &mut wgpu::ComputePass<'_>,
-) -> RenderResult<()> {
+    pass: &mut ComputePass<'_>,
+) -> RenderResult<()>
+{
     let limits = pipeline.context().device().limits();
 
     if workgroups
@@ -194,9 +218,9 @@ pub fn dispatch(
         .any(|&count| count > limits.max_compute_workgroups_per_dimension)
     {
         return Err(RenderError::new(
-            "compute dispatch",
-            "workgroup count exceeds device limits",
-        ));
+                "compute dispatch",
+                "workgroup count exceeds device limits",
+            ));
     }
 
     let groups = bindings::resolve(pipeline.layouts(), bindings)?;
@@ -210,7 +234,7 @@ pub fn dispatch(
         pass,
     );
 
-    crate::backend::retain(groups);
+    pass.retain(groups);
 
     Ok(())
 }
@@ -219,11 +243,13 @@ pub fn dispatch_resolved<'a>(
     pipeline: &wgpu::ComputePipeline,
     groups: impl IntoIterator<Item = (u32, &'a wgpu::BindGroup, &'a [u32])>,
     workgroups: [u32; 3],
-    pass: &mut wgpu::ComputePass<'_>,
-) {
+    pass: &mut ComputePass<'_>,
+)
+{
     pass.set_pipeline(pipeline);
 
-    for (slot, group, offsets) in groups {
+    for (slot, group, offsets) in groups
+    {
         pass.set_bind_group(slot, group, offsets);
     }
 

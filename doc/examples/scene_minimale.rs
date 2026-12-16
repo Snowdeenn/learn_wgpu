@@ -16,7 +16,7 @@ type Error = Box<dyn std::error::Error>;
 struct ClearOnly;
 impl RenderOperation for ClearOnly
 {
-    fn execute(&mut self, _: &mut wgpu::RenderPass<'_>, _: &mut RenderData) -> Result<(), PassError>
+    fn execute(&mut self, _: &mut velum::backend::pass::RenderPass<'_>, _: &mut RenderData) -> Result<(), PassError>
     {
         Ok(())
     }

@@ -5,6 +5,8 @@
 
 //! Asynchronous, frame-associated GPU timestamps. Enabled in debug builds when supported.
 //! Each recording retains its explicit GPU context until readback completes.
+use crate::backend::encoder::CommandEncoder;
+
 use super::context::Context;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -254,7 +256,7 @@ pub(crate) fn begin(context: &Context, frame_id: u64) -> Vec<GpuFrameTiming>
                     {
                         frame_id,
                         context: context.clone(),
-                        blocks: Vec::new(),
+                        blocks:  Vec::new(),
                     });
             }
             ready
@@ -262,8 +264,9 @@ pub(crate) fn begin(context: &Context, frame_id: u64) -> Vec<GpuFrameTiming>
 }
 
 /// Encode resolution and schedule mapping before submitting this frame's encoder.
-pub(crate) fn resolve(encoder: &mut wgpu::CommandEncoder)
+pub(crate) fn resolve(encoder: &mut CommandEncoder)
 {
+    let encoder = encoder.encoder_mut();
     PROFILER.with_borrow_mut(|p|
         {
             let Some(recording) = p.recording.take() else
@@ -321,6 +324,8 @@ pub(crate) fn abandon()
 #[cfg(test)]
 mod tests
 {
+    use crate::backend::encoder::{CommandEncoder, submit};
+
     use super::*;
 
     #[test]
@@ -343,7 +348,7 @@ mod tests
         .unwrap();
         let context = super::super::context::from_raw(device.clone(), queue.clone());
         assert!(begin(&context, 42).is_empty());
-        let mut encoder = device.create_command_encoder(&Default::default());
+        let mut encoder = CommandEncoder::new(&context, None);
         for index in 0..64 {
             let pair = reserve(&format!("pass {index}")).unwrap();
             let _pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -374,7 +379,7 @@ mod tests
         );
         PROFILER.with_borrow(|p| assert_eq!(p.recording.as_ref().unwrap().blocks.len(), 2));
         resolve(&mut encoder);
-        let submission = queue.submit([encoder.finish()]);
+        let submission = submit(encoder.finish());
         device
             .poll(wgpu::PollType::Wait {
                 submission_index: Some(submission),

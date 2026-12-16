@@ -10,7 +10,7 @@
 //! Exécuter une liste une seule fois par chemin de rendu ; la soumission appartient
 //! à la frame ou à l’hôte qui possède l’encodeur.
 
-use crate::api::scene::RenderDataError;
+use crate::{api::scene::RenderDataError, backend::FrameRetention};
 use crate::backend::RenderError;
 use crate::effects::EffectError;
 mod builder;
@@ -30,6 +30,77 @@ pub use list::{PassList, execute, execute_one};
 pub use operation::{ComputeOperation, RenderOperation, RenderSequence};
 
 use crate::backend::{target::RenderTarget, text::TextError};
+
+pub struct RenderPass<'a>
+{
+    pub(crate) raw:       wgpu::RenderPass<'a>,
+    pub(crate) retention: &'a mut FrameRetention,
+}
+
+impl<'a> RenderPass<'a>
+{
+    pub fn retain<T: Send + Sync + 'static>(&mut self, resource: T)
+    {
+        self.retention.retain(resource);
+    }
+
+    pub fn raw_mut(&mut self) -> &mut wgpu::RenderPass<'a>
+    {
+        &mut self.raw
+    }
+}
+
+impl<'a> Deref for RenderPass<'a>
+{
+    type Target = wgpu::RenderPass<'a>;
+
+    fn deref(&self) -> &Self::Target
+    {
+        &self.raw
+    }
+}
+
+impl DerefMut for RenderPass<'_>
+{
+    fn deref_mut(&mut self) -> &mut Self::Target
+    {
+        &mut self.raw
+    }
+}
+
+pub struct ComputePass<'a>
+{
+    pub(crate) raw:       wgpu::ComputePass<'a>,
+    pub(crate) retention: &'a mut FrameRetention,
+}
+
+impl ComputePass<'_>
+{
+    pub fn retain<T: Send + Sync + 'static>(&mut self, resource: T)
+    {
+        self.retention.retain(resource);
+    }
+}
+
+use std::ops::{Deref, DerefMut};
+
+impl<'a> Deref for ComputePass<'a>
+{
+    type Target = wgpu::ComputePass<'a>;
+
+    fn deref(&self) -> &Self::Target
+    {
+        &self.raw
+    }
+}
+
+impl<'a> DerefMut for ComputePass<'a>
+{
+    fn deref_mut(&mut self) -> &mut Self::Target
+    {
+        &mut self.raw
+    }
+}
 
 pub enum PassContext
 {
@@ -120,11 +191,11 @@ impl std::fmt::Display for PassError
             {
                 write!(f, "Target is not a color render attachment: {id:?}")
             }
-            Self::MissingPipeline   => f.write_str("Unknown operation pipeline"),
-            Self::MissingInstances  => f.write_str("Unknown operation instances"),
-            Self::MissingData       => f.write_str("Missing operation data"),
-            Self::Data(error)       => error.fmt(f),
-            Self::Text(error)       => error.fmt(f),
+            Self::MissingPipeline  => f.write_str("Unknown operation pipeline"),
+            Self::MissingInstances => f.write_str("Unknown operation instances"),
+            Self::MissingData      => f.write_str("Missing operation data"),
+            Self::Data(error)      => error.fmt(f),
+            Self::Text(error)      => error.fmt(f),
         }
     }
 }
@@ -143,13 +214,13 @@ impl std::error::Error for PassError
     {
         match self
         {
-            Self::Schedule(error)   => Some(error),
-            Self::Effect(error)     => Some(error),
-            Self::Draw(error)       => Some(error),
-            Self::Instances(error)  => Some(error),
-            Self::Data(error)       => Some(error),
-            Self::Text(error)       => Some(error),
-            _                       => None,
+            Self::Schedule(error)  => Some(error),
+            Self::Effect(error)    => Some(error),
+            Self::Draw(error)      => Some(error),
+            Self::Instances(error) => Some(error),
+            Self::Data(error)      => Some(error),
+            Self::Text(error)      => Some(error),
+            _                      => None,
         }
     }
 }

@@ -5,7 +5,7 @@
 
 use new_collection::{Arena, Id};
 
-use crate::api::scene::RenderData;
+use crate::{api::scene::RenderData, backend::encoder::CommandEncoder};
 
 use super::{PassContext, PassError, PassTarget, RenderPassBuilder};
 
@@ -55,7 +55,7 @@ impl PassList
 /// On error, discard the frame's encoder rather than submitting a partial frame.
 pub fn execute(
     passes: &mut PassList,
-    encoder: &mut wgpu::CommandEncoder,
+    encoder: &mut CommandEncoder,
     surface_view: &wgpu::TextureView,
     frame: &mut RenderData,
 ) -> Result<(), PassError>
@@ -70,7 +70,7 @@ pub fn execute(
 
 pub fn execute_one(
     context: &mut PassContext,
-    encoder: &mut wgpu::CommandEncoder,
+    encoder: &mut CommandEncoder,
     surface_view: &wgpu::TextureView,
     frame: &mut RenderData,
 ) -> Result<(), PassError>
@@ -87,7 +87,7 @@ pub fn execute_one(
 
 fn encode_one(
     context: &mut PassContext,
-    encoder: &mut wgpu::CommandEncoder,
+    encoder: &mut CommandEncoder,
     surface_view: &wgpu::TextureView,
     frame: &mut RenderData,
 ) -> Result<(), PassError>
@@ -115,7 +115,7 @@ fn encode_one(
                 PassTarget::Offscreen(target) =>
                 {
                     let target_texture = target.texture();
-                    let texture = target_texture.as_raw();
+                    let texture        = target_texture.as_raw();
                     if !texture
                         .usage()
                         .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)

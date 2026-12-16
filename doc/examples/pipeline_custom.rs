@@ -56,7 +56,7 @@ pub struct SolidOperation
 }
 impl RenderOperation for SolidOperation
 {
-    fn execute(&mut self, pass: &mut wgpu::RenderPass<'_>, _: &mut RenderData,) -> Result<(), PassError>
+    fn execute(&mut self, pass: &mut velum::backend::pass::RenderPass<'_>, _: &mut RenderData,) -> Result<(), PassError>
     {
         pipeline::bind(&self.pipeline, &[self.bindings.clone().into()], pass)?;
         pass.draw(0..3, 0..1);

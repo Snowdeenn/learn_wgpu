@@ -18,8 +18,7 @@ mod validation;
 
 use super::scene::RenderData;
 use crate::backend::{
-    pass::{self, PassContext, PassError, PassList},
-    renderer::Frame,
+    pass::{self, PassContext, PassError, PassList}, encoder::CommandEncoder, renderer::Frame,
 };
 use crate::effects::RenderEffect;
 pub use connections::EffectSource;
@@ -234,7 +233,7 @@ impl SceneRenderer
 
     pub fn execute_into(
         &mut self,
-        encoder: &mut wgpu::CommandEncoder,
+        encoder: &mut CommandEncoder,
         view: &wgpu::TextureView,
         data: &mut RenderData,
     ) -> Result<(), PassError>

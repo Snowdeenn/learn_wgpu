@@ -65,7 +65,7 @@ pub fn draw<T: SpriteInstance>(
     allocator: &crate::backend::buffer::BufferAllocator,
     instances: &mut [T],
     batch: &Batch,
-    pass: &mut wgpu::RenderPass<'_>,
+    pass: &mut crate::backend::pass::RenderPass<'_>,
 ) -> Result<(), InstanceError>
 {
     let slice = instances
@@ -77,7 +77,7 @@ pub fn draw<T: SpriteInstance>(
     };
     let texture_bindings = resolve_bindings(allocator, &batch.resource, inst)?;
     pass.set_bind_group(texture_bindings.index, &texture_bindings.group, &texture_bindings.offsets);
-    crate::backend::retain(texture_bindings._resources);
+    pass.retain(texture_bindings._resources);
     crate::backend::metrics::batch();
     for range in cache::chunk_ranges(batch.range.clone())
     {
@@ -95,7 +95,7 @@ pub fn draw<T: SpriteInstance>(
 pub fn draw_all<T: SpriteInstance>(
     allocator: &crate::backend::buffer::BufferAllocator,
     instances: &mut [T],
-    pass: &mut wgpu::RenderPass<'_>,
+    pass: &mut crate::backend::pass::RenderPass<'_>,
 ) -> Result<(), InstanceError>
 {
     let end = u32::try_from(instances.len())

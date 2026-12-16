@@ -151,7 +151,7 @@ fn typed_inputs_are_independent_and_missing_inputs_are_diagnostic()
 struct CustomOperation;
 impl RenderOperation for CustomOperation
 {
-    fn execute(&mut self, _: &mut wgpu::RenderPass<'_>, _: &mut RenderData,) -> Result<(), PassError>
+    fn execute(&mut self, _: &mut velum::backend::pass::RenderPass<'_>, _: &mut RenderData,) -> Result<(), PassError>
     {
         Ok(())
     }

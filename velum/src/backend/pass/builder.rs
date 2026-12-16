@@ -292,7 +292,7 @@ impl<'a> RenderPassBuilder<'a>
 
     /// Begin a render pass with the specified parameters on the given encoder.
 
-    pub fn begin(self, encoder: &'a mut wgpu::CommandEncoder) -> wgpu::RenderPass<'a>
+    pub fn begin(self, encoder: &'a mut crate::backend::encoder::CommandEncoder) -> crate::backend::pass::RenderPass<'a>
     {
         let label = self.label;
         let (color_attachments, depth_stencil_attachment) = self.into_inner();

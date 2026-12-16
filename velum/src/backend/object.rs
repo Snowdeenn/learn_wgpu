@@ -276,7 +276,7 @@ fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<P
 
 impl PreparedDraw
 {
-    pub fn encode(&self, pass: &mut wgpu::RenderPass<'_>) -> RenderResult<()>
+    pub fn encode(&self, pass: &mut crate::backend::pass::RenderPass<'_>) -> RenderResult<()>
     {
         if self.instances.is_empty()
             || self.geometry.elements.is_empty()
@@ -284,7 +284,7 @@ impl PreparedDraw
             return Ok(());
         }
         super::pipeline::validate_current_attachments(self.context.description())?;
-        super::retain((
+        pass.retain((
             self.geometry.clone(),
             self._material.clone(),
             self.context.clone(),
@@ -356,7 +356,11 @@ impl PreparedDraw
         Ok(())
     }
 }
-pub fn draw(object: &RenderObject, common: &[BindingUse], pass: &mut wgpu::RenderPass<'_>,) -> RenderResult<()>
+pub fn draw(
+    object: &RenderObject,
+    common: &[BindingUse],
+    pass: &mut crate::backend::pass::RenderPass<'_>,
+) -> RenderResult<()>
 {
     let draw   = prepare(object, common)?;
     let start  = Instant::now();
@@ -476,7 +480,7 @@ impl RenderPhase
         }
         Ok(())
     }
-    pub fn execute(&mut self, pass: &mut wgpu::RenderPass<'_>) -> RenderResult<()>
+    pub fn execute(&mut self, pass: &mut crate::backend::pass::RenderPass<'_>) -> RenderResult<()>
     {
         let result = self
             .prepare()
@@ -513,7 +517,11 @@ pub struct PhaseOperation
 }
 impl RenderOperation for PhaseOperation
 {
-    fn execute(&mut self, pass: &mut wgpu::RenderPass<'_>, data: &mut RenderData,) -> Result<(), PassError>
+    fn execute(
+        &mut self,
+        pass: &mut crate::backend::pass::RenderPass<'_>,
+        data: &mut RenderData,
+    ) -> Result<(), PassError>
     {
         data.require_mut(self.phase)?
             .execute(pass)

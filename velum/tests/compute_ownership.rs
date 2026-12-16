@@ -31,10 +31,7 @@ fn compute_owns_its_context_and_rejects_foreign_shaders_without_a_registry() {
     let owner = pipeline.clone();
     drop(gpu);
     drop(pipeline);
-    let mut encoder = owner
-        .context()
-        .device()
-        .create_command_encoder(&Default::default());
+    let mut encoder = velum::backend::encoder::CommandEncoder::new(owner.context(), None);
     {
         let mut pass = encoder.begin_compute_pass(&Default::default());
         let max = owner
@@ -47,8 +44,7 @@ fn compute_owns_its_context_and_rejects_foreign_shaders_without_a_registry() {
         compute::dispatch(&inferred, &[], [1, 1, 1], &mut pass).unwrap();
         compute::dispatch(&explicit, &[], [1, 1, 1], &mut pass).unwrap();
     }
-    owner.context().queue().submit([encoder.finish()]);
-    velum::backend::submitted();
+    velum::backend::encoder::submit(encoder.finish());
 }
 
 #[test]

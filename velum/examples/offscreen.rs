@@ -205,6 +205,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             Ok(instance.object.clone())
         })?;
         text::prepare(
+            frame.render_parts().0.retention_mut(),
             &text_batch,
             std::slice::from_ref(&title),
             &text::TextView
