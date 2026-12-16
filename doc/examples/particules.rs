@@ -2,9 +2,9 @@
 use std::sync::Arc;
 use new_collection::Id;
 use velum::backend::shape::MeshResource;
-use velum::particle::{self, EffectDescription, EffectInstance, EmitterSettings};
+use velum::particle::{self, EffectDescription, ParticleEffect, ParticleSystem, EmitterSettings};
 use velum::particle::modules::*;
-use velum::{OwnedResource, SharedResource};
+use velum::SharedResource;
 
 pub fn explosion(mesh: SharedResource<Id<MeshResource>>) -> Arc<EffectDescription>
 {
@@ -35,14 +35,14 @@ pub fn explosion(mesh: SharedResource<Id<MeshResource>>) -> Arc<EffectDescriptio
 #[derive(Default)]
 pub struct ParticleEffects
 {
-    pub current: Option<OwnedResource<Id<EffectInstance>>>,
+    pub current: Option<ParticleEffect>,
 }
 
 impl ParticleEffects
 {
-    pub fn spawn(&mut self, description: Arc<EffectDescription>, position: [f32; 2])
+    pub fn spawn(&mut self, system: &mut ParticleSystem, description: Arc<EffectDescription>, position: [f32; 2])
     {
-        self.current = Some(particle::spawn_effect(description, position));
+        self.current = Some(particle::spawn_effect(system, description, position));
     }
 
     pub fn remove(&mut self)
@@ -53,7 +53,10 @@ impl ParticleEffects
 
 pub fn local_step(description: Arc<EffectDescription>, dt: f32) -> usize
 {
-    let mut effect = EffectInstance::new(description, [0.0; 2]);
-    effect.update(dt);
-    effect.prepare().shapes().len()
+    let effect = particle::create_effect(description, [0.0; 2]);
+    particle::update_effect(&effect, dt);
+    particle::prepare_effect(&effect);
+    let mut count = 0;
+    particle::with_prepared_effect(&effect, |output| count = output.shapes().len());
+    count
 }

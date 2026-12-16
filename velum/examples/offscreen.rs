@@ -22,7 +22,7 @@ use velum::{
         blur::BlurEffect,
         composite::{CompositeEffect, CompositionOperation},
     },
-    particle::{EffectDescription, EffectInstance, EmitterSettings, modules::*},
+    particle::{self, EffectDescription, EmitterSettings, modules::*},
 };
 
 velum::define_render_operation! {
@@ -57,7 +57,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
     let cameras  = standard::Cameras::new(None, slots.camera)?;
     let mesh =
         velum::backend::shape::register(None, velum::geometry::create_rect_vertices().0).share();
-    let mut particles = EffectInstance::new(
+    let particles = particle::create_effect(
         Arc::new(EffectDescription
             {
                 emitter: EmitterSettings::once(16),
@@ -80,7 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             }),
         [0.; 2],
     );
-    particles.update(0.016);
+    particle::update_effect(&particles, 0.016);
     let source = target::create_target(&velum::backend::context::context(None), &RenderTargetDescriptor
         {
             label: "World",
@@ -183,15 +183,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         cameras.update(&camera, size, dpi)?;
         let phase = data.require_mut(world)?;
         phase.common = vec![cameras.world_bindings.clone().into()];
-        let prepared = particles.prepare();
-        standard::submit_shapes(
-            prepared.shapes(),
-            material.clone(),
-            slots.instance_binding(),
-            phase,
-        )?;
-        // Visiting the sprite category does not prepare or simulate the effect again.
-        assert!(prepared.sprites().is_empty());
+        particle::prepare_effect(&particles);
+        let mut submitted = Ok(());
+        particle::with_prepared_effect(&particles, |prepared| {
+            submitted = standard::submit_shapes(
+                prepared.shapes(), material.clone(), slots.instance_binding(), phase,
+            );
+            // Visiting another category does not prepare or simulate the effect again.
+            assert!(prepared.sprites().is_empty());
+        });
+        submitted?;
         let phase = data.require_mut(hud)?;
         phase.common = vec![cameras.screen_bindings.clone().into()];
         let panel = [ParticleShapeInstance

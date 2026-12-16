@@ -137,8 +137,9 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                 .header(true)
                 .show(|w|
                 {
-                    let mut controls = rs.write_resource::<ParticleControls>();
-                    w.metric("État", if controls.paused
+                    let controls = rs.read_resource::<ParticleControls>();
+                    let paused = !crate::particle::effect_state(&controls.effect).active;
+                    w.metric("État", if paused
                         {
                             "En pause"
                         }
@@ -146,7 +147,7 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                         {
                             "En cours"
                         });
-                    let label = if controls.paused
+                    let label = if paused
                     {
                         "Reprendre"
                     }
@@ -156,15 +157,14 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                     };
                     if w.button(label).clicked()
                     {
-                        if controls.paused
+                        if paused
                         {
-                            crate::particle::resume_effect(controls.effect);
+                            crate::particle::resume_effect(&controls.effect);
                         }
                         else
                         {
-                            crate::particle::pause_effect(controls.effect);
+                            crate::particle::pause_effect(&controls.effect);
                         }
-                        controls.paused = !controls.paused;
                     }
                 });
 

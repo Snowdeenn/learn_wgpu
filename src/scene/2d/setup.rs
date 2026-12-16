@@ -437,8 +437,10 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
         source:   present.source.clone(),
     };
 
+    let particles = data.insert(particle::ParticleSystem::default());
     let particle_op = ParticleOperation
     {
+        system: particles,
         mesh_material: backend::material::create(particle_pipelines.mesh.clone(), vec![camera.clone()]).expect("Valid particle material"),
         sprite_materials: std::collections::HashMap::new(),
         phase: backend::RenderPhase::new(backend::PhaseId::TRANSPARENT, backend::SortPolicy::PreserveOrder),
@@ -531,6 +533,7 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
             window_targets,
             blur: blur_id,
             composition,
+            particles,
         });
 
     let bubble = backend::texture::load(
@@ -543,6 +546,7 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     velum.scene_mut(scene).unwrap().data.insert(bubble_owner);
 
     let effect = particle::spawn_effect(
+        velum.scene_mut(scene).unwrap().data.get_mut(particles).unwrap(),
         Arc::new(EffectDescription
             {
                 // Une seconde d'émission par bouffée, puis une pause avant la suivante.
@@ -604,10 +608,8 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     );
     resources.insert(super::resources::ParticleControls
         {
-            effect: effect.id(),
-            paused: false,
+            effect,
         });
-    velum.scene_mut(scene).unwrap().data.insert(effect);
 }
 
 fn keep<H: ResourceHandle>(data: &mut RenderData, owner: OwnedResource<H>) -> H
@@ -657,9 +659,9 @@ mod tests
         let mut velum = Velum::new();
         let mut resources = Resources::new();
         initialize(&context, &mut velum, &mut resources, format, resolution);
-        particle::update_effects(1.0 / 60.0);
         let rendering = resources.read_resource::<SceneRendering>();
         let scene = velum.scene_mut(rendering.scene).unwrap();
+        particle::update_effects(scene.data.get_mut(rendering.particles).unwrap(), 1.0 / 60.0);
         let camera = resources.read_resource::<Camera2D>();
         let camera_buffer = resources.read_resource::<CamBuffer>();
         backend::write(&**camera_buffer, 0, &[camera.get_view_proj(320., 180.)]);
@@ -684,7 +686,7 @@ mod tests
             )
             .unwrap();
             *scene.data.require_mut(rendering.mode).unwrap() = mode;
-            particle::prepare_registered_effects();
+            particle::prepare_effects(scene.data.get_mut(rendering.particles).unwrap());
             backend::text::prepare(
                 &rendering.text_batch,
                 scene.data.require(rendering.texts).unwrap(),

@@ -35,6 +35,7 @@ pub struct SceneRendering
     pub scene:       SceneId,
     pub mode:        RenderDataId<ScenePipeline>,
     pub instances:   RenderDataId<InstanceData>,
+    pub particles:   RenderDataId<crate::particle::ParticleSystem>,
     pub text_batch:  backend::text::TextBatch,
     pub texts:       RenderDataId<Vec<backend::text::Text>>,
     pub blur:        EffectId,
@@ -43,8 +44,7 @@ pub struct SceneRendering
 
 pub struct ParticleControls
 {
-    pub effect: Id<crate::particle::EffectInstance>,
-    pub paused: bool,
+    pub effect: crate::particle::ParticleEffect,
 }
 
 #[derive(Clone)]

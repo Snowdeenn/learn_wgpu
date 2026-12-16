@@ -291,9 +291,13 @@ anciennes ressources sous verrou puis les détruit après libération du verrou 
 leur destruction peut retirer des dépendances du même registre. Préserver cette
 propriété lors d'un changement de `replace` ou `remove`.
 
-Les callbacks de `for_each_prepared_effect` sont appelés sous le verrou du
-stockage des particules. Ils ne doivent pas y réinsérer, retirer ou parcourir
-récursivement des effets.
+Les particules sont autonomes ; chaque `ParticleSystem` conserve des références
+faibles vers ses effets, avec appartenance exclusive à un système vivant.
+Les callbacks de `for_each_prepared_effect` et `with_prepared_effect` sont appelés
+sans verrou : les sorties sont extraites puis restaurées par RAII. Une visite
+imbriquée saute la sortie déjà empruntée ; une nouvelle préparation a priorité
+sur sa restitution. Les modules de simulation restent exécutés sous le verrou
+de leur effet et ne doivent pas rappeler l'API de ce même effet.
 
 ### 5.3 Cycle de frame et durée de vie des uploads
 

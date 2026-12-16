@@ -5,10 +5,9 @@
 
 //! Simulation CPU de particules et préparation des instances de rendu.
 //!
-//! Construire une [`EffectDescription`], puis conserver le propriétaire retourné
-//! par [`spawn_effect`]. Appeler [`update_effects`] avec un temps en secondes, puis
-//! [`prepare_registered_effects`] avant le dessin. La préparation ne dessine pas.
-//! Le stockage global ne suit pas l’activation des scènes.
+//! Construire une [`EffectDescription`], puis conserver un [`ParticleEffect`].
+//! Un [`ParticleSystem`] regroupe des références faibles pour les traitements
+//! collectifs. L'application appelle simulation et préparation avant le dessin.
 //!
 //! Les types [`Access`] et [`ParticleView`] permettent d’implémenter des modules
 //! d’initialisation et de simulation depuis une application externe.
@@ -17,15 +16,11 @@ mod data;
 mod effect;
 mod emitter;
 pub mod modules;
-mod storage;
+mod handle;
+mod system;
 
 pub use effect::{EffectDescription, EffectInstance};
 pub use emitter::EmitterSettings;
-pub use storage::for_each_prepared_effect;
-#[allow(
-    unused_imports,
-    reason = "Reexport de l'API du moteur, non utilise par la scene actuelle."
-)]
-pub use storage::{prepare_registered_effects, remove_effect, spawn_effect, update_effects};
-pub use storage::{pause_effect, resume_effect};
+pub use handle::*;
+pub use system::*;
 pub use data::{Access, ParticleData, ParticleView};

@@ -58,7 +58,12 @@ impl AppScene for Scene2D
             backend::sprite::run_animated(scene.data.get_mut(rendering.instances).unwrap(), dt);
         }
         let start = std::time::Instant::now();
-        particle::update_effects(dt);
+        {
+            let rendering = resources.read_resource::<SceneRendering>();
+            let mut velum = resources.write_resource::<Velum>();
+            let scene = velum.scene_mut(rendering.scene).unwrap();
+            particle::update_effects(scene.data.get_mut(rendering.particles).unwrap(), dt);
+        }
         resources
             .write_resource::<FrameTimings>()
             .simulation

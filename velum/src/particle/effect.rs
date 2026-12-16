@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use crate::particle::modules::RenderModuleOutput;
 
@@ -26,7 +26,8 @@ pub struct EffectInstance
     emitter:        EmitterInstance,
     particles:      ParticleData,
     alive_count:    usize,
-    render_output:  RenderModuleOutput,
+    render_output:  Option<RenderModuleOutput>,
+    pub(super) system: Weak<()>,
     trail_capacity: usize,
     active:         bool,
 }
@@ -52,7 +53,8 @@ impl EffectInstance
             emitter,
             particles,
             alive_count:   0,
-            render_output: RenderModuleOutput::default(),
+            render_output: Some(RenderModuleOutput::default()),
+            system: Weak::new(),
             trail_capacity,
             active: true,
         }
@@ -203,7 +205,8 @@ impl EffectInstance
 
     pub fn prepare(&mut self) -> &mut RenderModuleOutput
     {
-        self.render_output.clear();
+        let output = self.render_output.get_or_insert_with(RenderModuleOutput::default);
+        output.clear();
 
         for module in &self.description.render_modules
         {
@@ -213,14 +216,32 @@ impl EffectInstance
                 module.read_mask(),
                 0,
             );
-            module.prepare(view, &mut self.render_output);
+            module.prepare(view, output);
         }
-        &mut self.render_output
+        output
     }
 
-    pub(crate) fn render_output_mut(&mut self) -> &mut RenderModuleOutput
+    pub(super) fn take_render_output(&mut self) -> Option<RenderModuleOutput>
     {
-        &mut self.render_output
+        self.render_output.take()
+    }
+
+    pub(super) fn restore_render_output(&mut self, output: RenderModuleOutput)
+    {
+        // A prepare during the visit takes precedence over the borrowed output.
+        if self.render_output.is_none()
+        {
+            self.render_output = Some(output);
+        }
+    }
+
+    pub(super) fn state(&self) -> super::EffectState
+    {
+        super::EffectState {
+            active: self.active,
+            position: self.position,
+            alive_count: self.alive_count,
+        }
     }
 }
 

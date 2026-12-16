@@ -102,8 +102,11 @@ dans les guides.
 - `text::{create, set_text, set_layout, create_batch, prepare, draw,
   submitted, discard}` ; styles de police réexportés selon `text/mod.rs`.
 - `camera::{Camera2D, Camera2DController}`.
-- `particle::{EffectDescription, EffectInstance, EmitterSettings, spawn_effect,
-  remove_effect, update_effects, prepare_registered_effects, for_each_prepared_effect}`.
+- `particle::{EffectDescription, EffectInstance, EmitterSettings, ParticleEffect,
+  ParticleSystem, create_effect, pause_effect, resume_effect, move_effect,
+  effect_state, update_effect, prepare_effect, with_prepared_effect,
+  register_effect, unregister_effect, spawn_effect, update_effects, prepare_effects,
+  for_each_prepared_effect}`.
 - `particle::modules` contient les modules d'initialisation, simulation et rendu,
   les traits correspondants et les sorties préparées. Voir le [guide des particules](particules.md) pour les
   limites actuelles d'extension depuis une autre crate.

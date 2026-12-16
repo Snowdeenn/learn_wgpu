@@ -52,6 +52,7 @@ crate::define_render_operation! {
 
 crate::define_render_operation! {
     Particle {
+        system: crate::api::scene::RenderDataId<particle::ParticleSystem>,
         pipelines: ScenePipelines,
         geometry: std::sync::Arc<backend::Geometry>,
         mesh_material: backend::Material,
@@ -59,18 +60,19 @@ crate::define_render_operation! {
         phase: RenderPhase,
     }
 
-    execute(this, pass, _frame) {
+    execute(this, pass, frame) {
+        let system = frame.require_mut(this.system)?;
         this.phase.clear();
         let binding = standard::Slots::default().instance_binding();
         let mut result = Ok(());
-        particle::for_each_prepared_effect(|instances| {
+        particle::for_each_prepared_effect(system, |instances| {
             if result.is_ok() {
                 result = standard::submit_shapes(instances.shape(), this.mesh_material.clone(), binding.clone(), &mut this.phase);
             }
         });
         result?;
         let mut result = Ok(());
-        particle::for_each_prepared_effect(|instances| {
+        particle::for_each_prepared_effect(system, |instances| {
             if result.is_ok() {
                 result = standard::submit_sprites(
                     instances.sprite(), this.geometry.clone(), binding.clone(), &mut this.phase,
@@ -134,7 +136,12 @@ pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneE
 {
     // Prepare before encoding so the two timings do not overlap.
     let start = Instant::now();
-    particle::prepare_registered_effects();
+    {
+        let rendering = resources.read_resource::<SceneRendering>();
+        let mut velum = resources.write_resource::<Velum>();
+        let scene = velum.scene_mut(rendering.scene).unwrap();
+        particle::prepare_effects(scene.data.get_mut(rendering.particles).unwrap());
+    }
     let elapsed = start.elapsed();
     resources
         .write_resource::<FrameTimings>()

@@ -30,7 +30,7 @@ extraction, qui transmet l'ID du mesh au rendu.
 
 ```rust
 use std::sync::Arc;
-use velum::particle::{self, EffectDescription, EmitterSettings};
+use velum::particle::{self, EffectDescription, EmitterSettings, ParticleSystem};
 use velum::particle::modules::*;
 
 // mesh : SharedResource<Id<MeshResource>>, créé par l'hôte.
@@ -50,8 +50,9 @@ let description = Arc::new(EffectDescription {
         RenderShape { mesh: mesh.id(), indices: 0..6 }.with_resource(mesh)
     )],
 });
-let owner = particle::spawn_effect(description.clone(), [100.0, 50.0]);
-// Conserver owner dans l'état de l'application ou dans le RenderData de la scène.
+let mut system = ParticleSystem::default();
+let fire = particle::spawn_effect(&mut system, description.clone(), [100.0, 50.0]);
+// Conserver fire dans l’état de l’application pour maintenir l’effet vivant.
 ```
 
 La couleur initiale vaut blanc, l'échelle vaut `[1.0; 2]` et l'âge vaut zéro.
@@ -137,87 +138,113 @@ cloner le `SharedResource`.
 
 ## Créer et gérer un effet via son handle
 
-`spawn_effect` retourne un `OwnedResource<Id<EffectInstance>>`. Le propriétaire
-garde l'instance inscrite dans le stockage global ; `owner.id()` donne un ID
-copiable qui ne prolonge pas sa vie.
+`create_effect(description, position)` retourne un `ParticleEffect` autonome.
+Le handle possède une `Arc<Mutex<EffectInstance>>` privée ; `clone()` partage la
+même simulation. Le dernier handle fort détruit l'effet et libère ses ressources.
+Il n'existe plus d'arène globale, d'ID d'effet ni de `OwnedResource` de particules.
 
 ```rust
-let owner = particle::spawn_effect(description.clone(), [10.0, 20.0]);
-let id = owner.id();
-
-// Retrait explicite par ID : true si l'instance existait encore.
-let removed = particle::remove_effect(id);
-assert!(removed);
-assert!(!particle::remove_effect(id));
-drop(owner); // Le retrait déjà effectué n'est pas répété.
+let fire = particle::create_effect(description.clone(), [10.0, 20.0]);
+let shared = fire.clone();
+particle::pause_effect(&fire);
+particle::move_effect(&shared, [200.0, 300.0]);
+assert!(!particle::effect_state(&fire).active);
+particle::resume_effect(&fire);
+particle::update_effect(&fire, dt);
+particle::prepare_effect(&fire);
+particle::with_prepared_effect(&fire, |output| {
+    // Utiliser output.shapes() et output.sprites().
+});
+drop(shared); // fire garde l'effet vivant.
 ```
 
-Le retrait habituel consiste simplement à détruire le propriétaire. Avec un
-champ `Option<OwnedResource<Id<EffectInstance>>>`, `self.current.take()` retire
-l'effet. Lui affecter un nouveau propriétaire remplace et supprime l'ancien.
-Pour plusieurs effets simultanés, conserver leurs propriétaires dans un `Vec`.
-`owner.share()` permet une propriété partagée : l'effet est retiré au drop du
-dernier clone, sauf retrait explicite préalable par ID.
+`effect_state` renvoie une copie de `active`, `position` et `alive_count`, sans
+exposer le verrou. `move_effect` déplace uniquement les prochaines naissances,
+pas les particules déjà émises. La pause suspend simulation et préparation ;
+le dernier résultat préparé reste visitable et dessinable. Une émission terminée
+ne détruit pas l'effet : libérer ses handles lorsqu'il n'est plus nécessaire.
+Pour le rejouer, créer une nouvelle instance avec la même description.
 
-Une émission terminée ne retire pas automatiquement l'instance du stockage,
-même lorsque toutes ses particules sont mortes. L'application doit libérer le
-propriétaire, par exemple après un délai connu pour un effet ponctuel. Il n'y a
-actuellement ni interrogation publique du nombre de particules vivantes ou de
-la fin d'émission, ni accès à l'instance par ID, ni commandes de
-redémarrage, déplacement ou changement de paramètres via ce handle. Pour
-rejouer un effet, retirer l'instance et en créer une nouvelle avec la même
-`Arc<EffectDescription>`.
+## Regrouper les effets dans une scène
 
-`particle::pause_effect(id)` suspend la simulation et la préparation de l'effet ;
-ses dernières sorties préparées restent dessinables. `particle::resume_effect(id)`
-reprend ces mises à jour. Un ID absent est ignoré.
+`ParticleSystem` ne conserve que des références faibles. L'application doit donc
+conserver les handles forts dans ses ressources, son état ou le `RenderData`.
+Un `Option<ParticleEffect>` convient pour un effet, un `Vec<ParticleEffect>` pour
+plusieurs. Remplacer ou vider ces champs libère les anciens propriétaires.
 
-Le stockage est global : désactiver une scène ne suspend pas ses particules.
-Le drop de son `RenderData` les retire si celui-ci en conserve les propriétaires.
+```rust
+let mut system = ParticleSystem::default();
+let fire = particle::spawn_effect(&mut system, description.clone(), [100.0, 200.0]);
+let particles_id = scene.data.insert(system);
+// Conserver fire dans l'état de l'application.
+let system = scene.data.get_mut(particles_id).unwrap();
+particle::update_effects(system, dt);
+particle::prepare_effects(system);
+```
+
+`spawn_effect` crée puis enregistre l'effet. `register_effect(&mut system, &fire)`
+retourne `false` si l'effet est déjà enregistré dans ce système ou dans un autre
+système vivant. Un jeton `Arc<()>` privé au système, référencé faiblement depuis
+l'instance, garantit cette appartenance exclusive sans registre global.
+`unregister_effect(&mut system, &fire)` retourne si l'effet appartenait au système
+et le détache sans le détruire. Il peut alors rejoindre un autre système.
+Détruire le système libère également cette appartenance, sans détruire les effets.
+Les entrées faibles expirées sont nettoyées à chaque opération collective,
+y compris les inscriptions et désinscriptions.
+
+L'application choisit quand simuler et préparer chaque système. Désactiver une
+scène ne déclenche aucune action implicite. Ne pas appeler aussi `update_effect`
+sur un effet déjà simulé collectivement pendant la même étape : cela le ferait
+avancer une seconde fois. Aucun ordonnanceur ni dédoublonnage temporel n'est ajouté.
 
 ## Mettre à jour, préparer et dessiner
 
-Dans la boucle de l'application, avant d'encoder les passes :
+La préparation efface puis reconstruit les sorties sans avancer la simulation.
+La faire une fois par image utile ; les visites suivantes réutilisent ces sorties.
+Une opération de rendu conserve un `RenderDataId<ParticleSystem>` et récupère le
+système avec `frame.require_mut(this.system)?`. Elle ne lance pas sa simulation
+ou sa préparation. Exemple de soumission dans cette opération :
 
 ```rust
-particle::update_effects(dt);        // Simulation CPU de toutes les instances inscrites.
-particle::prepare_registered_effects(); // Extraction des sorties de rendu.
-```
-
-La préparation doit se faire une fois par image utile. Elle efface puis reconstruit
-les sorties, sans avancer la simulation. Les visites suivantes réutilisent ces
-sorties. Dans une `RenderOperation`, après avoir lié un pipeline de formes compatible :
-
-```rust
+let system = frame.require_mut(this.system)?;
 let mut result = Ok(());
-particle::for_each_prepared_effect(|output| {
+particle::for_each_prepared_effect(system, |output| {
     if result.is_ok() {
-        result = velum::backend::shape::draw_all(output.shape(), pass);
+        result = backend::instances::submit_with(output.shapes(), binding.clone(), &mut phase, |instance| {
+            let mut object = backend::RenderObject::new(instance.geometry.clone(), material.clone());
+            object.sort_key.depth = instance.render.depth;
+            Ok(object)
+        });
     }
 });
 result?;
+phase.execute(pass)?;
 ```
 
-Pour les sprites, visiter `output.sprite()`, créer les batches avec
-`backend::batch`, puis choisir le pipeline texture séparée/atlas ou texture array
-selon le `Sprite` de chaque batch, avant `backend::draw`. Le banc de test fournit
-ce chemin dans `src/scene/render.rs`, avec propagation des erreurs.
+Pour les sprites, `standard::submit_sprites` adapte `output.sprites()` avec la
+texture et le matériau appropriés. Aucune sortie n'est automatiquement ajoutée
+à une phase ou à une passe. Les effets suspendus participent toujours à la visite.
 
-Pour utiliser les phases, convertir `output.shapes()` et `output.sprites()` en
-`DrawCommand::shape` et `DrawCommand::sprite` avec les pipelines et clés de tri
-voulus, puis exécuter la `RenderPhase` (voir [dessin](dessin.md)). Aucune de ces
-sorties n'est ajoutée automatiquement aux phases ou aux passes.
+Le verrou est pris une seule fois par effet et par traitement, jamais par
+particule. Un `Mutex` est utilisé plutôt qu'un `RwLock`, car simulation,
+préparation et extraction des sorties sont mutables ; la consultation d'état est
+une courte copie. Les tableaux de particules et les traits `Send + Sync` des
+modules sont conservés pour permettre SIMD et simulation parallèle par effet.
 
-La visite conserve le verrou d'écriture du stockage. Ne pas appeler
-`spawn_effect`, `remove_effect`, `update_effects`, une autre visite, ni détruire un
-propriétaire d'effet depuis ce callback : cela reprendrait le même verrou.
-Reporter ces actions après la visite.
+Les callbacks de `with_prepared_effect` et `for_each_prepared_effect` s'exécutent
+sans verrou de simulation : la sortie est temporairement extraite sans copie
+ni allocation, puis restaurée par RAII, même lors d'une panique du callback.
+Ils peuvent contrôler l'effet et consulter son état. Une visite imbriquée ou
+concurrente saute une sortie déjà empruntée. Une nouvelle préparation pendant
+la visite produit une nouvelle sortie qui a priorité sur celle restituée ; les
+modifications de l'ancienne sortie sont alors abandonnées. Le cycle habituel
+reste simulation, préparation, puis visites, sans chevauchement sur le même effet.
+Les modules init/update/render s'exécutent sous le verrou de leur effet et ne
+doivent pas rappeler l'API du même effet.
 
-Pour une gestion locale, utiliser `EffectInstance::new(description, position)`,
-puis `effect.update(dt)` et `effect.prepare()`. La référence retournée par
-`prepare()` donne les sorties de cette instance. Ne pas appeler les fonctions
-globales pour la piloter : elle n'est pas inscrite dans leur stockage. Ce chemin
-permet aussi de suspendre sa simulation en omettant ses updates.
+`EffectInstance::new`, `update` et `prepare` restent disponibles pour les usages
+bas niveau sans handle. Les fonctions libres sont le chemin normal pour les
+effets autonomes et les systèmes.
 
 ## Ajouter un module personnalisé
 
