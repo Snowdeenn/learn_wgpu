@@ -89,15 +89,11 @@ impl<'a> TextureBuilder<'a>
         self
     }
 
-    pub fn build(self) -> wgpu::Texture
+    pub fn build(self, context: &context::Context) -> wgpu::Texture
     {
-        self.build_in(None)
+        context.device().create_texture(&self.desc)
     }
 
-    pub fn build_in(self, context_id: Option<crate::backend::context::ContextId>) -> wgpu::Texture
-    {
-        context::device(context_id).create_texture(&self.desc)
-    }
 }
 
 impl<'a> Default for TextureBuilder<'a>

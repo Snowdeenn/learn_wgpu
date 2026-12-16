@@ -6,12 +6,11 @@
 //! Ready-made Velum shape/sprite format, using the same objects as custom materials.
 use super::{
     BindingResource, BindingSchema, BindingSet, Geometry, InstanceBinding,
-    InstanceStream, Material, PipelineDescriptor, RenderError,
+    Material, PipelineDescriptor, RenderError,
     RenderObject, RenderResult, bindings, object::RenderPhase,
 };
 use crate::backend::{
-    context::ContextId,
-    shape::ShapeInstance,
+    context::Context,
     sprite::{RenderInstance, Sprite, SpriteInstance},
     texture::TextureResource,
 };
@@ -54,7 +53,7 @@ impl Slots
     }
 }
 pub fn try_context(
-    context: Option<ContextId>,
+    context: &Context,
     format: wgpu::TextureFormat,
     slots: Slots,
     sprite_array: Option<bool>,
@@ -79,8 +78,7 @@ pub fn try_context(
         .replace("__CAMERA__", &declaration(slots.camera))
         .replace("__TEXTURE__", &declaration(slots.texture))
         .replace("__SAMPLER__", &declaration(slots.sampler));
-    let gpu = super::gpu(context)?;
-    let shader = super::shader::from_wgsl(&gpu, Some("Velum standard material"), &source)
+    let shader = super::shader::from_wgsl(context, Some("Velum standard material"), &source)
         .map_err(|error| RenderError::new("standard material", error.to_string()))?;
     let mut groups: BTreeMap<u32, Vec<super::BindingEntry>> = BTreeMap::new();
     groups
@@ -157,7 +155,7 @@ pub fn try_context(
             })
             .collect(),
     }.into();
-    let max_buffers = super::gpu(context)?.device.limits().max_vertex_buffers;
+    let max_buffers = context.device().limits().max_vertex_buffers;
     if slots.vertices >= max_buffers
     {
         return Err(RenderError::new(
@@ -172,7 +170,7 @@ pub fn try_context(
         Some(crate::geometry::Vertex::layout().into());
     template.targets[0].as_mut().unwrap().blend = blend;
     template.depth_stencil                      = depth;
-    super::pipeline::create_render(&gpu, template)
+    super::pipeline::create_render(context, template)
 }
 pub fn try_sprite_material(
     template: pipeline::RenderPipeline,
@@ -208,83 +206,29 @@ pub fn try_sprite_material(
 }
 
 /// Prepare once; the resulting phase can mix shapes, sprites and custom objects.
-pub fn submit_shapes<T: ShapeInstance>(
-    instances: &[T],
-    material: Material,
-    binding: InstanceBinding,
-    phase: &mut RenderPhase,
-) -> RenderResult<()>
-{
-    let context = material.context().clone();
-    let mut pending = vec![];
-    for chunk in instances.chunks(max_instances())
-    {
-        let data: Vec<_> = chunk.iter().map(ShapeInstance::render_instance).collect();
-        let stream = InstanceStream::upload_as_in(&context, &data, binding.clone())?;
-        for (i, instance) in chunk.iter().enumerate()
-        {
-            let geometry = crate::backend::shape::geometry(instance.mesh())
-                .ok_or_else(|| RenderError::new("shapes", "missing mesh"))?;
-            let mut object = RenderObject::new(geometry, material.clone())
-                .with_instances(stream.clone(), i as u32..i as u32 + 1);
-            object.phase    = phase.id;
-            object.sort_key = instance.sort_key();
-            pending.push(object);
-        }
-    }
-    for object in pending
-    {
-        phase.push(object);
-    }
-    Ok(())
-}
 pub fn submit_sprites<T: SpriteInstance>(
     instances: &[T],
     geometry: std::sync::Arc<Geometry>,
     binding: InstanceBinding,
     phase: &mut RenderPhase,
     mut material: impl FnMut(&Sprite) -> RenderResult<Material>,
-) -> RenderResult<()>
-{
-    let mut pending = vec![];
-    for chunk in instances.chunks(max_instances())
-    {
-        let data = chunk
-            .iter()
-            .map(resolve_sprite)
-            .collect::<RenderResult<Vec<_>>>()?;
-        let mut streams: Vec<(crate::backend::context::Context, InstanceStream)> = Vec::new();
-        for (i, instance) in chunk.iter().enumerate()
-        {
-            let material = material(instance.sprite())?;
-            let context = material.context().clone();
-            let stream = if let Some((_, stream)) = streams.iter().find(|(gpu, _)| gpu.same_device(&context))
-            {
-                stream.clone()
-            }
-            else
-            {
-                let stream = InstanceStream::upload_as_in(&context, &data, binding.clone())?;
-                streams.push((context, stream.clone()));
-                stream
-            };
-            let mut object = RenderObject::new(geometry.clone(), material)
-                .with_instances(stream.clone(), i as u32..i as u32 + 1);
-            object.phase    = phase.id;
-            object.sort_key = instance.sort_key();
-            pending.push(object);
-        }
-    }
-    for object in pending
-    {
-        phase.push(object);
-    }
-    Ok(())
+) -> RenderResult<()> {
+    let prepared = instances.iter().map(|instance| {
+        let mut object = RenderObject::new(geometry.clone(), material(instance.sprite())?);
+        object.sort_key = instance.sort_key();
+        Ok(SpriteObject { render: resolve_sprite(instance)?, object })
+    }).collect::<RenderResult<Vec<_>>>()?;
+    super::instances::submit_with(&prepared, binding, phase, |instance| Ok(instance.object.clone()))
 }
-fn max_instances() -> usize
-{
-    crate::backend::buffer::BufferArena::PAGE_SIZE as usize / std::mem::size_of::<RenderInstance>()
+
+struct SpriteObject { render: RenderInstance, object: RenderObject }
+impl super::instances::Instance for SpriteObject {}
+impl super::InstanceSource for SpriteObject {
+    type Gpu = RenderInstance;
+    fn gpu_data(&self) -> Self::Gpu { self.render }
+    fn binding() -> InstanceBinding { Slots::default().instance_binding() }
 }
+
 fn resolve_sprite<T: SpriteInstance>(instance: &T) -> RenderResult<RenderInstance>
 {
     let mut render = instance.render_instance();
@@ -356,17 +300,17 @@ pub struct Cameras
 }
 impl Cameras
 {
-    pub fn new(context: Option<ContextId>, location: (u32, u32)) -> RenderResult<Self>
+    pub fn new(context: &Context, location: (u32, u32)) -> RenderResult<Self>
     {
         use crate::backend::buffer;
-        let allocator = buffer::BufferAllocator::new(super::gpu(context)?.as_ref());
+        let allocator = buffer::BufferAllocator::new(context);
         let world = buffer::allocate_in::<math::Mat4, buffer::Uniform>(&allocator, 1)
             .map_err(|e| RenderError::new("world camera", e.to_string()))?;
         let screen = buffer::allocate_in::<math::Mat4, buffer::Uniform>(&allocator, 1)
             .map_err(|e| RenderError::new("screen camera", e.to_string()))?;
         let bindings = |buffer|
         {
-            crate::backend::bindings::create(&crate::backend::context::context(context), location.0, vec![(
+            crate::backend::bindings::create(context, location.0, vec![(
                     location.1,
                     BindingResource::buffer(super::BufferRegion::from_buffer(&buffer)?),
                 )])

@@ -80,8 +80,6 @@ fn allocation_owners_devices_and_imports()
     }
 
     // Composition réelle de régions issues d'arenas différentes sur un device.
-    let registered = context::register(gpu.device.clone(), gpu.queue.clone());
-    let foreign_id = context::register(foreign.device.clone(), foreign.queue.clone());
     let vertex = buffer::vertex::<u32>(&allocator, 4).unwrap();
     let geometry = velum::backend::geometry::Geometry
     {
@@ -92,8 +90,8 @@ fn allocation_owners_devices_and_imports()
     };
     geometry.validate_for(&gpu).unwrap();
     let uniform = buffer::uniform::<u32>(&allocator, 1).unwrap();
-    assert!(velum::try_bind_group! { context_id: Some(registered.id()), wgpu::ShaderStages::VERTEX => uniform }.is_ok());
-    assert!(velum::try_bind_group! { context_id: Some(foreign_id.id()), wgpu::ShaderStages::VERTEX => uniform }.is_err());
+    assert!(velum::try_bind_group! { context: &gpu, wgpu::ShaderStages::VERTEX => uniform }.is_ok());
+    assert!(velum::try_bind_group! { context: &foreign, wgpu::ShaderStages::VERTEX => uniform }.is_err());
     assert!(geometry.validate_for(&foreign).is_err());
 
     // Aucun registre : l'allocation conserve seule l'allocateur et le contexte.

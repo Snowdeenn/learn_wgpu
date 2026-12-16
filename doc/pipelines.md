@@ -1,59 +1,53 @@
-# Contextes de pipelines, shaders et bindings
+# Pipelines, shaders et bindings
 
-`PipelineContext` est la ressource graphique unique de Velum. Il conserve son
-`PipelineDescriptor`, ses layouts validés, son pipeline wgpu et les propriétaires
-de ses bindings communs. `Material` référence ce contexte et ajoute ses ressources
-d'apparence. Les buffers et plages de géométrie appartiennent à `Geometry`.
+`RenderPipeline` possède son `PipelineDescriptor`, ses layouts validés, son
+pipeline wgpu et son contexte GPU. `Material` conserve un clone du pipeline et
+ses bindings d'apparence. Les buffers et plages de géométrie appartiennent à
+`Geometry`. Ces ressources sont clonables et ne dépendent d'aucun registre.
 
-## Construire un contexte
+## Construire un pipeline
 
-La macro construit et enregistre le contexte ; elle retourne un propriétaire :
+La macro déduit le contexte GPU du shader et retourne un `RenderPipeline` :
 
 ```rust
-let context = velum::try_pipeline_context! {
+let pipeline = velum::try_pipeline_context! {
     shader: shader,
     format: format,
-    bindings: [camera_binding.clone()],
+    bindings: [],
     schema: schema,
     vertex_layouts: vec![Some(Vertex::layout().into())],
     depth_stencil: Some(velum::backend::depth::opaque_state()),
-}?.share();
+}?;
 
 let material = velum::try_material! {
-    context: context.clone(),
-    bindings: [texture_binding.clone()],
+    context: pipeline.clone(),
+    bindings: [camera_binding.clone(), texture_binding.clone()],
 }?;
 ```
 
-Les champs supplémentaires alimentent directement `PipelineDescriptor`. Le
-constructeur `PipelineDescriptor::new(shader, format)` fournit `vs_main`,
-`fs_main`, aucun blending, aucune profondeur, un échantillon et aucun binding
-ou vertex layout. Les champs `vertex`, `fragment`, `targets`, `primitive`,
-`multisample`, `label` et `gpu_context` restent explicitement remplaçables.
+Les champs supplémentaires alimentent directement `PipelineDescriptor`.
+`PipelineDescriptor::new(shader, format)` fournit `vs_main`, `fs_main`, aucun
+blending, aucune profondeur et un échantillon. Les champs `vertex`, `fragment`,
+`targets`, `primitive`, `multisample`, `label` et `schema` sont remplaçables.
 Pour le blending, renseigner `targets` avec les `ColorTargetState` souhaités.
 Les champs inconnus ou dupliqués sont rejetés par Rust.
 
-Deux autres écritures utilisent exactement la même construction :
+Deux autres écritures construisent le même type :
 
 ```rust
-let owner = velum::backend::pipeline::try_register(description, bindings)?;
-let owner = velum::try_pipeline_context! {
-    description: description,
-    bindings: [camera_binding],
-}?;
-// Sans bindings communs :
-let owner = velum::try_pipeline_context!(description)?;
+let pipeline = velum::backend::pipeline::create_render(&context, description)?;
+// Ou, en déduisant le contexte du shader :
+let pipeline = velum::try_pipeline_context!(description)?;
 ```
 
 `try_pipeline_context!` propage les erreurs ; `pipeline_context!` utilise `expect`.
-Les valeurs du schéma et des bindings ne sont évaluées qu'une fois.
-`gpu_context: Some(id)` sélectionne un device enregistré ; `None` est le device
-par défaut. Garder le propriétaire du device pendant l'utilisation des ressources.
+Le constructeur explicite vérifie que les shaders appartiennent au device fourni.
+Le pipeline conserve son contexte et ses ressources ; aucun `ContextId` ni
+propriétaire de registre supplémentaire n'est nécessaire.
 
-La description et le pipeline enregistré sont immuables et consultables par
-`pipeline::get(id)?.description()` et `.pipeline()`. Pour modifier les états
-GPU, créer un nouveau contexte puis mettre à jour les matériaux concernés.
-`pipeline::get` retourne un snapshot partagé, sans conserver le verrou du registre.
+La description et le pipeline sont immuables, consultables par
+`pipeline.description()` et `pipeline.as_raw()`. Pour modifier les états GPU,
+créer un nouveau pipeline puis mettre à jour les matériaux concernés.
 
 ## Bindings communs et matériaux
 
@@ -62,8 +56,8 @@ leurs ressources, leur contexte GPU et les doublons sont vérifiés dès la cré
 Ils peuvent ne remplir qu'une partie du schéma : les autres ressources viennent
 du matériau, de la phase, de l'objet ou de son stream d'instances.
 
-La préparation assemble dans l'ordre : contexte, contributions communes de
-l'appel, matériau, objet, stream d'instances. Cet ordre ne donne aucune priorité
+La préparation assemble les contributions communes de l’appel, du matériau,
+de l’objet et du stream d’instances. Cet ordre ne donne aucune priorité
 silencieuse : un doublon est une erreur. `BindingUse::overriding` demande une
 substitution explicite. Les offsets dynamiques des defaults valent zéro ; une
 contribution explicite peut les remplacer avec `with_offsets`.
@@ -82,31 +76,29 @@ phase.execute(pass)?;
 Une opération wgpu personnalisée peut aussi appeler :
 
 ```rust
-velum::backend::pipeline::bind_with(&context, &bindings, pass)?;
+velum::backend::pipeline::bind(&context, &bindings, pass)?;
 // Lier la géométrie, puis émettre les commandes de dessin.
 ```
 
-`bind_with` exige tous les bindings du schéma. `bind` lie seulement le pipeline
-et ses groupes communs fournis ; les groupes absents sont laissés à l'opération.
-Un groupe partiellement rempli est une erreur : le compléter avec `bind_with`.
-Ces fonctions renvoient `RenderResult`, vérifient les attachments déclarés et
-conservent les allocations liées jusqu'à la clôture de la frame.
-`bind_resolved` reste le primitive bas niveau commun d'encodage. Il n'effectue
-pas lui-même la validation et ne dessine pas.
+`bind` exige tous les bindings du schéma, vérifie les attachments déclarés et
+conserve les allocations liées jusqu'à la clôture de la frame. Un groupe
+partiellement rempli est une erreur. `bind_resolved` reste la primitive bas
+niveau commune d'encodage ; elle n'effectue pas elle-même la validation et ne
+dessine pas.
 
-Le type `PipelineId` graphique n'est plus générique. Il n'y a plus de
-`MaterialTemplate`, `MaterialPipelineContext`, `DrawPipeline`, ni de macro
-`define_pipeline_context!`. Pour les formats standards, utiliser
-`standard::try_context`. Le compute conserve ses types et macros dédiés.
+Pour les formats standards, utiliser `standard::try_context(&context, ...)`.
+Le compute conserve ses types et macros dédiés.
 
 ## Binding de buffers vérifiable
 
 ```rust
 use velum::backend::buffer;
 
-let allocator = buffer::BufferAllocator::new(&context::context(None));
+let context = context::context(None);
+let allocator = buffer::BufferAllocator::new(&context);
 let camera = buffer::uniform::<[f32; 4]>(&allocator, 1)?;
 let (layout, group) = velum::try_bind_group! {
+    context: &context,
     wgpu::ShaderStages::VERTEX_FRAGMENT => camera
 }?;
 ```
@@ -123,22 +115,22 @@ outils à un niveau plus explicite : textures, samplers, buffers et régions.
 
 ## Bindings de cibles redimensionnables
 
-`bindings::create(&context, group, entries)` cr�e un set propri�taire et clonable.
-Les m�mes sets sont utilis�s pour les mat�riaux, les objets et les effets.
+`bindings::create(&context, group, entries)` crée un set propriétaire et clonable.
+Les mêmes sets sont utilisés pour les matériaux, les objets et les effets.
 
 ```rust,ignore
 let set = bindings::create(&context, 0, vec![
     (0, BindingResource::Target(source.clone())),
     (1, BindingResource::Sampler(sampler.as_raw().clone())),
 ])?;
-pipeline::bind_with(&pipeline, &[set.clone().into()], pass)?;
+pipeline::bind(&pipeline, &[set.clone().into()], pass)?;
 ```
 
-Les r�f�rences de targets sont r�solues � chaque pr�paration, y compris apr�s un
-resize. Leur propri�taire reste � conserver c�t� appelant ; `BindingResource::Target`
-accepte aussi un propri�taire partag�. `set.replace_entries(entries)` publie une
-mise � jour visible par tous les clones apr�s validation. Les vues de textures et
-les r�gions de buffers sont directement poss�d�es par les sets.
+Les références de targets sont résolues à chaque préparation, y compris après un
+resize. `BindingResource::Target` conserve un clone propriétaire de la cible.
+`set.replace_entries(entries)` publie une mise à jour visible par tous les clones
+après validation. Les vues de textures et les régions de buffers sont directement
+possédées par les sets.
 
 ## Shaders et samplers
 
@@ -154,8 +146,19 @@ Un sampler filtrant doit être associé à une texture et un layout filtrables.
 
 ## Compute
 
-`ComputePipelineBuilder`, `ComputePipelineContext`, `ComputePipelineId` et
-`define_compute_pipeline_context!` constituent le chemin compute. Enregistrer le
-contexte retourne également un propriétaire. Une ComputeOperation lie ce contexte
-et lance le dispatch dans la passe fournie. Les dépendances de buffers arbitraires
-ne sont pas analysées automatiquement par le graphe des effets de textures.
+`pipeline::compute` contient les pipelines autonomes et les outils de dispatch.
+`create_compute(&context, description)` retourne un `ComputePipeline` clonable qui
+conserve son contexte, ses layouts et son pipeline GPU, sans registre ni ID.
+`dispatch(&pipeline, &bindings, [x, y, z], pass)` valide les ressources et les limites.
+Les exports `pipeline::create_compute`, `pipeline::ComputePipeline` et
+`pipeline::dispatch` restent disponibles.
+
+Les helpers bruts `ComputePipelineBuilder`, `ComputePipelineContext` et
+`define_compute_pipeline_context!` restent utilisables sans enregistrement global.
+Le builder prend le contexte explicitement : `builder.build(&context)`.
+
+Les autres builders GPU suivent la même convention : `build(&context)` pour
+textures, samplers, layouts et pipelines graphiques ; `build(&context, &layout)`
+pour un bind group. Les macros de bindings demandent `context: &context,`.
+`standard::try_context(&context, ...)` et `standard::Cameras::new(&context, ...)`
+utilisent la même connexion explicite.

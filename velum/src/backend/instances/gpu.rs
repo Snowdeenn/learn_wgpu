@@ -30,38 +30,51 @@ pub trait ObjectInstance: InstanceSource
         Default::default()
     }
 }
-/// Shapes, sprites and custom application objects all submit the same draw model.
+/// Submit owned geometry/material descriptions through the common object path.
 pub fn submit<T: ObjectInstance>(
-    context: Option<ContextId>,
     instances: &[T],
     phase: &mut crate::backend::object::RenderPhase,
-) -> RenderResult<()>
-{
+) -> RenderResult<()> {
+    submit_with(instances, T::binding(), phase, |instance| {
+        let mut object = crate::backend::RenderObject::new(instance.geometry(), instance.material());
+        object.sort_key = instance.sort_key();
+        Ok(object)
+    })
+}
+
+/// Application metadata stays on the CPU; each description supplies geometry,
+/// material, extra bindings and sorting. Uploads use the material's own context.
+/// No objects are added to the phase if description or upload fails.
+pub fn submit_with<T: InstanceSource>(
+    instances: &[T],
+    binding: InstanceBinding,
+    phase: &mut crate::backend::object::RenderPhase,
+    mut describe: impl FnMut(&T) -> RenderResult<crate::backend::RenderObject>,
+) -> RenderResult<()> {
     let stride = std::mem::size_of::<T::Gpu>();
-    if stride == 0
-        || stride > buffer::BufferArena::PAGE_SIZE as usize
-    {
+    if stride == 0 || stride > buffer::BufferArena::PAGE_SIZE as usize {
         return Err(RenderError::new("instances", "invalid GPU stride"));
     }
-    let mut pending = vec![];
-    for chunk in instances.chunks(buffer::BufferArena::PAGE_SIZE as usize / stride)
-    {
+    let mut pending = Vec::new();
+    for chunk in instances.chunks(buffer::BufferArena::PAGE_SIZE as usize / stride) {
         let values: Vec<_> = chunk.iter().map(InstanceSource::gpu_data).collect();
-        let stream = InstanceStream::upload_as(context, &values, T::binding())?;
-        for (i, instance) in chunk.iter().enumerate()
-        {
-            let mut object =
-                crate::backend::RenderObject::new(instance.geometry(), instance.material())
-                    .with_instances(stream.clone(), i as u32..i as u32 + 1);
-            object.sort_key = instance.sort_key();
-            object.phase    = phase.id;
+        let mut streams: Vec<(crate::backend::context::Context, InstanceStream)> = Vec::new();
+        for (i, instance) in chunk.iter().enumerate() {
+            let mut object = describe(instance)?;
+            let context = object.material.context();
+            let stream = if let Some((_, stream)) = streams.iter().find(|(gpu, _)| gpu.same_device(context)) {
+                stream.clone()
+            } else {
+                let stream = InstanceStream::upload_as_in(context, &values, binding.clone())?;
+                streams.push((context.clone(), stream.clone()));
+                stream
+            };
+            object = object.with_instances(stream, i as u32..i as u32 + 1);
+            object.phase = phase.id;
             pending.push(object);
         }
     }
-    for object in pending
-    {
-        phase.push(object);
-    }
+    for object in pending { phase.push(object); }
     Ok(())
 }
 #[derive(Clone, Debug, PartialEq, Eq)]

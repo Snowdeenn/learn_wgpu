@@ -43,7 +43,7 @@ dans les guides.
   BindingError, uniform, storage, storage_rw, storage_vertex, vertex, index,
   write_buffer, delete_buffer}`.
 - `bind_group::{Bindable, BindGroupLayoutBuilder, BindGroupBuilder}` et macros
-  `try_bind_group!`, `try_bind_group_layout!`, `bind_group!`, `bind_group_layout!`.
+  `try_bind_group!`, `try_bind_group_layout!`, `bind_group!`, `bind_group_layout!` (argument explicite `context: &context`).
 - `sampler::{Sampler, SamplerBuilder, filtering, pixel_art}`.
 - `load_shader` : chargement WGSL depuis un fichier.
 
@@ -62,8 +62,6 @@ dans les guides.
   atlas, atlas_region, sprite_texture, sprite_array, sprite_atlas}`.
   Ces ressources sont propriétaires et partageables par `clone`, sans registre global.
   Le chargement refuse les chaînes de plusieurs mipmaps avec `UnsupportedMipmaps`.
-- `shape::{MeshResource, Shape, ShapeInstance, Batch, register, remove, batch,
-  batch_into, draw, draw_all}`.
 - `sprite::{RenderInstance, Sprite, SpriteInstance, Batch, batch, batch_into,
   draw, draw_all, run_animated}`.
 - `geometry::{Mesh, Vertex}` et les fonctions de primitives réexportées dans
@@ -75,10 +73,10 @@ dans les guides.
   RenderOperation, ComputeOperation, RenderSequence, RenderPassBuilder}` ainsi
   que les builders d'attachments réexportés.
 - Macros `define_render_operation!` et `define_compute_operation!`.
-- `pipeline::{PipelineContext, PipelineDescriptor, PipelineId, RenderPipelineBuilder,
-  bind, bind_with, try_register, get, remove}` et `try_pipeline_context!`, `pipeline_context!`.
+- `pipeline::{RenderPipeline, PipelineDescriptor, RenderPipelineBuilder,
+  create_render, bind, bind_resolved}` et `try_pipeline_context!`, `pipeline_context!`.
 - `pipeline::compute::{ComputePipelineBuilder, ComputePipelineContext,
-  ComputePipelineId, bind, register, get, remove}` et macros compute associées.
+  ComputePipeline, ComputePipelineDescriptor, create_compute, dispatch, bind}` et macros compute associées.
 - `phase::{PhaseId, PhaseOperation, RenderPhase}` et
   `sort::{DrawSortKey, SortPolicy}`, également réexportés dans backend.
 - `metrics::{RenderMetrics, reset, snapshot}`.

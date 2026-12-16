@@ -74,7 +74,7 @@ La description de géométrie reprend le modèle de Prism V2. Elle identifie les
 
 Les références de buffers sont adaptées aux régions allouées par Velum. Les offsets et tailles doivent être respectés pour éviter qu'une géométrie lise une autre allocation de la même page.
 
-Le chemin de formes de Velum conserve ses traits et ses helpers. L'enregistrement d'un mesh prépare une géométrie compatible avec le nouveau modèle. `ShapeInstance` fournit ensuite cette géométrie, les données d'instance et la clé de tri.
+Les objets conservent directement leur géométrie propriétaire. `InstanceSource` fournit les données GPU, et `ObjectInstance` ajoute géométrie, matériau et clé de tri. La création de géométrie utilise un allocateur explicite, sans registre de meshes.
 
 Les sprites conservent les textures séparées, arrays, atlas et animations de Velum. Leur préparation résout la géométrie, les UV, la couche de texture et les ressources nécessaires au matériau.
 
@@ -110,7 +110,7 @@ L'ajout des caches de layouts, de pipelines et de bind groups est reporté. La p
 
 `RenderObject` reprend les responsabilités du type Prism. Il décrit une géométrie, un matériau, une plage d'instances, des bindings par objet, une phase et une clé de tri. Les identifiants et la représentation de la clé sont adaptés à Velum.
 
-Les traits `Instance`, `ShapeInstance` et `SpriteInstance` restent les entrées ergonomiques des objets applicatifs. Le dessin direct et la soumission dans une phase réutilisent une préparation commune pour conserver la même résolution des ressources et les mêmes contrôles.
+Les traits `InstanceSource` et `ObjectInstance` décrivent les objets applicatifs. `standard::submit_sprites` adapte le format sprite au chemin commun `instances::submit_with` ; les phases dessinent les `RenderObject`.
 
 L'application fournit la structure de données de ses instances et implémente les traits Velum nécessaires à leur préparation et à leur dessin. Le contrat des traits doit permettre de décrire les données GPU, leur layout et leur liaison aux emplacements choisis par l'application. Cette structure peut ainsi servir aux formes, aux sprites et aux dessins personnalisés.
 

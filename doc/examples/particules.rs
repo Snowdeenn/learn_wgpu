@@ -1,12 +1,11 @@
-//! Construction sans initialisation GPU ; le mesh est fourni par l'hôte.
+//! Construction sans initialisation GPU ; la géométrie est fournie par l'hôte.
 use std::sync::Arc;
-use new_collection::Id;
-use velum::backend::shape::MeshResource;
+
+use velum::backend::Geometry;
 use velum::particle::{self, EffectDescription, ParticleEffect, ParticleSystem, EmitterSettings};
 use velum::particle::modules::*;
-use velum::SharedResource;
 
-pub fn explosion(mesh: SharedResource<Id<MeshResource>>) -> Arc<EffectDescription>
+pub fn explosion(geometry: Arc<Geometry>) -> Arc<EffectDescription>
 {
     Arc::new(EffectDescription
         {
@@ -28,7 +27,7 @@ pub fn explosion(mesh: SharedResource<Id<MeshResource>>) -> Arc<EffectDescriptio
             Box::new(IntegratePosition),
             Box::new(ScaleOverLifetime { start: [3.0; 2], end: [0.0; 2] }),
         ],
-            render_modules: vec![Box::new(RenderShape { mesh: mesh.id(), indices: 0..6 }.with_resource(mesh))],
+            render_modules: vec![Box::new(RenderGeometry { geometry })],
         })
 }
 
@@ -57,6 +56,6 @@ pub fn local_step(description: Arc<EffectDescription>, dt: f32) -> usize
     particle::update_effect(&effect, dt);
     particle::prepare_effect(&effect);
     let mut count = 0;
-    particle::with_prepared_effect(&effect, |output| count = output.shapes().len());
+    particle::with_prepared_effect(&effect, |output| count = output.geometries().len());
     count
 }

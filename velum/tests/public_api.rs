@@ -9,37 +9,31 @@ use velum::{RenderData, Scene, SceneError, Velum, scene_renderer};
 #[test]
 fn draw_sort_metadata_supports_default_depth_and_custom_order()
 {
-    use new_collection::Id;
     use velum::backend::{
         DrawSortKey, RenderInstance,
         instances::Instance,
-        shape::{MeshResource, ShapeInstance},
+        InstanceSource, ObjectInstance, Geometry, Material, InstanceBinding,
     };
 
     struct DefaultObject;
     impl Instance for DefaultObject
     {
     }
-    impl ShapeInstance for DefaultObject
+    impl InstanceSource for DefaultObject {
+        type Gpu = RenderInstance;
+        fn binding() -> InstanceBinding { velum::backend::standard::Slots::default().instance_binding() }
+        fn gpu_data(&self) -> Self::Gpu { bytemuck::Zeroable::zeroed() }
+    }
+    impl ObjectInstance for DefaultObject
     {
-        fn mesh(&self) -> Id<MeshResource>
-        {
-            panic!("Sorting does not resolve the mesh")
-        }
-        fn render_instance(&self) -> RenderInstance
-        {
-            RenderInstance
-            {
-                depth: 0.25,
-                ..bytemuck::Zeroable::zeroed()
-            }
-        }
+        fn geometry(&self) -> std::sync::Arc<Geometry> { panic!("Sorting does not resolve geometry") }
+        fn material(&self) -> Material { panic!("Sorting does not resolve materials") }
     }
     assert_eq!(
         DefaultObject.sort_key(),
         DrawSortKey {
             draw_order: 0,
-            depth: 0.25
+            depth: 0.0
         }
     );
 
@@ -47,16 +41,15 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order()
     impl Instance for OrderedObject
     {
     }
-    impl ShapeInstance for OrderedObject
+    impl InstanceSource for OrderedObject {
+        type Gpu = RenderInstance;
+        fn binding() -> InstanceBinding { velum::backend::standard::Slots::default().instance_binding() }
+        fn gpu_data(&self) -> Self::Gpu { panic!("Custom keys bypass GPU conversion") }
+    }
+    impl ObjectInstance for OrderedObject
     {
-        fn mesh(&self) -> Id<MeshResource>
-        {
-            panic!("Not needed")
-        }
-        fn render_instance(&self) -> RenderInstance
-        {
-            panic!("Custom keys bypass GPU conversion")
-        }
+        fn geometry(&self) -> std::sync::Arc<Geometry> { panic!("Sorting does not resolve geometry") }
+        fn material(&self) -> Material { panic!("Sorting does not resolve materials") }
         fn sort_key(&self) -> DrawSortKey
         {
             DrawSortKey
@@ -78,17 +71,13 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order()
 #[test]
 fn global_resource_handles_support_ownership()
 {
-    use velum::backend::{bindings, buffer, pipeline, shape, target, text, texture};
-    use velum::core::ResourceHandle;
-    fn supports<H: ResourceHandle>()
-    {
-    }
+    use velum::backend::{bindings, buffer, pipeline, target, text, texture};
     fn owned<T: Clone + Send + Sync>()
     {
     }
     owned::<texture::TextureAsset>();
     owned::<texture::TextureView>();
-    supports::<new_collection::Id<shape::MeshResource>>();
+    owned::<velum::backend::Geometry>();
     owned::<target::RenderTarget>();
     owned::<bindings::BindingSet>();
     owned::<text::TextResource>();

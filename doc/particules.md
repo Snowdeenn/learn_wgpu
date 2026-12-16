@@ -23,17 +23,16 @@ description sont partagés : leur état mutable éventuel ne devient pas un éta
 propre à chaque instance.
 
 L'[exemple compilé](examples/particules.rs) construit une explosion avec les
-modules intégrés. Il reçoit un propriétaire partagé de mesh et le conserve avec
-`RenderModuleExt::with_resource`. Le mesh doit correspondre à la géométrie voulue ;
-le champ `indices` de `RenderShape` n'est actuellement pas utilisé par son
-extraction, qui transmet l'ID du mesh au rendu.
+modules intégrés. Il reçoit une géométrie propriétaire `Arc<Geometry>`, conservée
+par `RenderGeometry` et par chaque instance extraite. La plage à dessiner est
+`Geometry::elements`, sans champ d'indices séparé et sans registre de meshes.
 
 ```rust
 use std::sync::Arc;
 use velum::particle::{self, EffectDescription, EmitterSettings, ParticleSystem};
 use velum::particle::modules::*;
 
-// mesh : SharedResource<Id<MeshResource>>, créé par l'hôte.
+// geometry : Arc<Geometry>, créée par l'hôte.
 let description = Arc::new(EffectDescription {
     emitter: EmitterSettings::once(100),
     init_modules: vec![
@@ -47,7 +46,7 @@ let description = Arc::new(EffectDescription {
         Box::new(IntegratePosition),
     ],
     render_modules: vec![Box::new(
-        RenderShape { mesh: mesh.id(), indices: 0..6 }.with_resource(mesh)
+        RenderGeometry { geometry: geometry.clone() }
     )],
 });
 let mut system = ParticleSystem::default();
@@ -104,7 +103,7 @@ Tous ces types sont accessibles par `velum::particle::modules::*`.
 | Collision | `PlaneCollision { point, normal, restitution, friction }` : droite en 2D, normale vers le côté autorisé |
 | Courbes | `ColorOverLifetime { start, end }`, `ScaleOverLifetime { start, end }` interpolent des valeurs absolues selon l'âge relatif |
 | Variation de taille | `UpdateScale { rate }` ajoute `rate * dt` |
-| Formes et sprites | `RenderShape { mesh, indices }`, `RenderSprite { texture, indices }` |
+| Formes et sprites | `RenderGeometry { geometry }`, `RenderSprite { texture, indices }` |
 | Animation | `RenderAnimatedSprite { texture, indices, layers }` parcourt une plage de couches de texture array pendant la vie |
 | Traînée | `RenderTrail { texture, indices, max_points, width }` produit des segments entre positions successives |
 
@@ -131,10 +130,8 @@ unitaire centré. Son historique est propre à chaque instance, limité à
 `max_points` et supprimé à la mort de la particule ; `prepare()` ne le fait pas
 avancer. Il faut au moins deux points pour un segment.
 
-Un ID de mesh ou de texture ne garde pas la ressource vivante. Conserver son
-propriétaire dans l'application, ou utiliser `.with_resource(owner.share())`
-sur le module de rendu. Si plusieurs descriptions utilisent la même ressource,
-cloner le `SharedResource`.
+Les modules de rendu intégrés conservent leurs ressources autonomes (géométrie
+ou texture). Leur durée de vie suit celle des descriptions et sorties préparées.
 
 ## Créer et gérer un effet via son handle
 
@@ -153,7 +150,7 @@ particle::resume_effect(&fire);
 particle::update_effect(&fire, dt);
 particle::prepare_effect(&fire);
 particle::with_prepared_effect(&fire, |output| {
-    // Utiliser output.shapes() et output.sprites().
+    // Utiliser output.geometries() et output.sprites().
 });
 drop(shared); // fire garde l'effet vivant.
 ```
@@ -210,7 +207,7 @@ let system = frame.require_mut(this.system)?;
 let mut result = Ok(());
 particle::for_each_prepared_effect(system, |output| {
     if result.is_ok() {
-        result = backend::instances::submit_with(output.shapes(), binding.clone(), &mut phase, |instance| {
+        result = backend::instances::submit_with(output.geometries(), binding.clone(), &mut phase, |instance| {
             let mut object = backend::RenderObject::new(instance.geometry.clone(), material.clone());
             object.sort_key.depth = instance.render.depth;
             Ok(object)
@@ -294,7 +291,7 @@ Pour un module d'initialisation, implémenter `write_mask` et `init(view)` ;
 `read_mask` vaut zéro par défaut. Pour un module de rendu, implémenter
 `read_mask` et `prepare(view, output)` ; les canaux sont fournis en lecture.
 L'ajout de nouvelles instances dans `RenderModuleOutput` utilise aujourd'hui
-ses champs privés `shape` et `sprite`, accessibles depuis les sous-modules de
+ses champs privés `geometry` et `sprite`, accessibles depuis les sous-modules de
 `modules`. Les accesseurs publics exposent des slices, sans permettre d’ajouter
 des instances : un nouvel extracteur de rendu nécessite donc encore une
 modification interne. Cette limite ne concerne pas les modules init/update. Un rendu qui demande un historique doit aussi définir

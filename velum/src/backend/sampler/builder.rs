@@ -165,15 +165,11 @@ impl<'a> SamplerBuilder<'a>
 
     /// Calls `device.create_sampler(&self.descriptor)` internally and consume the Builder.
 
-    pub fn build(self) -> wgpu::Sampler
+    pub fn build(self, context: &context::Context) -> wgpu::Sampler
     {
-        self.build_in(None)
+        context.device().create_sampler(&self.descriptor)
     }
 
-    pub fn build_in(self, context_id: Option<context::ContextId>) -> wgpu::Sampler
-    {
-        context::device(context_id).create_sampler(&self.descriptor)
-    }
 }
 
 impl<'a> Default for SamplerBuilder<'a>

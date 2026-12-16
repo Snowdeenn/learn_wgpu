@@ -3,8 +3,6 @@ use velum::backend::shader;
 use crate::api::scene::RenderData;
 use crate::api::scene_renderer;
 use crate::api::scene_renderer::EffectSource;
-use crate::core::OwnedResource;
-use crate::core::ResourceHandle;
 use crate::effects::blur::BlurEffect;
 use std::{sync::Arc, vec};
 
@@ -25,7 +23,7 @@ use crate::{
         modules::{
             ColorOverLifetime, ConeVelocity, Drag, Gravity, InitAngularVelocity, InitPosition,
             InitRotation, IntegratePosition, IntegrateRotation, NoiseForce, PositionShape,
-            RandomLifetime, RenderShape, ScaleOverLifetime, SpawnRegion, UpdateAge, WithRotation,
+            RandomLifetime, RenderGeometry, ScaleOverLifetime, SpawnRegion, UpdateAge, WithRotation,
         },
     },
 };
@@ -110,17 +108,15 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     let (circle_mesh, _) =
         crate::geometry::create_circle_vertices(crate::geometry::CircleOptions::default());
     let (triangle_mesh, _) = crate::geometry::create_triangle_vertices();
-    let rectangle          = backend::shape::register_in(context, rect_mesh.clone());
-    let rectangle          = keep(&mut data, rectangle);
-    let circle             = backend::shape::register_in(context, circle_mesh.clone());
-    let circle             = keep(&mut data, circle);
-    let triangle           = backend::shape::register_in(context, triangle_mesh);
-    let triangle           = keep(&mut data, triangle);
+    let mesh_allocator = buffer::BufferAllocator::new(context);
+    let rectangle = Arc::new(backend::geometry::from_mesh(&mesh_allocator, &rect_mesh).expect("Valid quad"));
+    let circle = Arc::new(backend::geometry::from_mesh(&mesh_allocator, &circle_mesh).expect("Valid circle"));
+    let triangle = Arc::new(backend::geometry::from_mesh(&mesh_allocator, &triangle_mesh).expect("Valid triangle"));
 
     let inst_1 = Dummy
     {
         ground_y: 0.0,
-        mesh:     rectangle,
+        geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
         scale:    [100.0, 100.0],
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
@@ -135,7 +131,7 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     let inst_2 = Dummy
     {
         ground_y: 0.0,
-        mesh:     rectangle,
+        geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
         scale:    [100.0, 100.0],
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
@@ -150,7 +146,7 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     let inst_3 = Dummy
     {
         ground_y: 0.0,
-        mesh:     rectangle,
+        geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
         scale:    [100.0, 100.0],
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
@@ -168,7 +164,7 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     let inst_4 = Dummy
     {
         ground_y: 0.0,
-        mesh:     rectangle,
+        geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
         scale:    [100.0, 100.0],
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
@@ -186,7 +182,7 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     let inst_5 = Dummy
     {
         ground_y: 0.0,
-        mesh:     rectangle,
+        geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
         scale:    [100.0, 100.0],
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
@@ -210,7 +206,7 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     let inst_6 = Dummy
     {
         ground_y: 0.0,
-        mesh:     rectangle,
+        geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
         scale:    [100.0, 100.0],
         offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
@@ -336,7 +332,7 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
         mesh:    mesh_material,
         sprites: sprite_materials,
     };
-    let geometry = backend::shape::geometry(rectangle).expect("Registered quad");
+    let geometry = rectangle.clone();
 
     resources.insert(CamBuffer(cam_buff));
     resources.insert(cam);
@@ -347,9 +343,9 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
         });
 
     resources.insert(IndexCount(index_count));
-    resources.insert(RectMesh(rectangle));
-    resources.insert(CircleMesh(circle));
-    resources.insert(TriangleMesh(triangle));
+    resources.insert(RectGeometry(rectangle.clone()));
+    resources.insert(CircleGeometry(circle));
+    resources.insert(TriangleGeometry(triangle));
 
     let text_system = backend::text::TextSystem::new(context, format);
     let world_label = backend::text::create(&text_system, backend::text::TextDescription
@@ -599,9 +595,8 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
                     end: [0.75, 0.9, 1.0, 0.0],
                 }),
             ],
-                render_modules: vec![Box::new(WithRotation(RenderShape {
-                mesh: rectangle,
-                indices: 0..index_count,
+                render_modules: vec![Box::new(WithRotation(RenderGeometry {
+                geometry: rectangle.clone(),
             }))],
             }),
         [30.0, 200.0],
@@ -610,13 +605,6 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
         {
             effect,
         });
-}
-
-fn keep<H: ResourceHandle>(data: &mut RenderData, owner: OwnedResource<H>) -> H
-{
-    let id = owner.id();
-    data.insert(owner);
-    id
 }
 
 /// Opaque scene objects retain their cutout shader and depth behavior.

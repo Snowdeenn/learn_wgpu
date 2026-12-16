@@ -410,7 +410,7 @@ fn sprite_kinds_and_stable_blending()
         sampler:   (2, 4),
         vertices:  0,
     };
-    let cameras = standard::Cameras::new(None, slots.camera).unwrap();
+    let cameras = standard::Cameras::new(&context::context(None), slots.camera).unwrap();
     cameras
         .update(&velum::camera::Camera2D::new(), [4, 4], 1.)
         .unwrap();
@@ -533,7 +533,7 @@ fn sprite_kinds_and_stable_blending()
             }
         };
         let template = standard::try_context(
-            None,
+            &context::context(None),
             wgpu::TextureFormat::Rgba8Unorm,
             slots,
             Some(kind == 1),
@@ -567,9 +567,9 @@ fn sprite_kinds_and_stable_blending()
         let material_color = pixel(&output);
         // Direct sprites resolve their texture set through the same group schema.
         let direct_slots   = standard::Slots::default();
-        let direct_cameras = standard::Cameras::new(None, direct_slots.camera).unwrap();
+        let direct_cameras = standard::Cameras::new(&context::context(None), direct_slots.camera).unwrap();
         direct_cameras.update(&velum::camera::Camera2D::new(), [4, 4], 1.).unwrap();
-        let direct_template = standard::try_context(None, wgpu::TextureFormat::Rgba8Unorm, direct_slots, Some(kind == 1), None, None)
+        let direct_template = standard::try_context(&context::context(None), wgpu::TextureFormat::Rgba8Unorm, direct_slots, Some(kind == 1), None, None)
             .unwrap();
         let mut direct_desc = direct_template.description().clone();
         let pipeline::SchemaMode::Manual(schema) = &mut direct_desc.schema else
@@ -833,7 +833,7 @@ fn frame_leases_and_contexts()
     let resized = explicit_target.clone();
     assert_eq!(resized.size(), [8, 8]);
     assert!(resized.context().same_device(&context::context(context_id)));
-    let raw        = texture::TextureBuilder::new().build_in(context_id);
+    let raw        = texture::TextureBuilder::new().build(&context::context(context_id));
     let image      = texture::sprite_texture(texture::Texture::from_raw(&context::context(context_id), raw)).unwrap();
     let image_view = texture::view(image.texture(), &Default::default());
     assert!(image.context().same_device(&context::context(context_id)));
@@ -1080,23 +1080,18 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
 
 fn standard_materials_particles_and_cameras()
 {
-    // Different vertex formats share the same mesh registry and keep their own stride.
-    let mesh_2d     = shape::register(None, velum::geometry::create_triangle_vertices().0);
+    // Geometry owns allocations for each vertex format, without mesh IDs.
+    let allocator = buffer::BufferAllocator::new(&context::context(None));
+    let geometry_2d = geometry::from_mesh(&allocator, &velum::geometry::create_triangle_vertices().0).unwrap();
     let mut mesh_3d = velum::geometry::Mesh::<velum::geometry::Vertex3D>::new();
     mesh_3d.extend_vertices_from_slice(&[velum::geometry::Vertex3D::default(); 3]);
     mesh_3d.push_triangle(0, 1, 2);
-    let mesh_3d     = shape::register(None, mesh_3d);
-    let geometry_2d = shape::geometry(mesh_2d.id()).unwrap();
-    let geometry_3d = shape::geometry(mesh_3d.id()).unwrap();
-    assert_eq!(geometry_2d.vertices[0].region.len(),
-        3 * std::mem::size_of::<velum::geometry::Vertex2D>() as u64);
-    assert_eq!(geometry_3d.vertices[0].region.len(),
-        3 * std::mem::size_of::<velum::geometry::Vertex3D>() as u64);
-    let id_3d = mesh_3d.id();
+    let geometry_3d = geometry::from_mesh(&allocator, &mesh_3d).unwrap();
+    assert_eq!(geometry_2d.vertices[0].region.len(), 3 * std::mem::size_of::<velum::geometry::Vertex2D>() as u64);
+    assert_eq!(geometry_3d.vertices[0].region.len(), 3 * std::mem::size_of::<velum::geometry::Vertex3D>() as u64);
     drop(mesh_3d);
-    assert!(shape::geometry(id_3d).is_none());
     geometry_3d.validate_for(&context::context(None)).unwrap();
-    drop((mesh_2d, geometry_2d, geometry_3d));
+    drop((geometry_2d, geometry_3d));
 
     let slots = standard::Slots
     {
@@ -1107,7 +1102,7 @@ fn standard_materials_particles_and_cameras()
         vertices:  0,
     };
     let shape = standard::try_context(
-        None,
+        &context::context(None),
         wgpu::TextureFormat::Rgba8Unorm,
         slots,
         None,
@@ -1116,7 +1111,7 @@ fn standard_materials_particles_and_cameras()
     )
         .unwrap();
     let _sprite = standard::try_context(
-        None,
+        &context::context(None),
         wgpu::TextureFormat::Rgba8Unorm,
         slots,
         Some(false),
@@ -1125,7 +1120,7 @@ fn standard_materials_particles_and_cameras()
     )
         .unwrap();
     let _array = standard::try_context(
-        None,
+        &context::context(None),
         wgpu::TextureFormat::Rgba8Unorm,
         slots,
         Some(true),
@@ -1135,16 +1130,14 @@ fn standard_materials_particles_and_cameras()
         .unwrap();
     let material = material::create(shape, vec![])
         .unwrap();
-    let cameras = standard::Cameras::new(None, slots.camera).unwrap();
+    let cameras = standard::Cameras::new(&context::context(None), slots.camera).unwrap();
     cameras
         .update(&velum::camera::Camera2D::new(), [4, 4], 2.0)
         .unwrap();
-    let mesh =
-        velum::backend::shape::register(None, velum::geometry::create_rect_vertices().0).share();
-    let geometry = velum::backend::shape::geometry(mesh.id()).unwrap();
-    let particles = [velum::particle::modules::ParticleShapeInstance
+    let geometry = std::sync::Arc::new(geometry::from_mesh(&allocator, &velum::geometry::create_rect_vertices().0).unwrap());
+    let particles = [velum::particle::modules::ParticleGeometryInstance
     {
-        mesh: mesh.id(),
+        geometry: geometry.clone(),
         render: velum::backend::RenderInstance
         {
             color:  [1., 0., 0., 1.],
@@ -1155,14 +1148,10 @@ fn standard_materials_particles_and_cameras()
     }];
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::BackToFront);
     phase.common = vec![cameras.world_bindings.clone().into()];
-    standard::submit_shapes(
-        &particles,
-        material.clone(),
-        slots.instance_binding(),
-        &mut phase,
-    )
-        .unwrap();
-    drop(mesh);
+    instances::submit_with(&particles, slots.instance_binding(), &mut phase, |instance| {
+        Ok(RenderObject::new(instance.geometry.clone(), material.clone()))
+    }).unwrap();
+    drop(particles);
     // The explicitly shared geometry retains its allocations.
     let texture = output(4, 4);
     render(&texture, phase);
@@ -1429,11 +1418,11 @@ fn construction_macros_use_custom_context() {
     let context_id = Some(custom.id());
     let uniform = buffer::uniform::<[f32; 4]>(&velum::backend::buffer::BufferAllocator::new(&velum::backend::context::context(context_id)), 1).unwrap();
     let _layout = velum::bind_group_layout! {
-        context_id: context_id,
+        context: &context::context(context_id),
         wgpu::ShaderStages::VERTEX => uniform,
     };
     let (_, _group) = velum::bind_group! {
-        context_id: context_id,
+        context: &context::context(context_id),
         wgpu::ShaderStages::VERTEX => uniform,
     };
 
@@ -1445,7 +1434,7 @@ fn construction_macros_use_custom_context() {
     let shader = shader::from_wgsl(&context::context(context_id), Some("construction macros"), source).unwrap();
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let _bindings = velum::binding_set! {
-        context_id: context_id,
+        context: &context::context(context_id),
         group: 0,
         entries: [],
     };

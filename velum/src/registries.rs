@@ -3,14 +3,11 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-//! Shared resource registries for applications embedding Velum.
+//! Compatibility reexports for applications embedding Velum.
 //!
-//! These are the backend's own modules: registration through this API and
-//! rendering through the backend use the same global storages. Registries are
-//! shared by all scenes and all `Velum` instances in this process.
-//! The `buffer`, `texture`, `target` and `text` reexports provide owned resources without global registries.
-//!
-//! Render targets are autonomous shared owners created with an explicit context.
+//! GPU resources and particle effects own their dependencies directly; they do
+//! not use a shared global resource registry. The legacy `context` helpers still
+//! provide access to the default context and registered GPU connections.
 //!
 //! ```no_run
 //! use velum::registries::{context::Context, target};
@@ -24,5 +21,5 @@
 
 pub use crate::backend::pipeline;
 pub use crate::backend::pipeline::compute;
-pub use crate::backend::{bindings, buffer, context, geometry, material, sampler, shape, target, text, texture};
+pub use crate::backend::{bindings, buffer, context, geometry, material, sampler, target, text, texture};
 pub use crate::particle;

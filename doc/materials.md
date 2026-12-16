@@ -43,8 +43,6 @@ un index buffer optionnel (`Uint16` ou `Uint32`), une plage et un `base_vertex`.
 `Geometry::generated` représente les sommets produits par le shader.
 `backend::geometry::from_mesh(&allocator, &mesh)` construit une géométrie avec
 un `BufferAllocator` explicite et le format de vertex du mesh.
-L'enregistrement historique d'un mesh prépare aussi cette géométrie ;
-`backend::shape::geometry(id)` en fournit un `Arc<Geometry>`.
 Les géométries ne passent plus par un registre : les objets partagent leur `Arc`,
 qui conserve les allocations. `validate_for(&context)` vérifie la compatibilité
 des buffers avec le device ; la préparation du dessin utilise le contexte du pipeline.
@@ -158,23 +156,19 @@ Pour séparer métadonnées CPU et payload GPU, implémenter `InstanceSource`
 `material`, `sort_key`). `instances::submit` extrait les données et crée les
 objets, en découpant les uploads selon la capacité des pages.
 
-`standard::try_context` fournit le format prêt à l'emploi de Velum. `Slots`
+`standard::try_context(&context, ...)` fournit le format prêt à l'emploi de Velum. `Slots`
 rend explicites les emplacements des instances, caméra, texture, sampler et
 vertex buffer ; le shader et le schéma sont construits ensemble. Les groupes
 peuvent être communs à plusieurs catégories si leurs bindings sont distincts.
 
-`standard::submit_shapes` et `submit_sprites` acceptent les traits historiques
-et soumettent des `RenderObject`. Les sprites résolvent UV d'atlas, couche et
-frame animée ; la géométrie standard correspond au quad `0..6`. Les autres
-géométries passent par des objets personnalisés. Les matériaux de textures sont
-construits avec `standard::try_sprite_material` et un propriétaire partagé.
+`instances::submit` et `instances::submit_with` soumettent les géométries propriétaires
+avec leurs matériaux sous forme de `RenderObject`. `standard::submit_sprites`
+adapte les UV, couches et textures puis utilise ce même chemin de soumission.
 
-Les sorties de particules réutilisent ces adaptateurs. `output.shapes()` et
-`output.sprites()` permettent plusieurs visites immuables après une seule
-préparation. `RenderModuleExt::with_resource(mesh_ou_texture_partagé)` conserve
-les propriétaires dans les modules, sans modifier leurs champs historiques.
-Les traînées restent des sorties de formes et les sprites animés restent des
-sorties de sprites. `velum::geometry::Tesselator` ajoute les formes CPU de Prism,
+Les sorties de particules exposent `output.geometries()` et `output.sprites()`
+pour plusieurs visites immuables après une seule préparation. `RenderGeometry`
+conserve directement un `Arc<Geometry>` ; `RenderSprite` possède sa texture.
+Les traînées et les sprites animés restent des sorties de sprites. `velum::geometry::Tesselator` ajoute les formes CPU de Prism,
 dont le nine-patch, directement au format de sommets Velum.
 
 ## Phases, passes et erreurs
@@ -244,18 +238,13 @@ capacité ne désignent jamais la mémoire physique GPU. Les commandes encodées
 d'une image abandonnée restent comptées ; `FrameOutcome` distingue cet abandon.
 Les opérations personnalisées contribuent avec `report::record_external`.
 
-`None` désigne le contexte par défaut ; les créations et allocations peuvent
-utiliser un `ContextId`. `context::register` / `init_from` acceptent un GPU déjà
-créé par l'application. Les ressources historiques globales (texte, effets,
-cibles, textures) conservent leur contexte par défaut. Les imports GPU bruts
-doivent provenir du device déclaré.
+Les constructeurs GPU utilisent un `&Context` explicite. Les pipelines et bindings
+conservent leurs ressources et leur connexion GPU. Les imports GPU bruts doivent
+provenir du device déclaré. Les API historiques non migrées restent distinctes.
 
-Les contextes de pipeline sont immuables. Les bindings vers les cibles suivent leur révision.
-Une suppression explicite invalide l'identifiant pour les prochains dessins,
-même s'il reste un propriétaire partagé. Les snapshots déjà préparés gardent
-leurs dépendances jusqu'à l'encodage et les allocations encodées restent
-retenues jusqu'à la clôture de l'image. Garder aussi le propriétaire du
-`ContextId` pendant la création et la résolution de ses ressources.
+Les pipelines sont immuables et les bindings vers les cibles suivent leur révision.
+Le dernier propriétaire libère les ressources ; les objets préparés et les
+allocations encodées conservent leurs dépendances jusqu'à la clôture de l'image.
 Aucun cache supplémentaire de layout, pipeline ou bind group, aucune vue ou
 file d'uploads différés `FrameV2`, aucun rechargement automatique de shaders,
 ni chaîne bloom/HDR/tone mapping ne sont ajoutés.

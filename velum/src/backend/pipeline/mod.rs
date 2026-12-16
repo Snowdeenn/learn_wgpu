@@ -14,11 +14,11 @@ mod descriptor;
 mod material;
 pub use descriptor::{ComputePipelineDescriptor, PipelineDescriptor, SchemaMode, ShaderEntry, VertexLayout};
 pub(crate) use material::validate_current_attachments;
-pub use material::{AttachmentScope, AttachmentSignature, ComputePipeline, create_compute, dispatch};
+pub use material::{AttachmentScope, AttachmentSignature};
+pub use compute::{ComputePipeline, create_compute, dispatch};
 
 pub mod compute;
 mod context;
-mod storage;
 mod interface;
 mod vertex;
 mod io;
@@ -653,24 +653,17 @@ impl<'a> RenderPipelineBuilder<'a>
 
     /// - A color state field was specified but no fragment shader was given.
 
-    pub fn build(self) -> wgpu::RenderPipeline
+    pub fn build(self, context: &gpu_context::Context) -> wgpu::RenderPipeline
     {
-        self.build_in(None)
-    }
-
-    /// Builds the pipeline on the selected GPU context.
-
-    pub fn build_in(self, context_id: Option<gpu_context::ContextId>) -> wgpu::RenderPipeline
-    {
-        let device = gpu_context::device(context_id);
+        let device = context.device();
         match self.layout
         {
             Layout::Descriptor(ref desc) =>
             {
                 let layout = device.create_pipeline_layout(desc);
-                build(self, &layout, &device)
+                build(self, &layout, device)
             }
-            Layout::Created(layout) => build(self, layout, &device),
+            Layout::Created(layout) => build(self, layout, device),
         }
     }
 }

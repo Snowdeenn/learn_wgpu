@@ -149,11 +149,10 @@ Les chemins suivants sont relatifs à [velum/src/backend/](../velum/src/backend/
 - `context.rs` : device, queue, contexte par défaut et contextes explicites.
 - `renderer.rs` : surface, `Frame`, `OffscreenFrame`, soumission et nettoyage.
 - `buffer.rs` : allocations typées, arène, écritures et libération.
-- `storage.rs` : registres génériques et identifiants générationnels.
 - `bindings.rs`, `binding_set/`, `bind_group.rs` : schémas, ressources liées,
   validation et API de construction.
 - `pipeline/`, `shader.rs`, `material.rs`, `material_macros.rs` : descriptions,
-  compilation et stockage des pipelines/matériaux.
+  compilation et propriété des pipelines/matériaux.
 - `target/`, `depth.rs` : cibles couleur/profondeur et redimensionnement.
 - `pass/` : listes, builders, opérations render/compute et exécution.
 - `geometry.rs`, `object.rs`, `phase.rs`, `sort.rs` : géométries, objets,

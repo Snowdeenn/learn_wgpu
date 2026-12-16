@@ -16,10 +16,10 @@
 
 use crate::backend::instances::Instance;
 use crate::particle::data::ParticleView;
-use new_collection::Id;
+use std::sync::Arc;
 use rand::distr::Distribution;
 
-use crate::backend::shape::{MeshResource, ShapeInstance};
+use crate::backend::{Geometry, InstanceSource, InstanceBinding};
 use crate::backend::{RenderInstance, Sprite, SpriteInstance};
 
 mod accel;
@@ -178,34 +178,22 @@ impl SpriteInstance for ParticleSpriteInstance
     }
 }
 
-pub struct ParticleShapeInstance
-{
-    pub mesh:   Id<MeshResource>,
+pub struct ParticleGeometryInstance {
+    pub geometry: Arc<Geometry>,
     pub render: RenderInstance,
 }
-
-impl Instance for ParticleShapeInstance
-{
-}
-
-impl ShapeInstance for ParticleShapeInstance
-{
-    fn mesh(&self) -> Id<MeshResource>
-    {
-        self.mesh
-    }
-
-    fn render_instance(&self) -> RenderInstance
-    {
-        self.render
-    }
+impl Instance for ParticleGeometryInstance {}
+impl InstanceSource for ParticleGeometryInstance {
+    type Gpu = RenderInstance;
+    fn gpu_data(&self) -> Self::Gpu { self.render }
+    fn binding() -> InstanceBinding { crate::backend::standard::Slots::default().instance_binding() }
 }
 
 #[derive(Default)]
 pub struct RenderModuleOutput
 {
     sprite: Vec<ParticleSpriteInstance>,
-    shape:  Vec<ParticleShapeInstance>,
+    geometry: Vec<ParticleGeometryInstance>,
 }
 
 impl RenderModuleOutput
@@ -214,13 +202,13 @@ impl RenderModuleOutput
     {
         &self.sprite
     }
-    pub fn shapes(&self) -> &[ParticleShapeInstance]
+    pub fn geometries(&self) -> &[ParticleGeometryInstance]
     {
-        &self.shape
+        &self.geometry
     }
     pub fn clear(&mut self)
     {
-        self.shape.clear();
+        self.geometry.clear();
         self.sprite.clear();
     }
 
@@ -229,9 +217,9 @@ impl RenderModuleOutput
         &mut self.sprite
     }
 
-    pub fn shape(&mut self) -> &mut [ParticleShapeInstance]
+    pub fn geometry(&mut self) -> &mut [ParticleGeometryInstance]
     {
-        &mut self.shape
+        &mut self.geometry
     }
 }
 

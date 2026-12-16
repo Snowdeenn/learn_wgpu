@@ -5,7 +5,8 @@
 Le backend peut dessiner les types de l'application qui implémentent ses traits :
 
 - `Instance` : marqueur de données d'instance CPU.
-- `ShapeInstance` : fournit un mesh enregistré, un RenderInstance et une clé de tri.
+- `InstanceSource` : fournit les données GPU et leur mode de binding.
+- `ObjectInstance` : ajoute une géométrie propriétaire, un matériau et une clé de tri.
 - `SpriteInstance` : fournit un Sprite, sa représentation RenderInstance et une clé.
 - `TextInstance` : chemin dédié au texte, décrit dans le guide suivant.
 
@@ -20,21 +21,26 @@ radians, profondeur, couche de texture et UV. Le champ `layer` est un indice de
 texture array : ce n'est pas un ordre de scène. Le padding fait partie du layout.
 Ne pas changer cette structure sans adapter les shaders correspondants.
 
-Les traits permettent de produire ce format depuis des objets applicatifs sans
-exposer leur représentation métier au backend. `sort_key()` utilise par défaut
-un ordre explicite 0 et la profondeur de RenderInstance ; le surcharger évite
-une conversion complète supplémentaire quand on connaît déjà la clé.
+Les traits permettent de produire des données GPU depuis des objets applicatifs.
+`ObjectInstance::sort_key()` vaut `DrawSortKey::default()` ; l'application peut
+fournir son ordre et sa profondeur. Les sprites standards utilisent leur clé dédiée.
 
 ## Géométrie
 
-`geometry::mesh::Mesh` permet d'ajouter vertices et indices. Les helpers
-`create_rect_vertices`, `create_triangle_vertices`, `create_circle_vertices`
-produisent des meshes CPU. `shape::register(None, mesh)` les enregistre au GPU et
-retourne un propriétaire. Le mesh expose ensuite un ID aux instances.
+Les helpers CPU `create_rect_vertices`, `create_triangle_vertices` et
+`create_circle_vertices` produisent des meshes. L'upload utilise un allocateur explicite :
 
-`shape::Shape` est un type de forme prêt à employer. Ses conversions de profondeur
-actuelles sont orientées 2D ; pour des règles spécifiques, implémenter le trait
-sur son propre type. Le pipeline doit accepter le layout des vertices du mesh.
+```rust
+let geometry = std::sync::Arc::new(
+    backend::geometry::from_mesh(&allocator, &mesh)?
+);
+```
+
+La géométrie possède ses allocations et décrit les slots de vertex buffers,
+l'index buffer éventuel, la plage `elements` et `base_vertex`. Les objets et modules
+de particules conservent leurs propres clones de l'`Arc<Geometry>`. Aucun ID de mesh
+ni registre de formes n'est nécessaire. Les formes CPU restent disponibles dans
+`velum::geometry` pour générer les sommets.
 
 ## Sprites et textures
 
@@ -56,23 +62,23 @@ plusieurs niveaux renvoient `TextureError::UnsupportedMipmaps` avant allocation.
 Ce chargement n’est pas un cache par chemin : l’application peut conserver un
 cache de `Texture` ou de `TextureAsset` si elle souhaite cette déduplication.
 
-## Dessin direct
+## Soumission commune
 
-Après avoir lié un pipeline compatible dans une opération :
+`instances::submit(&objects, &mut phase)` accepte des `ObjectInstance`.
+Quand géométrie ou matériau sont choisis au rendu plutôt que stockés dans les
+instances, utiliser `instances::submit_with` avec un callback créant un `RenderObject` :
 
 ```rust
-velum::backend::shape::draw_all(&mut objects, pass)?;
-velum::backend::sprite::draw_all(&mut sprites, pass)?;
+instances::submit_with(&instances, binding, &mut phase, |instance| {
+    Ok(RenderObject::new(instance.geometry.clone(), material.clone()))
+})?;
 ```
 
-Ces fonctions dessinent dans l'ordre fourni. Les batchers regroupent uniquement
-les voisins compatibles. `batch` crée un Vec de batches ; `batch_into` remplit
-un Vec réutilisable. `draw` exécute un batch donné. Les gros groupes sont découpés
-pour respecter les allocations du cache.
-
-Le chemin sprite attend la convention actuelle : groupe 0 instances, groupe 1
-typiquement caméra, groupe 2 texture/sampler, plus la géométrie et les indices
-appropriés dans le contexte de pipeline. Le backend ne déduit pas les shaders.
+Le callback peut renseigner la clé de tri et les bindings additionnels.
+Le contexte d'upload est celui du matériau. Les métadonnées CPU restent séparées
+du payload GPU et une erreur de description n'ajoute aucun objet partiel à la phase.
+`standard::submit_sprites` adapte les UV, couches et textures avant d'utiliser ce
+même chemin. L'ancien dessin direct de sprites reste une API historique séparée.
 
 ## Rendu par objets et phases
 
@@ -82,7 +88,7 @@ d'instances, bindings et clé de tri. Le chemin historique `DrawCommand` est sup
 ```rust
 use velum::backend::{RenderPhase, RenderObject, PhaseId, SortPolicy};
 let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::BackToFront);
-let mut object = RenderObject::new(geometry.clone(), material_id);
+let mut object = RenderObject::new(geometry.clone(), material);
 object.phase = phase.id;
 phase.push(object);
 phase.execute(pass)?;
@@ -90,7 +96,7 @@ phase.execute(pass)?;
 
 Renseigner `object.phase` ne soumet pas l'objet : appeler `phase.push`.
 L'identifiant de phase vérifie la catégorie, sans routage automatique.
-`standard::submit_shapes`, `standard::submit_sprites` et `instances::submit`
+`instances::submit`, `instances::submit_with` et `standard::submit_sprites`
 créent et soumettent les objets à partir des instances applicatives.
 
 Les chemins `backend::RenderPhase`, `backend::phase::RenderPhase` et

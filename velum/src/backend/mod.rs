@@ -42,11 +42,9 @@ pub mod object;
 pub mod phase;
 mod render;
 pub mod shader;
-pub mod shape;
 pub mod sort;
 pub mod sprite;
 pub mod standard;
-mod storage;
 pub mod text;
 
 pub use bindings::{

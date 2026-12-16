@@ -53,6 +53,7 @@ impl InstanceSlot
         let buffer   = buffer::storage::<RenderInstance>(&crate::backend::buffer::BufferAllocator::new(&crate::backend::context::context(None)), capacity as u64)?;
         crate::backend::metrics::allocation();
         let (_, group) = crate::try_bind_group! {
+            context: buffer.context(),
             wgpu::ShaderStages::VERTEX => buffer,
         }?;
         Ok(Self
@@ -106,14 +107,6 @@ pub(in crate::backend) fn prepare<T: SpriteInstance>(
             Ok(render)
         });
     try_prepare_render_instances(render_instances, range)
-}
-
-pub(in crate::backend) fn prepare_render_instances(
-    instances: impl Iterator<Item = RenderInstance>,
-    range: std::ops::Range<u32>,
-) -> Result<wgpu::BindGroup, InstanceError>
-{
-    try_prepare_render_instances(instances.map(Ok), range)
 }
 
 fn try_prepare_render_instances(
@@ -208,15 +201,15 @@ mod tests
     fn invalid_batches_return_errors_without_initializing_the_gpu()
     {
         assert!(matches!(
-            prepare_render_instances(std::iter::empty(), 4..3),
+            try_prepare_render_instances(std::iter::empty(), 4..3),
             Err(InstanceError::InvalidRange)
         ));
         assert!(matches!(
-            prepare_render_instances(std::iter::empty(), 0..0),
+            try_prepare_render_instances(std::iter::empty(), 0..0),
             Err(InstanceError::InvalidRange)
         ));
         assert!(matches!(
-            prepare_render_instances(std::iter::empty(), 0..MAX_INSTANCES_PER_SLOT as u32 + 1),
+            try_prepare_render_instances(std::iter::empty(), 0..MAX_INSTANCES_PER_SLOT as u32 + 1),
             Err(InstanceError::BatchTooLarge)
         ));
         assert!(matches!(

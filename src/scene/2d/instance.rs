@@ -2,7 +2,7 @@ use crate::backend::{self, Sprite, instances::Instance};
 
 pub struct Dummy
 {
-    pub mesh:   new_collection::Id<backend::shape::MeshResource>,
+    pub geometry: std::sync::Arc<backend::Geometry>,
     pub color:  [f32; 4],
     pub offset: [f32; 2],
     pub scale:  [f32; 2],
@@ -12,17 +12,10 @@ pub struct Dummy
     pub ground_y: f32,
 }
 
-impl backend::shape::ShapeInstance for Dummy
-{
-    fn mesh(&self) -> new_collection::Id<backend::shape::MeshResource>
-    {
-        self.mesh
-    }
-
-    fn render_instance(&self) -> backend::RenderInstance
-    {
-        backend::SpriteInstance::render_instance(self)
-    }
+impl backend::InstanceSource for Dummy {
+    type Gpu = backend::RenderInstance;
+    fn gpu_data(&self) -> Self::Gpu { backend::SpriteInstance::render_instance(self) }
+    fn binding() -> backend::InstanceBinding { backend::standard::Slots::default().instance_binding() }
 }
 
 impl backend::SpriteInstance for Dummy

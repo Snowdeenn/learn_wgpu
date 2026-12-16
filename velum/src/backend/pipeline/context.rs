@@ -5,7 +5,7 @@
 
 use super::{io, interface, PipelineDescriptor, material::build_gpu_pipeline};
 use crate::backend::{
-    BindingSet, BindingUse, RenderError, RenderResult, bindings::{self, BindingSchema, ResolvedLayouts}, context::Context, pipeline::vertex, storage::{self, ResourceId}
+    BindingSet, BindingUse, RenderError, RenderResult, bindings::{self, BindingSchema, ResolvedLayouts}, context::Context, pipeline::vertex
 };
 use crate::{OwnedResource, SharedResource};
 use std::sync::Arc;

@@ -2,10 +2,9 @@ use super::instance::Dummy;
 use crate::api::scene::{RenderDataId, SceneId};
 use crate::api::scene_renderer::EffectId;
 use crate::backend::buffer::{Buffer, Index, StorageRead, StorageVertex, Uniform};
-use crate::backend::shape::MeshResource;
+use std::sync::Arc;
 use crate::geometry::Vertex;
 use math::Mat4;
-use new_collection::Id;
 
 use crate::backend;
 use crate::backend::pipeline::RenderPipeline;
@@ -25,9 +24,9 @@ pub enum ScenePipeline
 
 pub type InstanceData = crate::backend::instances::InstanceData<Dummy>;
 crate::unique_resource!(IndexCount, u32);
-crate::unique_resource!(RectMesh, Id<MeshResource>);
-crate::unique_resource!(CircleMesh, Id<MeshResource>);
-crate::unique_resource!(TriangleMesh, Id<MeshResource>);
+crate::unique_resource!(RectGeometry, Arc<backend::Geometry>);
+crate::unique_resource!(CircleGeometry, Arc<backend::Geometry>);
+crate::unique_resource!(TriangleGeometry, Arc<backend::Geometry>);
 
 pub struct SceneRendering
 {

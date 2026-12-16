@@ -5,15 +5,15 @@
 
 use std::ops::Range;
 
-use new_collection::Id;
+use std::sync::Arc;
 
-use crate::backend::shape::MeshResource;
+use crate::backend::Geometry;
 use crate::backend::texture::TextureAsset;
 use crate::backend::{RenderInstance, Sprite};
 use crate::particle::data::{Access, ParticleView};
 use crate::particle::modules::RenderModuleOutput;
 
-use super::{ParticleMask, ParticleShapeInstance, ParticleSpriteInstance, RenderModule};
+use super::{ParticleMask, ParticleGeometryInstance, ParticleSpriteInstance, RenderModule};
 
 #[allow(
     dead_code,
@@ -72,17 +72,9 @@ impl RenderModule for RenderSprite
     }
 }
 
-pub struct RenderShape
-{
-    pub mesh: Id<MeshResource>,
-    #[allow(
-        dead_code,
-        reason = "API du moteur conservee pour les autres scenes et modules."
-    )]
-    pub indices: Range<u32>,
-}
+pub struct RenderGeometry { pub geometry: Arc<Geometry> }
 
-impl RenderModule for RenderShape
+impl RenderModule for RenderGeometry
 {
     fn read_mask(&self) -> u32
     {
@@ -98,13 +90,13 @@ impl RenderModule for RenderShape
             unreachable!("Le moteur doit fournir position, scale et color en lecture");
         };
 
-        output.shape.reserve(positions.len());
+        output.geometry.reserve(positions.len());
 
         for ((&position, &scale), &color) in positions.iter().zip(scales).zip(colors)
         {
             output
-                .shape
-                .push(ParticleShapeInstance
+                .geometry
+                .push(ParticleGeometryInstance
                 {
                     render: RenderInstance
                     {
@@ -119,7 +111,7 @@ impl RenderModule for RenderShape
                         uv_min:   [0.0; 2],
                         uv_max:   [1.0; 2],
                     },
-                    mesh: self.mesh,
+                    geometry: self.geometry.clone(),
                 });
         }
     }

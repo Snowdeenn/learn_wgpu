@@ -46,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         vertices:  0,
     };
     let template = standard::try_context(
-        None,
+        &context::context(None),
         format,
         slots,
         None,
@@ -54,9 +54,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         None,
     )?;
     let material = velum::try_material! { context: template, bindings: [] }?;
-    let cameras  = standard::Cameras::new(None, slots.camera)?;
-    let mesh =
-        velum::backend::shape::register(None, velum::geometry::create_rect_vertices().0).share();
+    let cameras  = standard::Cameras::new(&context::context(None), slots.camera)?;
+    let allocator = velum::backend::buffer::BufferAllocator::new(&context::context(None));
+    let geometry = Arc::new(velum::backend::geometry::from_mesh(&allocator, &velum::geometry::create_rect_vertices().0)?);
     let particles = particle::create_effect(
         Arc::new(EffectDescription
             {
@@ -71,11 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             ],
                 update_modules: vec![],
                 render_modules: vec![Box::new(
-                RenderShape {
-                    mesh: mesh.id(),
-                    indices: 0..6,
-                }
-                .with_resource(mesh.clone()),
+                RenderGeometry { geometry: geometry.clone() },
             )],
             }),
         [0.; 2],
@@ -186,8 +182,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         particle::prepare_effect(&particles);
         let mut submitted = Ok(());
         particle::with_prepared_effect(&particles, |prepared| {
-            submitted = standard::submit_shapes(
-                prepared.shapes(), material.clone(), slots.instance_binding(), phase,
+            submitted = velum::backend::instances::submit_with(
+                prepared.geometries(), slots.instance_binding(), phase, |instance| {
+                    Ok(velum::backend::RenderObject::new(instance.geometry.clone(), material.clone()))
+                },
             );
             // Visiting another category does not prepare or simulate the effect again.
             assert!(prepared.sprites().is_empty());
@@ -195,9 +193,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         submitted?;
         let phase = data.require_mut(hud)?;
         phase.common = vec![cameras.screen_bindings.clone().into()];
-        let panel = [ParticleShapeInstance
+        let panel = [ParticleGeometryInstance
         {
-            mesh: mesh.id(),
+            geometry: geometry.clone(),
             render: velum::backend::RenderInstance
             {
                 color:  [0.15, 0.65, 1., 0.85],
@@ -206,7 +204,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
                 ..bytemuck::Zeroable::zeroed()
             },
         }];
-        standard::submit_shapes(&panel, material.clone(), slots.instance_binding(), phase)?;
+        velum::backend::instances::submit_with(&panel, slots.instance_binding(), phase, |instance| {
+            Ok(velum::backend::RenderObject::new(instance.geometry.clone(), material.clone()))
+        })?;
         text::prepare(
             &text_batch,
             std::slice::from_ref(&title),

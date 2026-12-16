@@ -28,8 +28,12 @@ crate::define_render_operation! {
         this.phase.clear();
         let binding = standard::Slots::default().instance_binding();
         match mode {
-            ScenePipeline::Mesh => standard::submit_shapes(
-                instances, this.materials.mesh.clone(), binding, &mut this.phase,
+            ScenePipeline::Mesh => backend::instances::submit_with(
+                instances, binding, &mut this.phase, |instance| {
+                    let mut object = backend::RenderObject::new(instance.geometry.clone(), this.materials.mesh.clone());
+                    object.sort_key.depth = backend::InstanceSource::gpu_data(instance).depth;
+                    Ok(object)
+                },
             )?,
             ScenePipeline::Texture => standard::submit_sprites(
                 instances, this.geometry.clone(), binding, &mut this.phase,
@@ -67,7 +71,11 @@ crate::define_render_operation! {
         let mut result = Ok(());
         particle::for_each_prepared_effect(system, |instances| {
             if result.is_ok() {
-                result = standard::submit_shapes(instances.shape(), this.mesh_material.clone(), binding.clone(), &mut this.phase);
+                result = backend::instances::submit_with(instances.geometry(), binding.clone(), &mut this.phase, |instance| {
+                    let mut object = backend::RenderObject::new(instance.geometry.clone(), this.mesh_material.clone());
+                    object.sort_key.depth = instance.render.depth;
+                    Ok(object)
+                });
             }
         });
         result?;

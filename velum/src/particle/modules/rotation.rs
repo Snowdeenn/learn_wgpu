@@ -8,7 +8,7 @@ use super::{RenderModule, RenderModuleOutput};
 use crate::particle::data::{Access, ParticleView};
 
 /// Adds particle rotation to an existing renderer producing one instance per particle.
-/// Use WithRotation(RenderSprite { .. }) or WithRotation(RenderShape { .. }).
+/// Use WithRotation(RenderSprite { .. }) or WithRotation(RenderGeometry { .. }).
 /// The wrapped modules remain unchanged. Do not wrap RenderTrail (multiple segments).
 pub struct WithRotation<R>(pub R);
 
@@ -27,13 +27,13 @@ impl<R: RenderModule> RenderModule for WithRotation<R>
         };
         let rotations    = *rotations;
         let sprite_start = output.sprite.len();
-        let shape_start  = output.shape.len();
+        let geometry_start  = output.geometry.len();
         self.0.prepare(view, output);
         for (instance, angle) in output.sprite[sprite_start..].iter_mut().zip(rotations)
         {
             instance.render.rotation = *angle;
         }
-        for (instance, angle) in output.shape[shape_start..].iter_mut().zip(rotations)
+        for (instance, angle) in output.geometry[geometry_start..].iter_mut().zip(rotations)
         {
             instance.render.rotation = *angle;
         }

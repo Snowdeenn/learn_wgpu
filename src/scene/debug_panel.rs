@@ -1,6 +1,6 @@
 use crate::effects::blur::BlurEffect;
 use super::d2::resources::{
-    CircleMesh, ParticleControls, RectMesh, ScenePipeline, SceneRendering, TriangleMesh,
+    CircleGeometry, ParticleControls, RectGeometry, ScenePipeline, SceneRendering, TriangleGeometry,
 };
 use super::resources::{Fps, FrameTimings};
 use crate::api::Velum;
@@ -106,15 +106,15 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                             {
                                 if ui.button("Triangle").clicked()
                                 {
-                                    chosen = Some(**rs.read_resource::<TriangleMesh>());
+                                    chosen = Some((**rs.read_resource::<TriangleGeometry>()).clone());
                                 }
                                 if ui.button("Rectangle").clicked()
                                 {
-                                    chosen = Some(**rs.read_resource::<RectMesh>());
+                                    chosen = Some((**rs.read_resource::<RectGeometry>()).clone());
                                 }
                                 if ui.button("Cercle").clicked()
                                 {
-                                    chosen = Some(**rs.read_resource::<CircleMesh>());
+                                    chosen = Some((**rs.read_resource::<CircleGeometry>()).clone());
                                 }
                             });
                         if let Some(mesh) = chosen
@@ -126,7 +126,7 @@ pub fn run(dm: &DebugManager, rs: &Resources)
 
                             for instance in instances.iter_mut()
                             {
-                                instance.mesh = mesh;
+                                instance.geometry = mesh.clone();
                             }
                         }
                     }

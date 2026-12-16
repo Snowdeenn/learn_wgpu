@@ -31,14 +31,13 @@ crate::define_render_operation! {
 
 crate::define_compute_operation! {
     CopyTarget {
-        pipeline: compute::ComputePipelineId<CopyTargetComputePipelineContext>,
+        pipeline: std::sync::Arc<CopyTargetComputePipelineContext>,
         bindings: BindingSet,
         layout: wgpu::BindGroupLayout,
         trace: RenderDataId<Vec<Step>>,
     }
     execute(this, pass, frame) {
-        let context = compute::get(this.pipeline).ok_or(PassError::MissingPipeline)?;
-        compute::bind(&*context, pass);
+        compute::bind(this.pipeline.as_ref(), pass);
         let group = bindings::resolve_group(&this.bindings, &this.layout)?;
         pass.set_bind_group(0, &group.group, &[]);
         backend::retain(group._resources);
@@ -145,7 +144,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             wgpu::TextureViewDimension::D2,
             wgpu::StorageTextureAccess::WriteOnly,
         )
-        .build();
+        .build(&context::context(None));
     let copy_bindings = bindings::create(&backend::context::context(None), 0,
         vec![
             (0, BindingResource::Target(source.clone())),
@@ -179,13 +178,11 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
         bind_group_layouts: &[Some(&copy_layout)],
         immediate_size: 0,
     });
-    let copy_pipeline = compute::register(CopyTargetComputePipelineContext {
+    let copy_pipeline = std::sync::Arc::new(CopyTargetComputePipelineContext {
         pipeline: compute::ComputePipelineBuilder::from_layout(&copy_pipeline_layout, &copy_shader)
-            .build(),
+            .build(&context::context(None)),
         bind_groups: vec![None],
     });
-    let copy_pipeline_owner = copy_pipeline;
-    let copy_pipeline = copy_pipeline_owner.id();
 
     let read_sampler = backend::sampler::filtering(
         &backend::context::context(None),
@@ -243,7 +240,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
             compute(
                 Some("Compute copy"),
                 CopyTargetOperation {
-                    pipeline: copy_pipeline,
+                    pipeline: copy_pipeline.clone(),
                     bindings: copy_bindings.clone(),
                     layout: copy_layout.clone(),
                     trace,
@@ -415,7 +412,7 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
     let retained_pipeline = read_pipeline.clone();
     drop(read_pipeline);
     assert!(retained_pipeline.context().same_device(&context::context(None)));
-    assert!(compute::remove(copy_pipeline));
+    drop(copy_pipeline);
     drop(output);
     drop(fixed);
     drop(replacement);
@@ -429,7 +426,7 @@ fn owned_resource_lifecycle()
     let region    = owner.region().unwrap();
     drop(owner);
     assert!(handle.resolve_binding().is_ok());
-    assert!(crate::try_bind_group! { wgpu::ShaderStages::VERTEX => handle }.is_ok());
+    assert!(crate::try_bind_group! { context: handle.context(), wgpu::ShaderStages::VERTEX => handle }.is_ok());
     drop(handle);
     assert_eq!(allocator.memory_stats().active_allocations, 1);
     drop(region);
@@ -473,10 +470,14 @@ fn owned_resource_lifecycle()
     assert_eq!(texture.as_raw().width(), 1);
 
     let (mesh, _) = crate::geometry::create_rect_vertices();
-    let owner     = crate::backend::shape::register(None, mesh);
-    let mesh_id   = owner.id();
-    drop(owner);
-    assert!(!crate::backend::shape::remove(mesh_id));
+    let allocator = crate::backend::buffer::BufferAllocator::new(&context::context(None));
+    let geometry = std::sync::Arc::new(crate::backend::geometry::from_mesh(&allocator, &mesh).unwrap());
+    let weak = std::sync::Arc::downgrade(&geometry);
+    let shared = geometry.clone();
+    drop(geometry);
+    shared.validate_for(&context::context(None)).unwrap();
+    drop(shared);
+    assert!(weak.upgrade().is_none());
 }
 
 fn depth_ordering_and_resize()
@@ -523,7 +524,7 @@ fn depth_ordering_and_resize()
         .with_color_format(wgpu::TextureFormat::Rgba8Unorm)
         .with_depth_stencil(depth::opaque_state())
         .with_blend(None)
-        .build();
+        .build(&context::context(None));
     let color = target::create_target(&crate::backend::context::context(None), &descriptor(TargetSize::Window
             {
                 width:  4,

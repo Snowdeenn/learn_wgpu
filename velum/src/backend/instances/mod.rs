@@ -7,12 +7,12 @@
 //!
 //! Les traits décrivent les données applicatives à convertir pour le GPU. Les
 //! streams utilisés par les objets de rendu sont distincts du cache historique
-//! utilisé par les helpers de formes et sprites. Garder les ressources référencées
+//! utilisé par les anciens helpers de sprites. Garder les ressources référencées
 //! vivantes jusqu’à la clôture de la frame.
 
 mod gpu;
 pub use gpu::{
-    GpuInstance, InstanceBinding, InstanceSource, InstanceStream, ObjectInstance, submit,
+    GpuInstance, InstanceBinding, InstanceSource, InstanceStream, ObjectInstance, submit, submit_with,
 };
 
 pub(crate) mod cache;

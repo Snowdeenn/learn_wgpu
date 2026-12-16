@@ -236,7 +236,7 @@ impl<'a> BindGroupLayoutBuilder<'a>
 
     /// Build the bind group layout from the specified parameters.
 
-    pub fn build(self) -> wgpu::BindGroupLayout
+    pub fn build(self, context: &context::Context) -> wgpu::BindGroupLayout
     {
         let mut entries = Vec::with_capacity(self.bindings.len());
         for (i, (visibility, ty)) in self.bindings.into_iter().enumerate()
@@ -255,7 +255,7 @@ impl<'a> BindGroupLayoutBuilder<'a>
             label:   self.label,
             entries: &entries,
         };
-        context::device(None).create_bind_group_layout(&descriptor)
+        context.device().create_bind_group_layout(&descriptor)
     }
 }
 
@@ -356,9 +356,9 @@ impl<'a> BindGroupBuilder<'a>
 
     /// Build the bind group with the specified resources.
 
-    pub fn build(self, layout: &wgpu::BindGroupLayout) -> wgpu::BindGroup
+    pub fn build(self, context: &context::Context, layout: &wgpu::BindGroupLayout) -> wgpu::BindGroup
     {
-        let device      = context::device(None);
+        let device      = context.device();
         let mut entries = Vec::with_capacity(self.resources.len());
         for (i, resource) in self.resources.into_iter().enumerate()
         {
@@ -393,16 +393,11 @@ pub trait Bindable
 
 /// Infer a layout from resources without creating a bind group.
 /// Bindings are numbered in declaration order, as in `bind_group!`.
-/// Use `context_id: Some(id),` before the bindings to select a custom context.
+/// Supply `context: &context,` before the bindings.
 #[macro_export]
 macro_rules! try_bind_group_layout {
-    (context_id: $context_id:expr, $($visibility:expr => $resource:expr),+ $(,)?) => {
-        $crate::try_bind_group_layout!($context_id; $($visibility => $resource),+)
-    };
-    ($($visibility:expr => $resource:expr),+ $(,)?) => {
-        $crate::try_bind_group_layout!(None; $($visibility => $resource),+)
-    };
-    ($context_id:expr; $($visibility:expr => $resource:expr),+ $(,)?) => {{ (|| -> Result<_, $crate::backend::buffer::BindingError> {
+    (context: $context:expr, $($visibility:expr => $resource:expr),+ $(,)?) => {{ (|| -> Result<_, $crate::backend::buffer::BindingError> {
+        let context = $context;
         use $crate::backend::bind_group::Bindable;
 
         let mut entries = Vec::new();
@@ -410,7 +405,7 @@ macro_rules! try_bind_group_layout {
             {
                 let resource = &$resource;
                 let resolved = resource.resolve_binding()?;
-                resolved.validate_device(&$crate::backend::context::device($context_id))?;
+                resolved.validate_device(context.device())?;
                 entries.push(wgpu::BindGroupLayoutEntry {
                     binding: entries.len() as u32,
                     visibility: $visibility,
@@ -420,7 +415,7 @@ macro_rules! try_bind_group_layout {
             }
         )*
 
-        Ok($crate::backend::context::device($context_id)
+        Ok(context.device()
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: None,
                 entries: &entries,
@@ -430,15 +425,9 @@ macro_rules! try_bind_group_layout {
 
 #[macro_export]
 macro_rules! try_bind_group {
-    (context_id: $context_id:expr, $($visibility:expr => $resource:expr),+ $(,)?) => {
-        $crate::try_bind_group!($context_id; $($visibility => $resource),+)
-    };
-    ($($visibility:expr => $resource:expr),+ $(,)?) => {
-        $crate::try_bind_group!(None; $($visibility => $resource),+)
-    };
-    ($context_id:expr; $($visibility:expr => $resource:expr),+ $(,)?) => {{ (|| -> Result<_, $crate::backend::buffer::BindingError> {
+    (context: $context:expr, $($visibility:expr => $resource:expr),+ $(,)?) => {{ (|| -> Result<_, $crate::backend::buffer::BindingError> {
+        let context = $context;
         use $crate::backend::bind_group::Bindable;
-        use $crate::backend::context;
 
         let mut layout_entries = Vec::new();
         let mut entries = Vec::new();
@@ -447,7 +436,7 @@ macro_rules! try_bind_group {
             let binding = layout_entries.len() as u32;
             let resource = &$resource;
             let resolved = resource.resolve_binding()?;
-                resolved.validate_device(&$crate::backend::context::device($context_id))?;
+            resolved.validate_device(context.device())?;
 
             layout_entries.push(wgpu::BindGroupLayoutEntry {
                 binding,
@@ -462,7 +451,7 @@ macro_rules! try_bind_group {
             });
         )*
 
-        let device = context::device($context_id);
+        let device = context.device();
         let layout = device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: None,
