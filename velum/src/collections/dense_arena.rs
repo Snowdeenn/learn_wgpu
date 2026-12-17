@@ -125,13 +125,29 @@ impl<D, Tag> DenseArena<D, Tag>
     }
 
     /// Returns the number of values the arena can hold without reallocating.
+
     pub const fn capacity(&self) -> usize
     {
-        let sparse = self.sparse.capacity();
-        let dense = self.dense.capacity();
+        let sparse  = self.sparse.capacity();
+        let dense   = self.dense.capacity();
         let mapping = self.dense_to_sparse.capacity();
-        let capacity = if sparse < dense { sparse } else { dense };
-        if capacity < mapping { capacity } else { mapping }
+        let capacity = if sparse < dense
+        {
+            sparse
+        }
+        else
+        {
+            dense
+        };
+
+        if capacity < mapping
+        {
+            capacity
+        }
+        else
+        {
+            mapping
+        }
     }
 
     pub const fn contains(&self, handle: Handle<Tag>) -> bool
@@ -144,6 +160,11 @@ impl<D, Tag> DenseArena<D, Tag>
         self.dense.as_slice()
     }
 
+    pub const fn as_mut_slice(&mut self) -> &mut [D]
+    {
+        self.dense.as_mut_slice()
+    }
+
     fn handle_at(&self, dense_index: usize) -> Handle<Tag>
     {
         let index = self.dense_to_sparse[dense_index];
@@ -151,24 +172,28 @@ impl<D, Tag> DenseArena<D, Tag>
         {
             index,
             generation: self.sparse[index].generation,
-            _marker: PhantomData
+            _marker:    PhantomData
         }
     }
 
     /// Iterates over live handles in dense order.
+
     pub fn handles(&self) -> impl Iterator<Item = Handle<Tag>>
     {
         (0..self.len()).map(|index| self.handle_at(index))
     }
 
     /// Iterates over live handles and their values in dense order.
+
     pub fn entries(&self) -> impl Iterator<Item = (Handle<Tag>, &D)>
     {
         self.handles().zip(self.as_slice())
     }
 
     /// Keeps the entries accepted by the predicate.
+
     /// Removing an entry may move the last entry into its place.
+
     pub fn retain(&mut self, mut f: impl FnMut(Handle<Tag>, &mut D) -> bool)
     {
         let mut index = 0;
@@ -429,14 +454,14 @@ mod tests
     #[test]
     fn retain_preserves_live_handles()
     {
-        let mut arena: Arena = [10, 20, 30, 40].into_iter().collect();
-        let handles: Vec<_> = arena.handles().collect();
+        let mut arena: Arena  = [10, 20, 30, 40].into_iter().collect();
+        let handles:   Vec<_> = arena.handles().collect();
 
         arena.retain(|_, value|
-        {
-            *value += 1;
-            *value == 21 || *value == 41
-        });
+            {
+                *value += 1;
+                *value == 21 || *value == 41
+            });
 
         assert_eq!(arena.len(), 2);
         assert!(!arena.contains(handles[0]));
