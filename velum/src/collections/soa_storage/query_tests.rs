@@ -1,0 +1,230 @@
+//! Tests des queries : ajouter ici un `#[test]` par nouvelle méthode.
+//! `sample_storage()` fournit des données communes et un stockage neuf à chaque test.
+//! Exécution : `cargo test -p velum --lib query_tests`.
+
+use super::{Query, SoaStorage};
+
+type TestRow = (u32, String, bool);
+
+fn sample_storage() -> SoaStorage<TestRow>
+{
+    let mut storage = SoaStorage::new();
+    storage.push((10, String::from("first"), true));
+    storage.push((20, String::from("second"), false));
+    storage.push((30, String::from("third"), true));
+    storage
+}
+
+#[test]
+fn fetch_returns_each_column_in_row_order()
+{
+    let mut storage = sample_storage();
+
+    assert_eq!(Query::<&u32>::new().fetch::<_, 0>(&mut storage), &[10, 20, 30]);
+    assert_eq!(Query::<&String>::new().fetch::<_, 1>(&mut storage), &["first", "second", "third"]);
+    assert_eq!(Query::<&bool>::new().fetch::<_, 2>(&mut storage), &[true, false, true]);
+
+    assert_eq!(Query::<&u32>::new().fetch(&mut storage), &[10, 20, 30]);
+}
+
+#[test]
+fn fetch_returns_empty_slices_for_empty_storage()
+{
+    let mut storage = SoaStorage::<TestRow>::new();
+
+    assert!(Query::<&u32>::new().fetch::<_, 0>(&mut storage).is_empty());
+    assert!(Query::<&String>::new().fetch::<_, 1>(&mut storage).is_empty());
+    assert!(Query::<&bool>::new().fetch::<_, 2>(&mut storage).is_empty());
+}
+
+#[test]
+fn fetch_distinguishes_columns_with_the_same_type()
+{
+    let mut storage = SoaStorage::new();
+    storage.push((1_u32, 100_u32));
+    storage.push((2_u32, 200_u32));
+    let query = Query::<&u32>::new();
+
+    assert_eq!(query.fetch::<_, 0>(&mut storage), &[1, 2]);
+    assert_eq!(query.fetch::<_, 1>(&mut storage), &[100, 200]);
+}
+
+#[test]
+fn fetch_borrows_values_without_copying_or_cloning()
+{
+    // Ce type n'implémente ni Copy ni Clone.
+    struct Value(u32);
+    let mut storage = SoaStorage::new();
+    storage.push((Value(42),));
+
+    let original = storage.column::<0>().as_ptr();
+
+    // La tranche reste valide après la destruction de la query.
+    let values = {
+        let query = Query::<&Value>::new();
+        query.fetch::<_, 0>(&mut storage)
+    };
+
+    assert_eq!(values[0].0, 42);
+    assert!(std::ptr::eq(values.as_ptr(), original));
+}
+
+#[test]
+fn query_can_be_reused_after_storage_changes()
+{
+    let mut storage = sample_storage();
+    let query = Query::<&u32>::new();
+
+    storage.column_mut::<0>()[1] = 99;
+    assert_eq!(query.fetch::<_, 0>(&mut storage), &[10, 99, 30]);
+
+    storage.swap_remove(0);
+    assert_eq!(query.fetch::<_, 0>(&mut storage), &[30, 99]);
+
+    storage.pop();
+    assert_eq!(query.fetch::<_, 0>(&mut storage), &[30]);
+
+    storage.clear();
+    assert!(query.fetch::<_, 0>(&mut storage).is_empty());
+
+    storage.push((40, String::from("new"), false));
+    assert_eq!(query.fetch::<_, 0>(&mut storage), &[40]);
+}
+
+#[test]
+fn fetch_supports_all_nine_column_indices()
+{
+    let mut storage = SoaStorage::new();
+    storage.push((1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16, 7_i32, 8_i64, true));
+
+    assert_eq!(Query::<&u8>::new().fetch::<_, 0>(&mut storage), &[1]);
+    assert_eq!(Query::<&u16>::new().fetch::<_, 1>(&mut storage), &[2]);
+    assert_eq!(Query::<&u32>::new().fetch::<_, 2>(&mut storage), &[3]);
+    assert_eq!(Query::<&u64>::new().fetch::<_, 3>(&mut storage), &[4]);
+    assert_eq!(Query::<&i8>::new().fetch::<_, 4>(&mut storage), &[5]);
+    assert_eq!(Query::<&i16>::new().fetch::<_, 5>(&mut storage), &[6]);
+    assert_eq!(Query::<&i32>::new().fetch::<_, 6>(&mut storage), &[7]);
+    assert_eq!(Query::<&i64>::new().fetch::<_, 7>(&mut storage), &[8]);
+    assert_eq!(Query::<&bool>::new().fetch::<_, 8>(&mut storage), &[true]);
+}
+
+#[test]
+fn fetch_mut_updates_each_column_without_changing_other_columns()
+{
+    let mut storage = sample_storage();
+
+    let numbers: &mut [u32] = Query::<&mut u32>::new().fetch(&mut storage);
+    numbers[1] = 99;
+    assert_eq!(storage.column::<0>(), &[10, 99, 30]);
+    assert_eq!(storage.column::<1>(), &["first", "second", "third"]);
+    assert_eq!(storage.column::<2>(), &[true, false, true]);
+
+    let names: &mut [String] = Query::<&mut String>::new().fetch(&mut storage);
+    names[0].push_str(" updated");
+    let flags: &mut [bool] = Query::<&mut bool>::new().fetch(&mut storage);
+    flags[2] = false;
+
+    assert_eq!(storage.column::<0>(), &[10, 99, 30]);
+    assert_eq!(storage.column::<1>(), &["first updated", "second", "third"]);
+    assert_eq!(storage.column::<2>(), &[true, false, false]);
+    assert_eq!(storage.len(), 3);
+}
+
+#[test]
+fn fetch_mut_returns_empty_slices_for_empty_storage()
+{
+    let mut storage = SoaStorage::<TestRow>::new();
+
+    assert!(Query::<&mut u32>::new().fetch::<_, 0>(&mut storage).is_empty());
+    assert!(Query::<&mut String>::new().fetch::<_, 1>(&mut storage).is_empty());
+    assert!(Query::<&mut bool>::new().fetch::<_, 2>(&mut storage).is_empty());
+}
+
+#[test]
+fn fetch_mut_distinguishes_columns_with_the_same_type()
+{
+    let mut storage = SoaStorage::new();
+    storage.push((1_u32, 100_u32));
+    storage.push((2_u32, 200_u32));
+    let query = Query::<&mut u32>::new();
+
+    query.fetch::<_, 0>(&mut storage)[0] = 3;
+    query.fetch::<_, 1>(&mut storage)[1] = 400;
+
+    assert_eq!(storage.column::<0>(), &[3, 2]);
+    assert_eq!(storage.column::<1>(), &[100, 400]);
+}
+
+#[test]
+fn fetch_mut_borrows_values_without_copying_or_cloning()
+{
+    struct Value(u32);
+    let mut storage = SoaStorage::new();
+    storage.push((Value(42),));
+    let original = storage.column::<0>().as_ptr();
+
+    let values = {
+        let query = Query::<&mut Value>::new();
+        query.fetch(&mut storage)
+    };
+
+    assert!(std::ptr::eq(values.as_ptr(), original));
+    values[0].0 = 99;
+    assert_eq!(storage.column::<0>()[0].0, 99);
+}
+
+#[test]
+fn mutable_query_can_be_reused_after_storage_changes()
+{
+    let mut storage = sample_storage();
+    let query = Query::<&mut u32>::new();
+
+    query.fetch(&mut storage)[1] = 99;
+    storage.swap_remove(0);
+    assert_eq!(query.fetch(&mut storage), &[30, 99]);
+
+    storage.pop();
+    assert_eq!(query.fetch(&mut storage), &[30]);
+
+    storage.clear();
+    assert!(query.fetch(&mut storage).is_empty());
+
+    storage.push((40, String::from("new"), false));
+    query.fetch(&mut storage)[0] += 2;
+    assert_eq!(storage.column::<0>(), &[42]);
+}
+
+#[test]
+fn fetch_mut_supports_all_nine_column_indices()
+{
+    let mut storage = SoaStorage::new();
+    storage.push((1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16, 7_i32, 8_i64, true));
+
+    Query::<&mut u8>::new().fetch::<_, 0>(&mut storage)[0] = 11;
+    Query::<&mut u16>::new().fetch::<_, 1>(&mut storage)[0] = 12;
+    Query::<&mut u32>::new().fetch::<_, 2>(&mut storage)[0] = 13;
+    Query::<&mut u64>::new().fetch::<_, 3>(&mut storage)[0] = 14;
+    Query::<&mut i8>::new().fetch::<_, 4>(&mut storage)[0] = 15;
+    Query::<&mut i16>::new().fetch::<_, 5>(&mut storage)[0] = 16;
+    Query::<&mut i32>::new().fetch::<_, 6>(&mut storage)[0] = 17;
+    Query::<&mut i64>::new().fetch::<_, 7>(&mut storage)[0] = 18;
+    Query::<&mut bool>::new().fetch::<_, 8>(&mut storage)[0] = false;
+
+    assert_eq!(storage.pop(), Some((11, 12, 13, 14, 15, 16, 17, 18, false)));
+}
+
+#[test]
+fn shared_queries_can_read_successively()
+{
+    let mut storage = sample_storage();
+    let numbers: &[u32] = Query::<&u32>::new().fetch(&mut storage);
+    assert_eq!(numbers, &[10, 20, 30]);
+    let original = numbers.as_ptr();
+
+    let same_numbers: &[u32] = Query::<&u32>::new().fetch(&mut storage);
+    assert!(std::ptr::eq(original, same_numbers.as_ptr()));
+    assert_eq!(same_numbers, &[10, 20, 30]);
+
+    let names: &[String] = Query::<&String>::new().fetch(&mut storage);
+    assert_eq!(names, &["first", "second", "third"]);
+}

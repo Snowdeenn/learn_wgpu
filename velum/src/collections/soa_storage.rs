@@ -1,3 +1,5 @@
+use std::marker::PhantomData;
+
 mod sealed
 {
     pub trait Storage
@@ -127,6 +129,169 @@ impl_columns!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6,);
 impl_columns!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7,);
 impl_columns!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8,);
 
+pub trait ColumnsAcess<const INDEX: usize>
+{
+    type Item;
+
+    fn column(&self) -> &[Self::Item];
+    fn column_mut(&mut self) -> &mut [Self::Item];
+}
+
+macro_rules! impl_columns_access {
+    ($($ty:ident: $idx:tt,)+) => {
+       impl_columns_access!{@generate ($($ty),+); $($ty: $idx,)+}
+    };
+
+    (@generate ($($all:ident),+); $ty:ident: $idx:tt, $($rest:tt)*) => {
+        impl<$($all),+> ColumnsAcess<$idx> for ($(Vec<$all>,)+) {
+            type Item = $ty;
+
+            fn column(&self) -> &[Self::Item] {
+                self.$idx.as_slice()
+            }
+
+            fn column_mut(&mut self) -> &mut [Self::Item] {
+                self.$idx.as_mut_slice()
+            }
+        }
+
+        impl_columns_access!(@generate ($($all),+); $($rest)*);
+    };
+
+    (@generate ($($all:ident),+);) => {};
+}
+
+impl_columns_access!(A: 0,);
+impl_columns_access!(A: 0, B: 1,);
+impl_columns_access!(A: 0, B: 1, C: 2,);
+impl_columns_access!(A: 0, B: 1, C: 2, D: 3,);
+impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4,);
+impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5,);
+impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6,);
+impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7,);
+impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8,);
+
+pub struct Query<Q>
+{
+    _marker: PhantomData<Q>
+}
+
+impl<Q> Query<Q>
+{
+    pub fn new() -> Self
+    {
+        Self
+        {
+            _marker: PhantomData
+        }
+    }
+}
+
+impl<Q: Access> Query<Q> {
+    pub fn fetch<'a, Row, const INDEX: usize>(&self, storage: &'a mut SoaStorage<Row>) -> Q::Output<'a>
+    where
+        Row: Storage,
+        Q: Fetch<Row, INDEX> + 'a,
+    {
+        Q::fetch(storage)
+    }
+}
+
+pub trait Resolve<T, const INDEX: usize>
+{
+}
+
+macro_rules! impl_resolve {
+    ($($ty:ident: $idx:literal),+ $(,)?) => {
+        impl_resolve!(@each ($($ty),+); $($ty: $idx,)+);
+    };
+
+    (@each ($($row:ident),+); $ty:ident: $idx:literal, $($rest:tt)*) => {
+        impl<$($row),+> Resolve<$ty, $idx> for ($($row,)+) {}
+
+        impl_resolve!(@each ($($row),+); $($rest)*);
+    };
+
+    (@each ($($row:ident),+);) => {};
+}
+
+impl_resolve!(A: 0);
+impl_resolve!(A: 0, B: 1);
+impl_resolve!(A: 0, B: 1, C: 2);
+impl_resolve!(A: 0, B: 1, C: 2, D: 3);
+impl_resolve!(A: 0, B: 1, C: 2, D: 3, E: 4);
+impl_resolve!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5);
+impl_resolve!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6);
+impl_resolve!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7);
+impl_resolve!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8);
+
+pub trait Access
+{
+    type Output<'a>
+    where 
+        Self: 'a;
+}
+
+impl<T> Access for &T
+{
+    type Output<'a> = &'a [T] where Self: 'a;
+}
+
+impl<T> Access for &mut T
+{
+    type Output<'a> = &'a mut [T] where Self: 'a;
+}
+
+macro_rules! impl_access {
+    ($($ty:ident),+ $(,)?) => {
+        impl<$($ty: Access),+> Access for ($($ty,)+) {
+            type Output<'a> = ($($ty::Output<'a>,)+) where Self: 'a;
+        }
+    };
+}
+
+impl_access!(A);
+impl_access!(A, B);
+impl_access!(A, B, C);
+impl_access!(A, B, C, D);
+impl_access!(A, B, C, D, E);
+impl_access!(A, B, C, D, E, F);
+impl_access!(A, B, C, D, E, F, G);
+impl_access!(A, B, C, D, E, F, G, H);
+impl_access!(A, B, C, D, E, F, G, H, I);
+
+pub trait Fetch<Row: Storage, const INDEX: usize>: Access
+{
+    fn fetch<'a>(storage: &'a mut SoaStorage<Row>) -> Self::Output<'a> 
+    where
+        Self: 'a;
+}
+
+impl<T, Row, const INDEX: usize> Fetch<Row, INDEX> for &T
+where
+    Row: Storage + Resolve<T, INDEX>,
+    Row::Output: ColumnsAcess<INDEX, Item = T>
+{
+    fn fetch<'a>(storage: &'a mut SoaStorage<Row>) -> Self::Output<'a> 
+    where
+        Self: 'a
+    {
+        storage.column::<INDEX>()
+    }
+}
+
+impl<T, Row, const INDEX: usize> Fetch<Row, INDEX> for &mut T
+where
+    Row: Storage + Resolve<T, INDEX>,
+    Row::Output: ColumnsAcess<INDEX, Item = T>
+{
+    fn fetch<'a>(storage: &'a mut SoaStorage<Row>) -> Self::Output<'a> 
+    where
+        Self: 'a
+    {
+        storage.column_mut::<INDEX>()
+    }
+}
 
 pub struct SoaStorage<Row: Storage>
 {
@@ -151,6 +316,18 @@ impl<Row: Storage> SoaStorage<Row>
         debug_assert!(self.storage.is_valid());
 
         result
+    }
+    pub fn column<const INDEX: usize>(&self) -> &[<Row::Output as ColumnsAcess<INDEX>>::Item] 
+    where 
+        Row::Output: ColumnsAcess<INDEX>,
+    {
+        self.storage.column()
+    }
+    pub fn column_mut<const INDEX: usize>(&mut self) -> &mut [<Row::Output as ColumnsAcess<INDEX>>::Item]
+    where 
+        Row::Output: ColumnsAcess<INDEX>,
+    {
+        self.storage.column_mut()
     }
     pub fn push(&mut self, row: Row)
     {
@@ -182,11 +359,16 @@ impl<Row: Storage> SoaStorage<Row>
     }
 }
 
-impl<Row: Storage> Default for SoaStorage<Row> {
-    fn default() -> Self {
+impl<Row: Storage> Default for SoaStorage<Row>
+{
+    fn default() -> Self
+    {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod query_tests;
 
 #[cfg(test)]
 mod tests
@@ -216,15 +398,24 @@ mod tests
         };
     }
 
-    test_tuple_arity!(one_column, 1_u8);
-    test_tuple_arity!(two_columns, 1_u8, 2_u16);
-    test_tuple_arity!(three_columns, 1_u8, 2_u16, 3_u32);
-    test_tuple_arity!(four_columns, 1_u8, 2_u16, 3_u32, 4_u64);
-    test_tuple_arity!(five_columns, 1_u8, 2_u16, 3_u32, 4_u64, 5_i8);
-    test_tuple_arity!(six_columns, 1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16);
-    test_tuple_arity!(seven_columns, 1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16, 7_i32);
-    test_tuple_arity!(eight_columns, 1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16, 7_i32, 8_i64);
-    test_tuple_arity!(nine_columns, 1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16, 7_i32, 8_i64, true);
+    test_tuple_arity!(one_column, 1_u8)
+    ;
+    test_tuple_arity!(two_columns, 1_u8, 2_u16)
+    ;
+    test_tuple_arity!(three_columns, 1_u8, 2_u16, 3_u32)
+    ;
+    test_tuple_arity!(four_columns, 1_u8, 2_u16, 3_u32, 4_u64)
+    ;
+    test_tuple_arity!(five_columns, 1_u8, 2_u16, 3_u32, 4_u64, 5_i8)
+    ;
+    test_tuple_arity!(six_columns, 1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16)
+    ;
+    test_tuple_arity!(seven_columns, 1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16, 7_i32)
+    ;
+    test_tuple_arity!(eight_columns, 1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16, 7_i32, 8_i64)
+    ;
+    test_tuple_arity!(nine_columns, 1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16, 7_i32, 8_i64, true)
+    ;
 
     #[test]
     fn new_and_default_are_empty()
@@ -263,7 +454,7 @@ mod tests
     {
         for index in 0..4
         {
-            let mut storage = SoaStorage::new();
+            let mut storage  = SoaStorage::new();
             let mut expected = Vec::new();
             for id in 0..4
             {
@@ -366,24 +557,27 @@ mod tests
     #[test]
     fn mixed_operations_match_a_vector_of_rows()
     {
-        let mut storage = SoaStorage::new();
+        let mut storage  = SoaStorage::new();
         let mut expected = Vec::new();
         for step in 0..256
         {
             match step % 8
             {
-                0..=3 => {
+                0..=3 =>
+                {
                     let row = (step, format!("row {step}"), vec![step; step % 5]);
                     storage.push(row.clone());
                     expected.push(row);
                 }
-                4 => {
+                4 =>
+                {
                     let index = expected.len() / 2;
                     assert_eq!(storage.swap_remove(index), expected.swap_remove(index));
                 }
                 5 => assert_eq!(storage.pop(), expected.pop()),
                 6 => storage.reserve(step),
-                _ => {
+                _ =>
+                {
                     storage.clear();
                     expected.clear();
                 }
@@ -391,7 +585,11 @@ mod tests
             assert_eq!(storage.len(), expected.len());
             assert_eq!(storage.is_empty(), expected.is_empty());
             storage.storage.assert_valid();
-            let actual: Vec<_> = storage.storage.0.iter().copied()
+            let actual: Vec<_> = storage
+                .storage
+                .0
+                .iter()
+                .copied()
                 .zip(storage.storage.1.iter().cloned())
                 .zip(storage.storage.2.iter().cloned())
                 .map(|((id, name), values)| (id, name, values))
@@ -413,13 +611,13 @@ mod tests
         }
 
         let drops = Rc::new(Cell::new(0));
-        let row = || (DropCounter(Rc::clone(&drops)), DropCounter(Rc::clone(&drops)));
+        let row   = || (DropCounter(Rc::clone(&drops)), DropCounter(Rc::clone(&drops)));
         {
             let mut storage = SoaStorage::new();
             storage.push(row());
             storage.push(row());
             storage.push(row());
-            let popped = storage.pop().unwrap();
+            let popped  = storage.pop().unwrap();
             let removed = storage.swap_remove(0);
             assert_eq!(drops.get(), 0);
             storage.clear();
