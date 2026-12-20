@@ -2,7 +2,70 @@
 //! `sample_storage()` fournit des données communes et un stockage neuf à chaque test.
 //! Exécution : `cargo test -p velum --lib query_tests`.
 
-use super::{Query, SoaStorage};
+use crate::collections::soa_storage::RawColumnAccess;
+
+use super::{Index, Query, SoaStorage, assert_valid_query};
+
+#[test]
+fn unsafe_backend_test()
+{
+    type S = (Vec<f32>, Vec<u32>);
+
+    let mut storage: S = (vec![1.0, 2.0], vec![10, 20]);
+
+    let ptr = &raw mut storage;
+
+    unsafe
+    {
+        let a = <S as RawColumnAccess<0>>::column_ptr(ptr);
+        let b = <S as RawColumnAccess<1>>::column_ptr(ptr);
+
+        let a = (&mut *a).as_mut_slice();
+        let b = (&mut *b).as_mut_slice();
+
+        a[0] = 42.0;
+        b[0] = 100;
+    }
+
+    assert_eq!(storage.0[0], 42.0);
+    assert_eq!(storage.1[0], 100);
+}
+
+#[test]
+fn crash_unsafe_backend()
+{
+    type S = (Vec<f32>, Vec<u32>);
+
+    let mut storage: S = (vec![1.0, 2.0], vec![10, 20]);
+
+    let ptr = &raw mut storage;
+
+    unsafe
+    {
+        let a = <S as RawColumnAccess<0>>::column_ptr(ptr);
+        let b = <S as RawColumnAccess<0>>::column_ptr(ptr);
+
+        let a = (&mut *a).as_mut_slice();
+        let b = (&mut *b).as_mut_slice();
+
+        a[0] = 42.0;
+        b[0] = 100.0;
+    }
+
+    assert_eq!(storage.0[0], 42.0);
+    assert_eq!(storage.1[0], 100);
+}
+
+#[test]
+fn assert_valid_query_accepts_compatible_accesses()
+{
+    assert_valid_query::<(&mut u32,), (Index<0>,)>();
+    assert_valid_query::<(&u32, &u32), (Index<0>, Index<0>)>();
+    assert_valid_query::<
+        (&u32, &mut String, &u32, &mut bool),
+        (Index<0>, Index<1>, Index<0>, Index<2>),
+    >();
+}
 
 type TestRow = (u32, String, bool);
 
@@ -16,13 +79,48 @@ fn sample_storage() -> SoaStorage<TestRow>
 }
 
 #[test]
+fn fetch_tuple_combines_shared_and_distinct_mutable_columns()
+{
+    let mut storage = sample_storage();
+    let (ids, names, flags) =
+        Query::<(&u32, &mut String, &mut bool)>::new().fetch(&mut storage);
+
+    assert_eq!(ids, &[10, 20, 30]);
+    names[0].push_str(" updated");
+    flags[0] = false;
+
+    assert_eq!(storage.column::<1>()[0], "first updated");
+    assert!(!storage.column::<2>()[0]);
+}
+
+#[test]
+fn fetch_tuple_allows_repeated_shared_access_to_a_column()
+{
+    let mut storage = sample_storage();
+    let (first, second) = Query::<(&u32, &u32)>::new().fetch(&mut storage);
+
+    assert_eq!(first, &[10, 20, 30]);
+    assert_eq!(first.as_ptr(), second.as_ptr());
+}
+
+#[test]
+fn fetch_single_element_tuple_mutates_its_column()
+{
+    let mut storage = sample_storage();
+    let (ids,) = Query::<(&mut u32,)>::new().fetch(&mut storage);
+    ids[0] = 42;
+
+    assert_eq!(storage.column::<0>(), &[42, 20, 30]);
+}
+
+#[test]
 fn fetch_returns_each_column_in_row_order()
 {
     let mut storage = sample_storage();
 
-    assert_eq!(Query::<&u32>::new().fetch::<_, 0>(&mut storage), &[10, 20, 30]);
-    assert_eq!(Query::<&String>::new().fetch::<_, 1>(&mut storage), &["first", "second", "third"]);
-    assert_eq!(Query::<&bool>::new().fetch::<_, 2>(&mut storage), &[true, false, true]);
+    assert_eq!(Query::<&u32>::new().fetch(&mut storage), &[10, 20, 30]);
+    assert_eq!(Query::<&String>::new().fetch(&mut storage), &["first", "second", "third"]);
+    assert_eq!(Query::<&bool>::new().fetch(&mut storage), &[true, false, true]);
 
     assert_eq!(Query::<&u32>::new().fetch(&mut storage), &[10, 20, 30]);
 }
@@ -32,21 +130,21 @@ fn fetch_returns_empty_slices_for_empty_storage()
 {
     let mut storage = SoaStorage::<TestRow>::new();
 
-    assert!(Query::<&u32>::new().fetch::<_, 0>(&mut storage).is_empty());
-    assert!(Query::<&String>::new().fetch::<_, 1>(&mut storage).is_empty());
-    assert!(Query::<&bool>::new().fetch::<_, 2>(&mut storage).is_empty());
+    assert!(Query::<&u32>::new().fetch(&mut storage).is_empty());
+    assert!(Query::<&String>::new().fetch(&mut storage).is_empty());
+    assert!(Query::<&bool>::new().fetch(&mut storage).is_empty());
 }
 
 #[test]
-fn fetch_distinguishes_columns_with_the_same_type()
+fn fetch_resolves_columns_by_type()
 {
     let mut storage = SoaStorage::new();
-    storage.push((1_u32, 100_u32));
-    storage.push((2_u32, 200_u32));
+    storage.push((1_u32, 100_u64));
+    storage.push((2_u32, 200_u64));
     let query = Query::<&u32>::new();
 
-    assert_eq!(query.fetch::<_, 0>(&mut storage), &[1, 2]);
-    assert_eq!(query.fetch::<_, 1>(&mut storage), &[100, 200]);
+    assert_eq!(query.fetch(&mut storage), &[1, 2]);
+    assert_eq!(Query::<&u64>::new().fetch(&mut storage), &[100, 200]);
 }
 
 #[test]
@@ -60,9 +158,10 @@ fn fetch_borrows_values_without_copying_or_cloning()
     let original = storage.column::<0>().as_ptr();
 
     // La tranche reste valide après la destruction de la query.
-    let values = {
+    let values =
+    {
         let query = Query::<&Value>::new();
-        query.fetch::<_, 0>(&mut storage)
+        query.fetch(&mut storage)
     };
 
     assert_eq!(values[0].0, 42);
@@ -73,39 +172,39 @@ fn fetch_borrows_values_without_copying_or_cloning()
 fn query_can_be_reused_after_storage_changes()
 {
     let mut storage = sample_storage();
-    let query = Query::<&u32>::new();
+    let query       = Query::<&u32>::new();
 
     storage.column_mut::<0>()[1] = 99;
-    assert_eq!(query.fetch::<_, 0>(&mut storage), &[10, 99, 30]);
+    assert_eq!(query.fetch(&mut storage), &[10, 99, 30]);
 
     storage.swap_remove(0);
-    assert_eq!(query.fetch::<_, 0>(&mut storage), &[30, 99]);
+    assert_eq!(query.fetch(&mut storage), &[30, 99]);
 
     storage.pop();
-    assert_eq!(query.fetch::<_, 0>(&mut storage), &[30]);
+    assert_eq!(query.fetch(&mut storage), &[30]);
 
     storage.clear();
-    assert!(query.fetch::<_, 0>(&mut storage).is_empty());
+    assert!(query.fetch(&mut storage).is_empty());
 
     storage.push((40, String::from("new"), false));
-    assert_eq!(query.fetch::<_, 0>(&mut storage), &[40]);
+    assert_eq!(query.fetch(&mut storage), &[40]);
 }
 
 #[test]
-fn fetch_supports_all_nine_column_indices()
+fn fetch_supports_all_nine_column_types()
 {
     let mut storage = SoaStorage::new();
     storage.push((1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16, 7_i32, 8_i64, true));
 
-    assert_eq!(Query::<&u8>::new().fetch::<_, 0>(&mut storage), &[1]);
-    assert_eq!(Query::<&u16>::new().fetch::<_, 1>(&mut storage), &[2]);
-    assert_eq!(Query::<&u32>::new().fetch::<_, 2>(&mut storage), &[3]);
-    assert_eq!(Query::<&u64>::new().fetch::<_, 3>(&mut storage), &[4]);
-    assert_eq!(Query::<&i8>::new().fetch::<_, 4>(&mut storage), &[5]);
-    assert_eq!(Query::<&i16>::new().fetch::<_, 5>(&mut storage), &[6]);
-    assert_eq!(Query::<&i32>::new().fetch::<_, 6>(&mut storage), &[7]);
-    assert_eq!(Query::<&i64>::new().fetch::<_, 7>(&mut storage), &[8]);
-    assert_eq!(Query::<&bool>::new().fetch::<_, 8>(&mut storage), &[true]);
+    assert_eq!(Query::<&u8>::new().fetch(&mut storage), &[1]);
+    assert_eq!(Query::<&u16>::new().fetch(&mut storage), &[2]);
+    assert_eq!(Query::<&u32>::new().fetch(&mut storage), &[3]);
+    assert_eq!(Query::<&u64>::new().fetch(&mut storage), &[4]);
+    assert_eq!(Query::<&i8>::new().fetch(&mut storage), &[5]);
+    assert_eq!(Query::<&i16>::new().fetch(&mut storage), &[6]);
+    assert_eq!(Query::<&i32>::new().fetch(&mut storage), &[7]);
+    assert_eq!(Query::<&i64>::new().fetch(&mut storage), &[8]);
+    assert_eq!(Query::<&bool>::new().fetch(&mut storage), &[true]);
 }
 
 #[test]
@@ -135,21 +234,21 @@ fn fetch_mut_returns_empty_slices_for_empty_storage()
 {
     let mut storage = SoaStorage::<TestRow>::new();
 
-    assert!(Query::<&mut u32>::new().fetch::<_, 0>(&mut storage).is_empty());
-    assert!(Query::<&mut String>::new().fetch::<_, 1>(&mut storage).is_empty());
-    assert!(Query::<&mut bool>::new().fetch::<_, 2>(&mut storage).is_empty());
+    assert!(Query::<&mut u32>::new().fetch(&mut storage).is_empty());
+    assert!(Query::<&mut String>::new().fetch(&mut storage).is_empty());
+    assert!(Query::<&mut bool>::new().fetch(&mut storage).is_empty());
 }
 
 #[test]
-fn fetch_mut_distinguishes_columns_with_the_same_type()
+fn fetch_mut_resolves_columns_by_type()
 {
     let mut storage = SoaStorage::new();
-    storage.push((1_u32, 100_u32));
-    storage.push((2_u32, 200_u32));
+    storage.push((1_u32, 100_u64));
+    storage.push((2_u32, 200_u64));
     let query = Query::<&mut u32>::new();
 
-    query.fetch::<_, 0>(&mut storage)[0] = 3;
-    query.fetch::<_, 1>(&mut storage)[1] = 400;
+    query.fetch(&mut storage)[0]                    = 3;
+    Query::<&mut u64>::new().fetch(&mut storage)[1] = 400;
 
     assert_eq!(storage.column::<0>(), &[3, 2]);
     assert_eq!(storage.column::<1>(), &[100, 400]);
@@ -163,7 +262,8 @@ fn fetch_mut_borrows_values_without_copying_or_cloning()
     storage.push((Value(42),));
     let original = storage.column::<0>().as_ptr();
 
-    let values = {
+    let values =
+    {
         let query = Query::<&mut Value>::new();
         query.fetch(&mut storage)
     };
@@ -177,7 +277,7 @@ fn fetch_mut_borrows_values_without_copying_or_cloning()
 fn mutable_query_can_be_reused_after_storage_changes()
 {
     let mut storage = sample_storage();
-    let query = Query::<&mut u32>::new();
+    let query       = Query::<&mut u32>::new();
 
     query.fetch(&mut storage)[1] = 99;
     storage.swap_remove(0);
@@ -195,20 +295,20 @@ fn mutable_query_can_be_reused_after_storage_changes()
 }
 
 #[test]
-fn fetch_mut_supports_all_nine_column_indices()
+fn fetch_mut_supports_all_nine_column_types()
 {
     let mut storage = SoaStorage::new();
     storage.push((1_u8, 2_u16, 3_u32, 4_u64, 5_i8, 6_i16, 7_i32, 8_i64, true));
 
-    Query::<&mut u8>::new().fetch::<_, 0>(&mut storage)[0] = 11;
-    Query::<&mut u16>::new().fetch::<_, 1>(&mut storage)[0] = 12;
-    Query::<&mut u32>::new().fetch::<_, 2>(&mut storage)[0] = 13;
-    Query::<&mut u64>::new().fetch::<_, 3>(&mut storage)[0] = 14;
-    Query::<&mut i8>::new().fetch::<_, 4>(&mut storage)[0] = 15;
-    Query::<&mut i16>::new().fetch::<_, 5>(&mut storage)[0] = 16;
-    Query::<&mut i32>::new().fetch::<_, 6>(&mut storage)[0] = 17;
-    Query::<&mut i64>::new().fetch::<_, 7>(&mut storage)[0] = 18;
-    Query::<&mut bool>::new().fetch::<_, 8>(&mut storage)[0] = false;
+    Query::<&mut u8>::new().fetch(&mut storage)[0]   = 11;
+    Query::<&mut u16>::new().fetch(&mut storage)[0]  = 12;
+    Query::<&mut u32>::new().fetch(&mut storage)[0]  = 13;
+    Query::<&mut u64>::new().fetch(&mut storage)[0]  = 14;
+    Query::<&mut i8>::new().fetch(&mut storage)[0]   = 15;
+    Query::<&mut i16>::new().fetch(&mut storage)[0]  = 16;
+    Query::<&mut i32>::new().fetch(&mut storage)[0]  = 17;
+    Query::<&mut i64>::new().fetch(&mut storage)[0]  = 18;
+    Query::<&mut bool>::new().fetch(&mut storage)[0] = false;
 
     assert_eq!(storage.pop(), Some((11, 12, 13, 14, 15, 16, 17, 18, false)));
 }
