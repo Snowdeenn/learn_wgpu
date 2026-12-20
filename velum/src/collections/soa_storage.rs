@@ -126,4 +126,7 @@ where
 mod query_tests;
 
 #[cfg(test)]
+mod compile_tests;
+
+#[cfg(test)]
 mod tests;

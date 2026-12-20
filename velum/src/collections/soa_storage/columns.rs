@@ -149,7 +149,8 @@ pub unsafe trait RawColumnAccess<const INDEX: usize>: ColumnsAcess<INDEX>
 
     /// and initialized storage value.
 
-    unsafe fn column_ptr(storage: *mut Self) -> *mut Vec<Self::Item>;
+    unsafe fn column_mut_ptr(storage: *mut Self) -> *mut Vec<Self::Item>;
+    unsafe fn column_ptr(storage: *const Self) -> *const Vec<Self::Item>;
 }
 
 macro_rules! impl_raw_columns_access {
@@ -160,8 +161,11 @@ macro_rules! impl_raw_columns_access {
         // SAFETY: Each index projects directly to its corresponding tuple field.
         // Different fields are disjoint, and ColumnsAcess uses the same field.
         unsafe impl<$($all),+> RawColumnAccess<$idx> for ($(Vec<$all>,)+) {
-            unsafe fn column_ptr(storage: *mut Self) -> *mut Vec<Self::Item> {
+            unsafe fn column_mut_ptr(storage: *mut Self) -> *mut Vec<Self::Item> {
                 unsafe { &raw mut (*storage).$idx }
+            }
+            unsafe fn column_ptr(storage: *const Self) -> *const Vec<Self::Item> {
+                unsafe { &raw const (*storage).$idx }
             }
         }
         impl_raw_columns_access!(@generate ($($all),+); $($rest)*);

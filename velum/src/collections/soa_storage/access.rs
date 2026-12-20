@@ -1,6 +1,32 @@
 //! Query output types and access modes.
 
+
 use super::{Read, Write, sealed};
+
+pub trait ReadOnly
+{
+}
+
+impl<T> ReadOnly for &T
+{
+}
+
+macro_rules! impl_read_only {
+    ($($ty:ident,)+) => {
+       impl<$($ty: ReadOnly,)+> ReadOnly for ($($ty,)+) {}
+    };
+}
+
+impl_read_only!(A,);
+impl_read_only!(A, B,);
+impl_read_only!(A, B, C,);
+impl_read_only!(A, B, C, D,);
+impl_read_only!(A, B, C, D, E,);
+impl_read_only!(A, B, C, D, E, F,);
+impl_read_only!(A, B, C, D, E, F, G,);
+impl_read_only!(A, B, C, D, E, F, G, H,);
+impl_read_only!(A, B, C, D, E, F, G, H, I,);
+
 
 pub trait Access
 {

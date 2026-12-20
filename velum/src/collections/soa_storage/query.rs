@@ -1,6 +1,6 @@
 //! Typed query entry point.
 
-use std::marker::PhantomData;
+use std::{marker::PhantomData};
 
 use super::{Access, Fetch, SoaStorage, Storage};
 
@@ -22,10 +22,9 @@ impl<Q> Query<Q>
 
 impl<Q: Access> Query<Q>
 {
-    pub fn fetch<'a, Row, Indices>(&self, storage: &'a mut SoaStorage<Row>) -> Q::Output<'a>
+    pub fn fetch<'a, Borrow, Indices>(&self, storage: Borrow) -> Q::Output<'a>
     where
-        Row: Storage,
-        Q: Fetch<Row, Indices> + 'a,
+        Q: Fetch<'a, Borrow, Indices> + 'a,
     {
         Q::fetch(storage)
     }

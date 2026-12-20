@@ -7,53 +7,43 @@ use crate::collections::soa_storage::RawColumnAccess;
 use super::{Index, Query, SoaStorage, assert_valid_query};
 
 #[test]
-fn unsafe_backend_test()
+fn raw_mutable_columns_update_disjoint_vectors()
 {
     type S = (Vec<f32>, Vec<u32>);
-
     let mut storage: S = (vec![1.0, 2.0], vec![10, 20]);
-
     let ptr = &raw mut storage;
 
+    // SAFETY: Both pointers select distinct, live tuple fields. No other access
+    // to the storage occurs while the mutable slices are in use.
     unsafe
     {
-        let a = <S as RawColumnAccess<0>>::column_ptr(ptr);
-        let b = <S as RawColumnAccess<1>>::column_ptr(ptr);
-
+        let a = <S as RawColumnAccess<0>>::column_mut_ptr(ptr);
+        let b = <S as RawColumnAccess<1>>::column_mut_ptr(ptr);
         let a = (&mut *a).as_mut_slice();
         let b = (&mut *b).as_mut_slice();
-
         a[0] = 42.0;
         b[0] = 100;
     }
 
-    assert_eq!(storage.0[0], 42.0);
-    assert_eq!(storage.1[0], 100);
+    assert_eq!(storage.0, [42.0, 2.0]);
+    assert_eq!(storage.1, [100, 20]);
 }
 
 #[test]
-fn crash_unsafe_backend()
+fn raw_shared_columns_allow_repeated_reads()
 {
     type S = (Vec<f32>, Vec<u32>);
+    let storage: S = (vec![1.0, 2.0], vec![10, 20]);
+    let ptr = &raw const storage;
 
-    let mut storage: S = (vec![1.0, 2.0], vec![10, 20]);
-
-    let ptr = &raw mut storage;
-
+    // SAFETY: The storage remains alive and all accesses are shared.
     unsafe
     {
         let a = <S as RawColumnAccess<0>>::column_ptr(ptr);
         let b = <S as RawColumnAccess<0>>::column_ptr(ptr);
-
-        let a = (&mut *a).as_mut_slice();
-        let b = (&mut *b).as_mut_slice();
-
-        a[0] = 42.0;
-        b[0] = 100.0;
+        assert_eq!((&*a).as_slice(), &[1.0, 2.0]);
+        assert_eq!(a, b);
     }
-
-    assert_eq!(storage.0[0], 42.0);
-    assert_eq!(storage.1[0], 100);
 }
 
 #[test]
@@ -112,6 +102,148 @@ fn fetch_single_element_tuple_mutates_its_column()
 
     assert_eq!(storage.column::<0>(), &[42, 20, 30]);
 }
+
+#[test]
+fn shared_queries_can_keep_results_alive_together()
+{
+    let storage = sample_storage();
+    let ids = Query::<&u32>::new().fetch(&storage);
+    let (names, flags, same_ids) = Query::<(&String, &bool, &u32)>::new().fetch(&storage);
+
+    assert_eq!(ids, &[10, 20, 30]);
+    assert_eq!(names, &["first", "second", "third"]);
+    assert_eq!(flags, &[true, false, true]);
+    assert_eq!(ids.as_ptr(), same_ids.as_ptr());
+    assert_eq!(storage.len(), 3);
+}
+
+#[test]
+fn shared_tuple_results_outlive_the_query()
+{
+    let storage = sample_storage();
+    let (names, flags) =
+    {
+        let query = Query::<(&String, &bool)>::new();
+        query.fetch(&storage)
+    };
+
+    assert_eq!(names.as_ptr(), storage.column::<1>().as_ptr());
+    assert_eq!(names[0], "first");
+    assert!(flags[0]);
+}
+
+#[test]
+fn shared_tuple_allows_repeated_reads_in_query_order()
+{
+    let storage = sample_storage();
+    let (flags, ids, same_flags) = Query::<(&bool, &u32, &bool)>::new().fetch(&storage);
+
+    assert_eq!(flags, &[true, false, true]);
+    assert_eq!(ids, &[10, 20, 30]);
+    assert_eq!(flags.as_ptr(), same_flags.as_ptr());
+}
+
+#[test]
+fn tuples_return_empty_slices_for_empty_storage()
+{
+    let mut storage = SoaStorage::<TestRow>::new();
+    let (names, ids) = Query::<(&String, &u32)>::new().fetch(&storage);
+    assert!(names.is_empty());
+    assert!(ids.is_empty());
+
+    let (flags, ids) = Query::<(&mut bool, &mut u32)>::new().fetch(&mut storage);
+    assert!(flags.is_empty());
+    assert!(ids.is_empty());
+}
+
+#[test]
+fn explicit_indices_distinguish_columns_with_the_same_type()
+{
+    let mut storage = SoaStorage::new();
+    storage.push((10_u32, 20_u32));
+    let (second, first) = Query::<(&mut u32, &mut u32)>::new()
+        .fetch::<_, (Index<1>, Index<0>)>(&mut storage);
+    second[0] += 2;
+    first[0] += 1;
+
+    let (second, first) = Query::<(&u32, &u32)>::new()
+        .fetch::<_, (Index<1>, Index<0>)>(&storage);
+    assert_eq!(first, &[11]);
+    assert_eq!(second, &[22]);
+}
+
+#[test]
+fn tuple_query_can_be_reused_after_storage_changes()
+{
+    let mut storage = sample_storage();
+    let query = Query::<(&mut String, &u32)>::new();
+    let (names, ids) = query.fetch(&mut storage);
+    names[0] = ids[0].to_string();
+    storage.clear();
+    storage.reserve(128);
+    storage.push((42, String::from("new"), false));
+
+    let (names, ids) = query.fetch(&mut storage);
+    assert_eq!(names, &["new"]);
+    assert_eq!(ids, &[42]);
+}
+
+#[test]
+fn tuple_queries_support_zero_sized_columns()
+{
+    struct A;
+    struct B;
+    let mut storage = SoaStorage::new();
+    storage.push((A, B));
+    storage.push((A, B));
+
+    let (a, b) = Query::<(&A, &B)>::new().fetch(&storage);
+    assert_eq!((a.len(), b.len()), (2, 2));
+    let (a, b) = Query::<(&mut A, &mut B)>::new().fetch(&mut storage);
+    a[0] = A;
+    b[1] = B;
+    assert_eq!((a.len(), b.len()), (2, 2));
+}
+
+macro_rules! test_query_arity {
+    ($name:ident; $($column:ident: $ty:ty = $value:expr),+ $(,)?) => {
+        #[test]
+        fn $name()
+        {
+            let mut storage = SoaStorage::new();
+            storage.push(($($value,)+));
+
+            let ($($column,)+) = Query::<($(&$ty,)+)>::new().fetch(&storage);
+            $(assert_eq!($column, &[$value]);)+
+
+            let ($($column,)+) = Query::<($(&mut $ty,)+)>::new().fetch(&mut storage);
+            $($column[0] += 1;)+
+
+            let ($($column,)+) = Query::<($(&$ty,)+)>::new().fetch(&storage);
+            $(assert_eq!($column, &[$value + 1]);)+
+        }
+    };
+}
+
+test_query_arity!(tuple_arity_1; a: u8 = 1_u8);
+test_query_arity!(tuple_arity_2; a: u8 = 1_u8, b: u16 = 2_u16);
+test_query_arity!(tuple_arity_3; a: u8 = 1_u8, b: u16 = 2_u16, c: u32 = 3_u32);
+test_query_arity!(tuple_arity_4;
+    a: u8 = 1_u8, b: u16 = 2_u16, c: u32 = 3_u32, d: u64 = 4_u64);
+test_query_arity!(tuple_arity_5;
+    a: u8 = 1_u8, b: u16 = 2_u16, c: u32 = 3_u32, d: u64 = 4_u64, e: i8 = 5_i8);
+test_query_arity!(tuple_arity_6;
+    a: u8 = 1_u8, b: u16 = 2_u16, c: u32 = 3_u32, d: u64 = 4_u64,
+    e: i8 = 5_i8, f: i16 = 6_i16);
+test_query_arity!(tuple_arity_7;
+    a: u8 = 1_u8, b: u16 = 2_u16, c: u32 = 3_u32, d: u64 = 4_u64,
+    e: i8 = 5_i8, f: i16 = 6_i16, g: i32 = 7_i32);
+test_query_arity!(tuple_arity_8;
+    a: u8 = 1_u8, b: u16 = 2_u16, c: u32 = 3_u32, d: u64 = 4_u64,
+    e: i8 = 5_i8, f: i16 = 6_i16, g: i32 = 7_i32, h: i64 = 8_i64);
+test_query_arity!(tuple_arity_9;
+    a: u8 = 1_u8, b: u16 = 2_u16, c: u32 = 3_u32, d: u64 = 4_u64,
+    e: i8 = 5_i8, f: i16 = 6_i16, g: i32 = 7_i32, h: i64 = 8_i64, i: usize = 9_usize);
 
 #[test]
 fn fetch_returns_each_column_in_row_order()
