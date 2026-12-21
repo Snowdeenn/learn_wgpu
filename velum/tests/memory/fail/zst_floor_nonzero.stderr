@@ -1,0 +1,17 @@
+error[E0080]: evaluation panicked: Static division by zero
+ --> tests/memory/fail/../../../src/collections/validation/arithmetic/expr.rs
+  |
+  |         None => panic!("Static division by zero"),
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<collections::validation::arithmetic::expr::Div<collections::validation::arithmetic::nat::Const<8>, collections::memory::unit::SizeOf<()>> as collections::validation::arithmetic::nat::Nat>::VALUE` failed here
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/memory/unit.rs
+  |
+  |     const VALUE: usize = Self::Magnitude::VALUE;
+  |                          ^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> tests/memory/fail/zst_floor_nonzero.rs:9:18
+  |
+9 | const _: usize = Output::VALUE;
+  |                  ^^^^^^^^^^^^^

@@ -1,0 +1,41 @@
+error[E0080]: evaluation panicked: Static addition overflow
+ --> tests/memory/fail/../../../src/collections/validation/arithmetic/expr.rs
+  |
+  |         None => panic!("Static addition overflow"),
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<collections::validation::arithmetic::expr::Add<collections::validation::arithmetic::nat::Const<usize::MAX>, collections::validation::arithmetic::nat::Const<1>> as collections::validation::arithmetic::nat::Nat>::VALUE` failed here
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/validation/arithmetic/expr.rs
+  |
+  |     const VALUE: usize = match A::VALUE.checked_mul(B::VALUE) {
+  |                                ^^^^^^^^
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/memory/unit.rs
+  |
+  | macro_rules! quantity {
+...
+  |                     let _ = N::VALUE;
+  |                             ^^^^^^^^
+...
+  | quantity!(Bytes, ByteUnit);
+  | -------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/memory/unit.rs
+  |
+  |   macro_rules! quantity {
+...
+  | /                 const {
+  | |                     let _ = N::VALUE;
+  | |                 }
+  | |_________________^
+...
+  |   quantity!(Bytes, ByteUnit);
+  |   -------------------------- in this macro invocation
+
+note: the above error was encountered while instantiating `fn unit::Bytes::<expr::Mul<expr::Add<nat::Const<usize::MAX>, nat::Const<1>>, unit::SizeOf<()>>>::new`
+ --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+  |
+  |         Self::Output::new()
+  |         ^^^^^^^^^^^^^^^^^^^

@@ -1,3 +1,4 @@
 mod dense_arena;
 mod soa_storage;
-mod validation;
+pub mod validation;
+pub mod memory;

@@ -1,0 +1,35 @@
+error[E0080]: evaluation panicked: Static division by zero
+ --> tests/memory/fail/../../../src/collections/validation/arithmetic/expr.rs
+  |
+  |         None => panic!("Static division by zero"),
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<collections::validation::arithmetic::expr::Div<collections::validation::arithmetic::nat::Const<1>, collections::validation::arithmetic::nat::Const<0>> as collections::validation::arithmetic::nat::Nat>::VALUE` failed here
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/memory/unit.rs
+  |
+  | macro_rules! quantity {
+...
+  |                     let _ = N::VALUE;
+  |                             ^^^^^^^^
+...
+  | quantity!(Bytes, ByteUnit);
+  | -------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/memory/unit.rs
+  |
+  |   macro_rules! quantity {
+...
+  | /                 const {
+  | |                     let _ = N::VALUE;
+  | |                 }
+  | |_________________^
+...
+  |   quantity!(Bytes, ByteUnit);
+  |   -------------------------- in this macro invocation
+
+note: the above error was encountered while instantiating `fn unit::Bytes::<expr::Div<nat::Const<1>, nat::Const<0>>>::new`
+ --> tests/memory/fail/invalid_quantity_constructor.rs:9:13
+  |
+9 |     let _ = Bytes::<Div<Const<1>, Const<0>>>::new();
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

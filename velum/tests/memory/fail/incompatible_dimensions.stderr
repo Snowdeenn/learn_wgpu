@@ -1,0 +1,169 @@
+error[E0277]: the trait bound `unit::Bytes<nat::Const<4>>: conversion::ToBytes<u32>` is not satisfied
+ --> tests/memory/fail/incompatible_dimensions.rs:9:14
+  |
+9 |     let _ = <Bytes<Const<4>> as ToBytes<u32>>::to_bytes();
+  |              ^^^^^^^^^^^^^^^ unsatisfied trait bound
+  |
+help: the trait `conversion::ToBytes<u32>` is not implemented for `unit::Bytes<nat::Const<4>>`
+ --> tests/memory/fail/../../../src/collections/memory/unit.rs
+  |
+  | pub struct Bytes<N>(PhantomData<N>);
+  | ^^^^^^^^^^^^^^^^^^^
+help: the trait `conversion::ToBytes<T>` is implemented for `unit::Element<N>`
+ --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+  |
+  | impl<N: Nat, T> ToBytes<T> for Elements<N> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `unit::Element<nat::Const<4>>: conversion::ToElementsFloor<u32>` is not satisfied
+  --> tests/memory/fail/incompatible_dimensions.rs:10:14
+   |
+10 |     let _ = <Elements<Const<4>> as ToElementsFloor<u32>>::to_elements_floor();
+   |              ^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `conversion::ToElementsFloor<u32>` is not implemented for `unit::Element<nat::Const<4>>`
+  --> tests/memory/fail/../../../src/collections/memory/unit.rs
+   |
+   | pub struct Element<N>(PhantomData<N>);
+   | ^^^^^^^^^^^^^^^^^^^^^
+help: the trait `conversion::ToElementsFloor<T>` is implemented for `unit::Bytes<N>`
+  --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+   |
+   | impl<N: Nat, T> ToElementsFloor<T> for Bytes<N> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `unit::Alignment<nat::Const<4>>: conversion::ToElementsCeil<u32>` is not satisfied
+  --> tests/memory/fail/incompatible_dimensions.rs:11:14
+   |
+11 |     let _ = <Alignment<Const<4>> as ToElementsCeil<u32>>::to_elements_ceil();
+   |              ^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `conversion::ToElementsCeil<u32>` is not implemented for `unit::Alignment<nat::Const<4>>`
+  --> tests/memory/fail/../../../src/collections/memory/unit.rs
+   |
+   | pub struct Alignment<N>(PhantomData<N>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^
+help: the trait `conversion::ToElementsCeil<T>` is implemented for `unit::Bytes<N>`
+  --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+   |
+   | impl<N: Nat, T> ToElementsCeil<T> for Bytes<N> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `unit::ByteOffset<nat::Const<4>>: conversion::ToElementsExact<u32>` is not satisfied
+  --> tests/memory/fail/incompatible_dimensions.rs:12:14
+   |
+12 |     let _ = <ByteOffset<Const<4>> as ToElementsExact<u32>>::to_elements_exact();
+   |              ^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `conversion::ToElementsExact<u32>` is not implemented for `unit::ByteOffset<nat::Const<4>>`
+  --> tests/memory/fail/../../../src/collections/memory/unit.rs
+   |
+   | pub struct ByteOffset<N>(PhantomData<N>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+help: the trait `conversion::ToElementsExact<T>` is implemented for `unit::Bytes<N>`
+  --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+   |
+   | impl<N: Nat, T> ToElementsExact<T> for Bytes<N> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `unit::ElementOffset<nat::Const<4>>: conversion::ToBytes<u32>` is not satisfied
+  --> tests/memory/fail/incompatible_dimensions.rs:13:14
+   |
+13 |     let _ = <ElementOffset<Const<4>> as ToBytes<u32>>::to_bytes();
+   |              ^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `conversion::ToBytes<u32>` is not implemented for `unit::ElementOffset<nat::Const<4>>`
+  --> tests/memory/fail/../../../src/collections/memory/unit.rs
+   |
+   | pub struct ElementOffset<N>(PhantomData<N>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: the trait `conversion::ToBytes<T>` is implemented for `unit::Element<N>`
+  --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+   |
+   | impl<N: Nat, T> ToBytes<T> for Elements<N> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `unit::Bytes<nat::Const<4>>: conversion::ToBytes<u32>` is not satisfied
+ --> tests/memory/fail/incompatible_dimensions.rs:9:13
+  |
+9 |     let _ = <Bytes<Const<4>> as ToBytes<u32>>::to_bytes();
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+  |
+help: the trait `conversion::ToBytes<u32>` is not implemented for `unit::Bytes<nat::Const<4>>`
+ --> tests/memory/fail/../../../src/collections/memory/unit.rs
+  |
+  | pub struct Bytes<N>(PhantomData<N>);
+  | ^^^^^^^^^^^^^^^^^^^
+help: the trait `conversion::ToBytes<T>` is implemented for `unit::Element<N>`
+ --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+  |
+  | impl<N: Nat, T> ToBytes<T> for Elements<N> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `unit::Element<nat::Const<4>>: conversion::ToElementsFloor<u32>` is not satisfied
+  --> tests/memory/fail/incompatible_dimensions.rs:10:13
+   |
+10 |     let _ = <Elements<Const<4>> as ToElementsFloor<u32>>::to_elements_floor();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `conversion::ToElementsFloor<u32>` is not implemented for `unit::Element<nat::Const<4>>`
+  --> tests/memory/fail/../../../src/collections/memory/unit.rs
+   |
+   | pub struct Element<N>(PhantomData<N>);
+   | ^^^^^^^^^^^^^^^^^^^^^
+help: the trait `conversion::ToElementsFloor<T>` is implemented for `unit::Bytes<N>`
+  --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+   |
+   | impl<N: Nat, T> ToElementsFloor<T> for Bytes<N> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `unit::Alignment<nat::Const<4>>: conversion::ToElementsCeil<u32>` is not satisfied
+  --> tests/memory/fail/incompatible_dimensions.rs:11:13
+   |
+11 |     let _ = <Alignment<Const<4>> as ToElementsCeil<u32>>::to_elements_ceil();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `conversion::ToElementsCeil<u32>` is not implemented for `unit::Alignment<nat::Const<4>>`
+  --> tests/memory/fail/../../../src/collections/memory/unit.rs
+   |
+   | pub struct Alignment<N>(PhantomData<N>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^
+help: the trait `conversion::ToElementsCeil<T>` is implemented for `unit::Bytes<N>`
+  --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+   |
+   | impl<N: Nat, T> ToElementsCeil<T> for Bytes<N> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `unit::ByteOffset<nat::Const<4>>: conversion::ToElementsExact<u32>` is not satisfied
+  --> tests/memory/fail/incompatible_dimensions.rs:12:13
+   |
+12 |     let _ = <ByteOffset<Const<4>> as ToElementsExact<u32>>::to_elements_exact();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `conversion::ToElementsExact<u32>` is not implemented for `unit::ByteOffset<nat::Const<4>>`
+  --> tests/memory/fail/../../../src/collections/memory/unit.rs
+   |
+   | pub struct ByteOffset<N>(PhantomData<N>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+help: the trait `conversion::ToElementsExact<T>` is implemented for `unit::Bytes<N>`
+  --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+   |
+   | impl<N: Nat, T> ToElementsExact<T> for Bytes<N> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: the trait bound `unit::ElementOffset<nat::Const<4>>: conversion::ToBytes<u32>` is not satisfied
+  --> tests/memory/fail/incompatible_dimensions.rs:13:13
+   |
+13 |     let _ = <ElementOffset<Const<4>> as ToBytes<u32>>::to_bytes();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `conversion::ToBytes<u32>` is not implemented for `unit::ElementOffset<nat::Const<4>>`
+  --> tests/memory/fail/../../../src/collections/memory/unit.rs
+   |
+   | pub struct ElementOffset<N>(PhantomData<N>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: the trait `conversion::ToBytes<T>` is implemented for `unit::Element<N>`
+  --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+   |
+   | impl<N: Nat, T> ToBytes<T> for Elements<N> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

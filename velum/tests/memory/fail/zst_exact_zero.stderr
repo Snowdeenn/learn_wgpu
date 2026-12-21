@@ -1,0 +1,41 @@
+error[E0080]: evaluation panicked: Static division by zero
+ --> tests/memory/fail/../../../src/collections/validation/arithmetic/expr.rs
+  |
+  |         None => panic!("Static division by zero"),
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<collections::validation::arithmetic::expr::Div<collections::validation::arithmetic::nat::Const<0>, collections::memory::unit::SizeOf<()>> as collections::validation::arithmetic::nat::Nat>::VALUE` failed here
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+  |
+  |         Div::<A, B>::VALUE
+  |         ^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/memory/unit.rs
+  |
+  | macro_rules! quantity {
+...
+  |                     let _ = N::VALUE;
+  |                             ^^^^^^^^
+...
+  | quantity!(Element, ElementUnit);
+  | ------------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/memory/unit.rs
+  |
+  |   macro_rules! quantity {
+...
+  | /                 const {
+  | |                     let _ = N::VALUE;
+  | |                 }
+  | |_________________^
+...
+  |   quantity!(Element, ElementUnit);
+  |   ------------------------------- in this macro invocation
+
+note: the above error was encountered while instantiating `fn unit::Element::<ExactDiv<nat::Const<0>, unit::SizeOf<()>>>::new`
+ --> tests/memory/fail/../../../src/collections/memory/conversion.rs
+  |
+  |         Self::Output::new()
+  |         ^^^^^^^^^^^^^^^^^^^

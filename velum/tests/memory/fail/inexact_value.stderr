@@ -1,0 +1,23 @@
+error[E0080]: evaluation panicked: Static proposition is false
+ --> tests/memory/fail/../../../src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `collections::validation::proof::Proof::<collections::validation::logic::predicates::Eq<collections::validation::arithmetic::expr::Rem<collections::validation::arithmetic::nat::Const<7>, collections::memory::unit::SizeOf<u32>>, collections::validation::arithmetic::nat::Const<0>>>::verify::{constant#0}` failed here
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> tests/memory/fail/../../../src/collections/memory/unit.rs
+  |
+  |     const VALUE: usize = Self::Magnitude::VALUE;
+  |                          ^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> tests/memory/fail/inexact_value.rs:9:18
+  |
+9 | const _: usize = Output::VALUE;
+  |                  ^^^^^^^^^^^^^
