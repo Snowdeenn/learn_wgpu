@@ -177,7 +177,7 @@ impl<T, C: CountQuantity<Unit = ElementUnit>> ScratchBuffer<T, C> {
         self.reset();
     }
     #[cfg(feature = "scratch-metrics")]
-    pub fn metrics(&self) -> Metrics {
+    pub const fn metrics(&self) -> Metrics {
         self.storage.metrics()
     }
 }

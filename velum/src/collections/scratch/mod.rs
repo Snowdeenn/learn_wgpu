@@ -59,33 +59,33 @@ impl<T, C: CountQuantity<Unit = ElementUnit>> ScratchBuffer<T, C> {
         Self::try_new()
     }
     /// Maximum logical number of elements, including for ZSTs.
-    pub fn capacity(&self) -> usize {
+    pub const fn capacity(&self) -> usize {
         C::VALUE
     }
     /// Vec capacity, which can exceed the logical capacity. For ZSTs usize::MAX.
-    pub fn allocated_capacity(&self) -> usize {
+    pub const fn allocated_capacity(&self) -> usize {
         self.storage.capacity()
     }
     /// Number of initialized elements, including data retained after a forgotten session.
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.storage.len()
     }
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.len() == 0
     }
-    pub fn element_size(&self) -> usize {
+    pub const fn element_size(&self) -> usize {
         core::mem::size_of::<T>()
     }
     /// Logical footprint in CPU bytes, including padding inside T.
-    pub fn capacity_bytes(&self) -> usize {
+    pub const fn capacity_bytes(&self) -> usize {
         <ArrayLayout<T, C::Magnitude> as MemoryLayout>::Size::VALUE
     }
     /// Reserved Vec footprint; ZST storage occupies zero allocation bytes.
-    pub fn allocated_bytes(&self) -> usize {
+    pub const fn allocated_bytes(&self) -> usize {
         self.storage.capacity() * core::mem::size_of::<T>()
     }
     /// Guaranteed backend alignment, never an inferred address alignment.
-    pub fn guaranteed_alignment(&self) -> usize {
+    pub const fn guaranteed_alignment(&self) -> usize {
         core::mem::align_of::<T>()
     }
 }

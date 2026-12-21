@@ -76,8 +76,11 @@ fn geometry_is_owned_and_submission_is_shared_and_transactional() {
         },
     ];
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
+    let mut instance_uploader = velum::backend::instances::InstanceUploader::<
+        _, velum::memory::Elements<velum::validation::Const<1024>>,
+    >::new(&allocator);
     assert!(
-        instances::submit_with(&items, Item::binding(), &mut phase, |item| {
+        instances::submit_with(&mut instance_uploader, &items, &mut phase, |item| {
             if item.color[1] > 0. {
                 return Err(backend::RenderError::new("test", "rejected description"));
             }
@@ -86,7 +89,17 @@ fn geometry_is_owned_and_submission_is_shared_and_transactional() {
         .is_err()
     );
     assert!(phase.objects().is_empty());
-    instances::submit(&items, &mut phase).unwrap();
+    // A one-element scratch capacity forces independent streams for the two chunks.
+    let mut uploader = instances::InstanceUploader::<_, velum::memory::Elements<velum::validation::Const<1>>>::new(&allocator);
+    let prepared = instances::prepare_with(&mut uploader, &items, |item| {
+        Ok(RenderObject::new(item.geometry(), item.material()))
+    }).unwrap();
+    let mut prepared_phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
+    instances::submit_prepared(prepared, &mut prepared_phase);
+    assert_eq!(prepared_phase.objects().len(), 2);
+    assert!(prepared_phase.objects().iter().all(|object| object.instances == (0..1)));
+    drop(prepared_phase);
+    instances::submit(&mut instance_uploader, &items, &mut phase).unwrap();
     assert_eq!(phase.objects().len(), 2);
     assert_eq!(phase.objects()[0].geometry.elements, 0..3);
     assert_eq!(phase.objects()[1].geometry.elements, 1..3);

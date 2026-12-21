@@ -100,13 +100,19 @@ pub fn submit_all(
 ) -> RenderResult<wgpu::SubmissionIndex>
 {
     let mut commands = Vec::new();
+    let mut retentions = Vec::new();
     for (index, encoder) in encoded.into_iter().enumerate()
     {
         if !encoder.context.same_device(context)
         {
             return Err(RenderError::new("command submitting", format!("Command at index {index} GPU is not compatible with {context:?}")));
         }
-        commands.push(encoder.finish());
+        let encoded = encoder.finish();
+        commands.push(encoded.commands);
+        retentions.push(encoded.retention);
     }
-    Ok(context.queue().submit(commands.into_iter().map(|c|c.commands)))
+    // Keep every allocation alive until the whole batch has been submitted.
+    let index = context.queue().submit(commands);
+    drop(retentions);
+    Ok(index)
 }

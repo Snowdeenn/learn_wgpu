@@ -207,7 +207,10 @@ impl<T: GpuInstance> ParticleBatch for TypedParticleBatch<T>
     }
     fn submit(&self, phase: &mut RenderPhase) -> RenderResult<()>
     {
-        crate::backend::instances::submit_with(&self.0, T::binding(), phase,
+        let Some(first) = self.0.first() else { return Ok(()); };
+        let allocator = crate::backend::buffer::BufferAllocator::new(first.object.material.context());
+        let mut uploader = crate::backend::instances::InstanceUploader::<_, crate::memory::Elements<crate::validation::Const<1024>>>::new(&allocator);
+        crate::backend::instances::submit_with(&mut uploader, &self.0, phase,
             |instance| Ok(instance.object.clone()))
     }
 }

@@ -219,7 +219,7 @@ fn unified_context_defaults_materials_and_direct_drawing(gpu: &context::Context)
     drop(pipeline_owner);
     assert_eq!(context.as_raw(), &raw_pipeline);
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));
-    let stream   = InstanceStream::upload(gpu, &[Tint([1.; 4])]).unwrap();
+    let stream   = instances::upload(&buffer::BufferAllocator::new(gpu), &[Tint([1.; 4])], Tint::binding()).unwrap();
     let object =
         RenderObject::new(geometry.clone(), material.clone()).with_instances(stream.clone(), 0..1);
     let output    = output(gpu, 4, 4);
@@ -311,7 +311,7 @@ fn custom_instances_and_ownership(gpu: &context::Context)
             .unwrap();
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));
     let stream =
-        InstanceStream::upload(gpu, &[Tint([1., 0., 0., 1.]), Tint([0., 1., 0., 1.])]).unwrap();
+        instances::upload(&buffer::BufferAllocator::new(gpu), &[Tint([1., 0., 0., 1.]), Tint([0., 1., 0., 1.])], Tint::binding()).unwrap();
     let object      = RenderObject::new(geometry.clone(), material.clone()).with_instances(stream, 1..2);
     let mut invalid = object.clone();
     invalid.instances = 0..3;
@@ -671,13 +671,12 @@ fn sprite_kinds_and_stable_blending(gpu: &context::Context)
     let material = material::create(template, vec![set])
         .unwrap();
     let geometry = std::sync::Arc::new(Geometry::generated(0..3));
-    let stream = InstanceStream::upload(gpu,
+    let stream = instances::upload(&buffer::BufferAllocator::new(gpu),
         &[
             Tint([1., 0., 0., 0.5]),
             Tint([0., 1., 0., 0.5]),
             Tint([0., 0., 1., 0.5]),
-        ],
-    )
+        ], Tint::binding())
         .unwrap();
     for (policy, expected, draws) in [
         (SortPolicy::PreserveOrder, [32, 64, 128, 255], 1),
@@ -740,7 +739,7 @@ fn frame_leases_and_contexts(gpu: &context::Context)
     let mut first = None;
     for color in [[1., 0., 0., 0.5], [0., 1., 0., 0.5]]
     {
-        let stream = InstanceStream::upload(gpu, &[Tint(color)]).unwrap();
+        let stream = instances::upload(&buffer::BufferAllocator::new(gpu), &[Tint(color)], Tint::binding()).unwrap();
         let region = (stream.region().raw_region().0.clone(), stream.region().raw_region().1);
         if let Some(ref previous) = first
         {
@@ -1059,7 +1058,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
     let template = pipeline::create_render(gpu, desc).unwrap();
     let material = material::create(template, vec![])
         .unwrap();
-    let stream = InstanceStream::upload_as(gpu,
+    let stream = instances::upload(&buffer::BufferAllocator::new(gpu),
         &[[0.0_f32, 0., 1., 1.]],
         InstanceBinding::Vertex
         {
@@ -1150,7 +1149,11 @@ fn standard_materials_particles_and_cameras(gpu: &context::Context)
     }];
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::BackToFront);
     phase.common = vec![cameras.world_bindings.clone().into()];
-    instances::submit_with(&particles, slots.instance_binding(), &mut phase, |instance| {
+    let allocator = velum::backend::buffer::BufferAllocator::new(gpu);
+    let mut instance_uploader = velum::backend::instances::InstanceUploader::<
+        _, velum::memory::Elements<velum::validation::Const<1024>>,
+    >::new(&allocator);
+    instances::submit_with(&mut instance_uploader, &particles, &mut phase, |instance| {
         Ok(instance.object.clone())
     }).unwrap();
     drop(particles);

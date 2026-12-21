@@ -239,7 +239,12 @@ pub fn submit_sprites<T: SpriteInstance>(
         object.sort_key = instance.sort_key();
         Ok(SpriteObject { render: resolve_sprite(instance)?, object })
     }).collect::<RenderResult<Vec<_>>>()?;
-    super::instances::submit_with(&prepared, binding, phase, |instance| Ok(instance.object.clone()))
+    let Some(first) = prepared.first() else { return Ok(()); };
+    let allocator = super::buffer::BufferAllocator::new(first.object.material.context());
+    let mut uploader = super::instances::InstanceUploader::<_, crate::memory::Elements<crate::validation::Const<1024>>>::new(&allocator);
+    let prepared = super::instances::prepare_with_binding(&mut uploader, &prepared, binding, |instance| Ok(instance.object.clone()))?;
+    super::instances::submit_prepared(prepared, phase);
+    Ok(())
 }
 
 struct SpriteObject { render: RenderInstance, object: RenderObject }

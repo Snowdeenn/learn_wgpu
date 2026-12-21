@@ -24,17 +24,17 @@ impl<T> VecStorage<T> {
             metrics: Metrics::default(),
         })
     }
-    pub(super) fn capacity(&self) -> usize {
+    pub(super) const fn capacity(&self) -> usize {
         self.values.capacity()
     }
-    pub(super) fn len(&self) -> usize {
+    pub(super) const fn len(&self) -> usize {
         self.values.len()
     }
-    pub(super) fn slice(&self) -> &[T] {
-        &self.values
+    pub(super) const fn slice(&self) -> &[T] {
+        self.values.as_slice()
     }
-    pub(super) fn slice_mut(&mut self) -> &mut [T] {
-        &mut self.values
+    pub(super) const fn slice_mut(&mut self) -> &mut [T] {
+        self.values.as_mut_slice()
     }
     pub(super) fn truncate(&mut self, n: usize) {
         self.values.truncate(n)
@@ -61,7 +61,7 @@ impl<T> VecStorage<T> {
             before || keep(v)
         });
     }
-    pub(super) fn reject(&mut self) {
+    pub(super) const fn reject(&mut self) {
         #[cfg(feature = "scratch-metrics")]
         {
             self.metrics.rejected = self.metrics.rejected.saturating_add(1);
@@ -80,7 +80,7 @@ impl<T> VecStorage<T> {
         }
     }
     #[cfg(feature = "scratch-metrics")]
-    pub(super) fn metrics(&self) -> Metrics {
+    pub(super) const fn metrics(&self) -> Metrics {
         self.metrics
     }
 }

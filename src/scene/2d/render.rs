@@ -27,9 +27,13 @@ crate::define_render_operation! {
         let instances = frame.require(this.instances)?;
         this.phase.clear();
         let binding = standard::Slots::default().instance_binding();
+        let allocator = crate::backend::buffer::BufferAllocator::new(this.materials.mesh.context());
+        let mut instance_uploader = crate::backend::instances::InstanceUploader::<
+            _, velum::memory::Elements<velum::validation::Const<1024>>,
+        >::new(&allocator);
         match mode {
             ScenePipeline::Mesh => backend::instances::submit_with(
-                instances, binding, &mut this.phase, |instance| {
+                &mut instance_uploader, instances, &mut this.phase, |instance| {
                     let mut object = backend::RenderObject::new(instance.geometry.clone(), this.materials.mesh.clone());
                     object.sort_key.depth = backend::InstanceSource::gpu_data(instance).depth;
                     Ok(object)

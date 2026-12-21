@@ -201,7 +201,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
                 ..bytemuck::Zeroable::zeroed()
             }),
         }];
-        velum::backend::instances::submit_with(&panel, slots.instance_binding(), phase, |instance| {
+        let allocator = velum::backend::buffer::BufferAllocator::new(material.context());
+        let mut instance_uploader = velum::backend::instances::InstanceUploader::<
+            _, velum::memory::Elements<velum::validation::Const<1024>>,
+        >::new(&allocator);
+        velum::backend::instances::submit_with(&mut instance_uploader, &panel, phase, |instance| {
             Ok(instance.object.clone())
         })?;
         text::prepare(

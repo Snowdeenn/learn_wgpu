@@ -206,7 +206,7 @@ let system = frame.require_mut(this.system)?;
 let mut result = Ok(());
 particle::for_each_prepared_effect(system, |output| {
     if result.is_ok() {
-        result = backend::instances::submit_with(output.geometries(), binding.clone(), &mut phase, |instance| {
+        result = backend::instances::submit_with(&mut uploader, output.geometries(), &mut phase, |instance| {
             let mut object = backend::RenderObject::new(instance.geometry.clone(), material.clone());
             object.sort_key.depth = instance.render.depth;
             Ok(object)

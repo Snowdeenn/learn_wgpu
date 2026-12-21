@@ -64,18 +64,19 @@ cache de `Texture` ou de `TextureAsset` si elle souhaite cette déduplication.
 
 ## Soumission commune
 
-`instances::submit(&objects, &mut phase)` accepte des `ObjectInstance`.
+`instances::submit(&mut uploader, &objects, &mut phase)` accepte des `ObjectInstance`.
 Quand géométrie ou matériau sont choisis au rendu plutôt que stockés dans les
 instances, utiliser `instances::submit_with` avec un callback créant un `RenderObject` :
 
 ```rust
-instances::submit_with(&instances, binding, &mut phase, |instance| {
+instances::submit_with(&mut uploader, &instances, &mut phase, |instance| {
     Ok(RenderObject::new(instance.geometry.clone(), material.clone()))
 })?;
 ```
 
 Le callback peut renseigner la clé de tri et les bindings additionnels.
-Le contexte d'upload est celui du matériau. Les métadonnées CPU restent séparées
+L’uploader conserve un allocateur et un scratch buffer réutilisable. Le contexte
+d’upload est celui de son allocateur ; les matériaux doivent utiliser le même device. Les métadonnées CPU restent séparées
 du payload GPU et une erreur de description n'ajoute aucun objet partiel à la phase.
 `standard::submit_sprites` adapte les UV, couches et textures avant d'utiliser ce
 même chemin. L'ancien dessin direct de sprites reste une API historique séparée.

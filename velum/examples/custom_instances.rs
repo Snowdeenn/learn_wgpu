@@ -131,7 +131,11 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         });
     let mut frame = OffscreenFrame::new(gpu, output.create_view(&Default::default()))?;
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
-    instances::submit(&objects, &mut phase)?;
+    let allocator = velum::backend::buffer::BufferAllocator::new(gpu);
+    let mut instance_uploader = velum::backend::instances::InstanceUploader::<
+        _, velum::memory::Elements<velum::validation::Const<1024>>,
+    >::new(&allocator);
+    instances::submit(&mut instance_uploader, &objects, &mut phase)?;
     let mut data     = velum::RenderData::new();
     let phase        = data.insert(phase);
     let mut renderer = velum::SceneRenderer::new();

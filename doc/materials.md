@@ -144,7 +144,7 @@ impl velum::backend::GpuInstance for Color {
 }
 ```
 
-`InstanceStream::upload` transfère ce format sans conversion en `RenderInstance`.
+`instances::upload(&allocator, &values, Color::binding())` transfère ce format sans conversion en `RenderInstance`.
 La variante `Vertex` décrit le slot, le stride, le step mode et les locations.
 Le contexte de pipeline doit porter exactement le même layout. Les plages d'instances sont
 vérifiées contre la capacité du stream. Comme en wgpu, les offsets des attributs
