@@ -33,10 +33,15 @@ pub struct RenderInstance {
     pub uv_max: [f32; 2],
 }
 
-impl super::instances::Instance for RenderInstance {}
+impl super::instances::Instance for RenderInstance
+{
+}
 impl super::GpuInstance for RenderInstance
 {
-    fn binding() -> InstanceBinding { Slots::default().instance_binding() }
+    fn binding() -> InstanceBinding
+    {
+        Slots::default().instance_binding()
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -175,7 +180,8 @@ pub fn try_context(
                 entries
             })
             .collect(),
-    }.into();
+    }
+        .into();
     let max_buffers = context.device().limits().max_vertex_buffers;
     if slots.vertices >= max_buffers
     {
@@ -233,26 +239,53 @@ pub fn submit_sprites<T: SpriteInstance>(
     binding: InstanceBinding,
     phase: &mut RenderPhase,
     mut material: impl FnMut(&Sprite) -> RenderResult<Material>,
-) -> RenderResult<()> {
-    let prepared = instances.iter().map(|instance| {
-        let mut object = RenderObject::new(geometry.clone(), material(instance.sprite())?);
-        object.sort_key = instance.sort_key();
-        Ok(SpriteObject { render: resolve_sprite(instance)?, object })
-    }).collect::<RenderResult<Vec<_>>>()?;
-    let Some(first) = prepared.first() else { return Ok(()); };
+) -> RenderResult<()>
+{
+    let prepared = instances
+        .iter()
+        .map(|instance|
+        {
+            let mut object = RenderObject::new(geometry.clone(), material(instance.sprite())?);
+            object.sort_key = instance.sort_key();
+            Ok(SpriteObject
+                {
+                    render: resolve_sprite(instance)?,
+                    object
+                })
+        })
+        .collect::<RenderResult<Vec<_>>>()?;
+    let Some(first) = prepared.first() else
+    {
+        return Ok(());
+    };
     let allocator = super::buffer::BufferAllocator::new(first.object.material.context());
     let mut uploader = super::instances::InstanceUploader::<_, crate::memory::Elements<crate::validation::Const<1024>>>::new(&allocator);
-    let prepared = super::instances::prepare_with_binding(&mut uploader, &prepared, binding, |instance| Ok(instance.object.clone()))?;
+    let prepared = super::instances::prepare_with_binding(&mut uploader, &prepared, binding, |
+            instance
+        | Ok(instance.object.clone()))?;
     super::instances::submit_prepared(prepared, phase);
     Ok(())
 }
 
-struct SpriteObject { render: RenderInstance, object: RenderObject }
-impl super::instances::Instance for SpriteObject {}
-impl super::InstanceSource for SpriteObject {
+struct SpriteObject
+{
+    render: RenderInstance,
+    object: RenderObject
+}
+impl super::instances::Instance for SpriteObject
+{
+}
+impl super::InstanceSource for SpriteObject
+{
     type Gpu = RenderInstance;
-    fn gpu_data(&self) -> Self::Gpu { self.render }
-    fn binding() -> InstanceBinding { Slots::default().instance_binding() }
+    fn gpu_data(&self) -> Self::Gpu
+    {
+        self.render
+    }
+    fn binding() -> InstanceBinding
+    {
+        Slots::default().instance_binding()
+    }
 }
 
 fn resolve_sprite<T: SpriteInstance>(instance: &T) -> RenderResult<RenderInstance>

@@ -13,7 +13,7 @@ where
     C: CountQuantity<Unit = ElementUnit>,
 {
     allocator: BufferAllocator,
-    scratch: ScratchBuffer<P, C>,
+    scratch:   ScratchBuffer<P, C>,
 }
 
 impl<P, C> InstanceUploader<P, C>
@@ -21,25 +21,32 @@ where
     P: bytemuck::Pod + Send + Sync,
     C: CountQuantity<Unit = ElementUnit>,
 {
-    pub fn new(allocator: &BufferAllocator) -> Self {
-        Self {
+    pub fn new(allocator: &BufferAllocator) -> Self
+    {
+        Self
+        {
             allocator: allocator.clone(),
-            scratch: ScratchBuffer::new(),
+            scratch:   ScratchBuffer::new(),
         }
     }
-    pub fn try_new(allocator: &BufferAllocator) -> Result<Self, TryReserveError> {
-        Ok(Self {
-            allocator: allocator.clone(),
-            scratch: ScratchBuffer::try_new()?,
-        })
+    pub fn try_new(allocator: &BufferAllocator) -> Result<Self, TryReserveError>
+    {
+        Ok(Self
+            {
+                allocator: allocator.clone(),
+                scratch:   ScratchBuffer::try_new()?,
+            })
     }
-    pub const fn allocator(&self) -> &BufferAllocator {
+    pub const fn allocator(&self) -> &BufferAllocator
+    {
         &self.allocator
     }
-    pub const fn capacity_bytes(&self) -> usize {
+    pub const fn capacity_bytes(&self) -> usize
+    {
         self.scratch.capacity_bytes()
     }
-    pub const fn capacity(&self) -> usize {
+    pub const fn capacity(&self) -> usize
+    {
         self.scratch.capacity()
     }
 }
@@ -52,33 +59,58 @@ where
     T: InstanceSource,
     C: CountQuantity<Unit = ElementUnit>,
 {
-    upload_from_with_binding(uploader, instances, T::binding())
+    upload_iter(uploader, instances.iter())
 }
 
-pub(crate) fn upload_from_with_binding<T, C>(
+pub fn upload_iter<T, C, I>(
     uploader: &mut InstanceUploader<T::Gpu, C>,
-    instances: &[T],
-    binding: super::InstanceBinding,
+    instances: I,
 ) -> RenderResult<InstanceStream>
 where
     T: InstanceSource,
     C: CountQuantity<Unit = ElementUnit>,
+    I: IntoIterator<Item = T>,
 {
-    let mut session = uploader
-        .scratch
-        .begin::<Requirement<Element<C::Magnitude>>>();
+    try_upload_iter(uploader, instances.into_iter().map(Ok))
+}
+
+pub fn try_upload_iter<T, C, I>(
+    uploader: &mut InstanceUploader<T::Gpu, C>,
+    instances: I,
+) -> RenderResult<InstanceStream>
+where
+    T: InstanceSource,
+    C: CountQuantity<Unit = ElementUnit>,
+    I: IntoIterator<Item = RenderResult<T>>,
+{
+    let mut session =
+        uploader.scratch.begin::<Requirement<Element<C::Magnitude>>>();
 
     {
-        let mut workspace = session.bounded::<C::Magnitude>();
+        let mut workspace =
+            session.bounded::<C::Magnitude>();
 
-        workspace
-            .try_extend(instances.iter().map(InstanceSource::gpu_data))
-            .map_err(|e| RenderError::new("instances", e.to_string()))?;
+        for instance in instances {
+            let instance = instance?;
+
+            workspace
+                .try_push(instance.gpu_data())
+                .map_err(|error| {
+                    RenderError::new(
+                        "instances",
+                        error.to_string(),
+                    )
+                })?;
+        }
     }
 
     let finished = session.finish();
 
-    let result = super::gpu::upload(&uploader.allocator, finished.as_slice(), binding);
+    let result = super::upload(
+        &uploader.allocator,
+        finished.as_slice(),
+        T::binding(),
+    );
 
     finished.reset();
 

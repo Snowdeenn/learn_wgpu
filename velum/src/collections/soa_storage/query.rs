@@ -24,7 +24,7 @@ impl<Q: Access> Query<Q>
 {
     pub fn fetch<'a, Borrow, Indices>(&self, storage: Borrow) -> Q::Output<'a>
     where
-        Q: Fetch<'a, Borrow, Indices> + 'a,
+        Q: Fetch<'a, Borrow, Indices> + 'a
     {
         Q::fetch(storage)
     }

@@ -12,21 +12,43 @@ use crate::collections::memory::{CountQuantity, ElementUnit};
 
 /// GPU-transferable application data. `Pod` makes padding and byte-copy rules explicit.
 /// The associated binding is checked against the material's schema/layout at draw time.
-pub trait GpuInstance: Instance + bytemuck::Pod + Send + Sync {
+pub trait GpuInstance: Instance + bytemuck::Pod + Send + Sync
+{
     fn binding() -> InstanceBinding;
 }
 
 /// CPU application object with an associated GPU representation, without a fixed
 /// `RenderInstance` conversion. Metadata and IDs can stay outside its Pod payload.
-pub trait InstanceSource: Instance {
+pub trait InstanceSource
+{
     type Gpu: bytemuck::Pod + Send + Sync;
     fn gpu_data(&self) -> Self::Gpu;
     fn binding() -> InstanceBinding;
 }
-pub trait ObjectInstance: InstanceSource {
+
+impl<T> InstanceSource for &T
+where
+    T: InstanceSource + ?Sized,
+{
+    type Gpu = T::Gpu;
+
+    fn gpu_data(&self) -> Self::Gpu
+    {
+        T::gpu_data(*self)
+    }
+
+    fn binding() -> InstanceBinding
+    {
+        T::binding()
+    }
+}
+
+pub trait ObjectInstance: InstanceSource
+{
     fn geometry(&self) -> std::sync::Arc<crate::backend::Geometry>;
     fn material(&self) -> crate::backend::Material;
-    fn sort_key(&self) -> crate::backend::DrawSortKey {
+    fn sort_key(&self) -> crate::backend::DrawSortKey
+    {
         Default::default()
     }
 }
@@ -40,13 +62,14 @@ where
     T: ObjectInstance,
     C: CountQuantity<Unit = ElementUnit>,
 {
-    submit_with(uploader, instances, phase, |instance| {
-        let mut object = RenderObject::new(instance.geometry(), instance.material());
+    submit_with(uploader, instances, phase, |instance|
+        {
+            let mut object = RenderObject::new(instance.geometry(), instance.material());
 
-        object.sort_key = instance.sort_key();
+            object.sort_key = instance.sort_key();
 
-        Ok(object)
-    })
+            Ok(object)
+        })
 }
 
 /// Application metadata stays on the CPU; each description supplies geometry,
@@ -70,62 +93,147 @@ where
     Ok(())
 }
 
-pub struct PreparedInstances {
+pub struct PreparedInstances
+{
     objects: Vec<RenderObject>,
 }
 
-pub fn prepare_with<T, C>(
+pub fn try_prepare_with_iter<T, C, I>(
     uploader: &mut InstanceUploader<T::Gpu, C>,
-    instances: &[T],
+    instances: I,
+    mut describe: impl FnMut(&T) -> RenderResult<RenderObject>,
+) -> RenderResult<PreparedInstances>
+where
+    T: InstanceSource,
+    C: CountQuantity<Unit = ElementUnit>,
+    I: IntoIterator<Item = RenderResult<T>>,
+{
+    let chunk_size = chunk_capacity::<T, C>(uploader)?;
+
+    let mut objects   = Vec::new();
+    let mut instances = instances.into_iter().peekable();
+
+    while instances.peek().is_some()
+    {
+        let start = objects.len();
+
+        let context = uploader.allocator().context().clone();
+
+        let chunk = instances
+            .by_ref()
+            .take(chunk_size)
+            .map(|instance|
+            {
+                let instance = instance?;
+                let object   = describe(&instance)?;
+
+                if !context.same_device(object.material.context())
+                {
+                    return Err(RenderError::new(
+                            "instances",
+                            "instance stream and material belong to different devices",
+                        ));
+                }
+
+                objects.push(object);
+                Ok(instance)
+            });
+
+        let stream = super::uploader::try_upload_iter(uploader, chunk)?;
+
+        for (index, object) in objects[start..]
+            .iter_mut()
+            .enumerate()
+        {
+            let index = index as u32;
+
+            object.instance_stream = Some(stream.clone());
+            object.instances       = index..index + 1;
+        }
+    }
+
+    Ok(PreparedInstances
+        {
+            objects
+        })
+}
+pub fn prepare_with_iter<T, C, I>(
+    uploader: &mut InstanceUploader<T::Gpu, C>,
+    instances: I,
     describe: impl FnMut(&T) -> RenderResult<RenderObject>,
 ) -> RenderResult<PreparedInstances>
 where
     T: InstanceSource,
     C: CountQuantity<Unit = ElementUnit>,
+    I: IntoIterator<Item = T>,
 {
-    prepare_with_binding(uploader, instances, T::binding(), describe)
+    try_prepare_with_iter(uploader, instances.into_iter().map(Ok), describe)
 }
-
-pub(crate) fn prepare_with_binding<T, C>(
+pub fn prepare_with<T, C>(
     uploader: &mut InstanceUploader<T::Gpu, C>,
     instances: &[T],
-    binding: InstanceBinding,
     mut describe: impl FnMut(&T) -> RenderResult<RenderObject>,
 ) -> RenderResult<PreparedInstances>
 where
     T: InstanceSource,
     C: CountQuantity<Unit = ElementUnit>,
 {
-    let chunk_size = chunk_capacity::<T, C>(uploader)?;
-
-    let mut prep_instance = Vec::new();
-
-    for chunk in instances.chunks(chunk_size) {
-        let stream = super::uploader::upload_from_with_binding(uploader, chunk, binding.clone())?;
-
-        for (i, instance) in chunk.iter().enumerate() {
-            let mut object = describe(instance)?;
-
-            if !stream
-                .region()
-                .context()
-                .same_device(object.material.context())
-            {
-                return Err(RenderError::new(
-                    "instances",
-                    "instance stream and material belong to different devices",
-                ));
-            }
-
-            object = object.with_instances(stream.clone(), i as u32..i as u32 + 1);
-
-            prep_instance.push(object);
-        }
-    }
-    Ok(PreparedInstances {
-        objects: prep_instance,
-    })
+    prepare_with_iter(uploader, instances.iter(), |instance| describe(*instance))
 }
+pub fn try_prepare_batch_iter<T, C, I>(
+    uploader: &mut InstanceUploader<T::Gpu, C>,
+    instances: I,
+    object: RenderObject,
+) -> RenderResult<PreparedInstances>
+where
+    T: InstanceSource,
+    C: CountQuantity<Unit = ElementUnit>,
+    I: IntoIterator<Item = RenderResult<T>>,
+{
+    let chunk_size = chunk_capacity::<T, C>(uploader)?;
+    if !uploader
+        .allocator()
+        .context()
+        .same_device(object.material.context())
+    {
+        return Err(RenderError::new(
+                "instances",
+                "instance stream and material belong to different devices",
+            ));
+    }
+    let mut objects = Vec::new();
+
+    let mut instances = instances.into_iter().peekable();
+
+    while instances.peek().is_some()
+    {
+        let chunk = instances.by_ref().take(chunk_size);
+
+        let stream = super::uploader::try_upload_iter(uploader, chunk)?;
+        let count  = stream.count();
+
+        objects.push(
+            object.clone().with_instances(stream, 0..count)
+        );
+    }
+    Ok(PreparedInstances
+        {
+            objects
+        })
+}
+pub fn prepare_batch_iter<T, C, I>(
+    uploader: &mut InstanceUploader<T::Gpu, C>,
+    instances: I,
+    object: RenderObject,
+) -> RenderResult<PreparedInstances>
+where
+    T: InstanceSource,
+    C: CountQuantity<Unit = ElementUnit>,
+    I: IntoIterator<Item = T>,
+{
+    try_prepare_batch_iter(uploader, instances.into_iter().map(Ok), object)
+}
+
 /// Prepare one object per chunk using a shared geometry, material and sort key.
 /// The object's previous instance stream and range are replaced. Its material
 /// must use the uploader's device. Each stream uses `T::binding()`.
@@ -138,24 +246,7 @@ where
     T: InstanceSource,
     C: CountQuantity<Unit = ElementUnit>,
 {
-    let chunk_size = chunk_capacity::<T, C>(uploader)?;
-    if !uploader
-        .allocator()
-        .context()
-        .same_device(object.material.context())
-    {
-        return Err(RenderError::new(
-            "instances",
-            "instance stream and material belong to different devices",
-        ));
-    }
-    let mut objects = Vec::new();
-    for chunk in instances.chunks(chunk_size) {
-        let stream = super::upload_from(uploader, chunk)?;
-        let count = stream.count();
-        objects.push(object.clone().with_instances(stream, 0..count));
-    }
-    Ok(PreparedInstances { objects })
+    prepare_batch_iter(uploader, instances.iter(), object)
 }
 
 /// Prepare and submit one object per chunk. An error leaves the phase unchanged.
@@ -180,36 +271,51 @@ where
     C: CountQuantity<Unit = ElementUnit>,
 {
     let stride = std::mem::size_of::<T::Gpu>();
-    if stride == 0 || stride > buffer::BufferArena::PAGE_SIZE as usize {
+    if stride == 0
+        || stride > buffer::BufferArena::PAGE_SIZE as usize
+    {
         return Err(RenderError::new("instances", "invalid GPU stride"));
     }
     let chunk_size = (buffer::BufferArena::PAGE_SIZE as usize / stride).min(uploader.capacity());
 
-    if chunk_size == 0 {
+    if chunk_size == 0
+    {
         return Err(RenderError::new("instances", "zero uploader capacity"));
     }
 
     Ok(chunk_size)
 }
 
-pub fn submit_prepared(prepared: PreparedInstances, phase: &mut RenderPhase) {
-    for mut object in prepared.objects {
+pub fn submit_prepared(prepared: PreparedInstances, phase: &mut RenderPhase)
+{
+    for mut object in prepared.objects
+    {
         object.phase = phase.id;
         phase.push(object);
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum InstanceBinding {
-    Storage { group: u32, binding: u32 },
-    Vertex { slot: u32, layout: VertexLayout },
+pub enum InstanceBinding
+{
+    Storage
+    {
+        group:   u32,
+        binding: u32
+    },
+    Vertex
+    {
+        slot:   u32,
+        layout: VertexLayout
+    },
 }
 
 pub fn upload<T: bytemuck::Pod + Send + Sync>(
     allocator: &buffer::BufferAllocator,
     values: &[T],
     binding: InstanceBinding,
-) -> RenderResult<InstanceStream> {
+) -> RenderResult<InstanceStream>
+{
     let count = u32::try_from(values.len())
         .map_err(|_| RenderError::new("instances", "too many instances"))?;
 
@@ -227,17 +333,23 @@ pub fn upload<T: bytemuck::Pod + Send + Sync>(
 
     InstanceStream::from_region(BufferRegion::from_buffer(&owner)?, count, stride, binding)
 }
-fn validate_layout(count: u32, stride: u64, binding: &InstanceBinding) -> RenderResult<u64> {
-    if count == 0 || stride == 0 {
+fn validate_layout(count: u32, stride: u64, binding: &InstanceBinding) -> RenderResult<u64>
+{
+    if count      == 0
+        || stride == 0
+    {
         return Err(RenderError::new("instances", "empty or zero-sized stream"));
     }
 
-    if let InstanceBinding::Vertex { layout, .. } = binding {
-        if layout.stride != stride || layout.step_mode != wgpu::VertexStepMode::Instance {
+    if let InstanceBinding::Vertex { layout, .. } = binding
+    {
+        if layout.stride        != stride
+            || layout.step_mode != wgpu::VertexStepMode::Instance
+        {
             return Err(RenderError::new(
-                "instances",
-                "invalid instance vertex layout",
-            ));
+                    "instances",
+                    "invalid instance vertex layout",
+                ));
         }
     }
 
@@ -245,23 +357,23 @@ fn validate_layout(count: u32, stride: u64, binding: &InstanceBinding) -> Render
         .checked_mul(stride)
         .ok_or_else(|| RenderError::new("instances", "stream size overflow"))
 }
-fn validate_region(
-    region: &BufferRegion,
-    required_size: u64,
-    binding: &InstanceBinding,
-) -> RenderResult<()> {
-    if region.len() < required_size {
+fn validate_region(region: &BufferRegion, required_size: u64, binding: &InstanceBinding,) -> RenderResult<()>
+{
+    if region.len() < required_size
+    {
         return Err(RenderError::new(
-            "instance",
-            &format!(
+                "instance",
+                &format!(
                 "Region size invalid: got {}, wanted {required_size}",
                 region.len()
             ),
-        ));
+            ));
     }
 
-    let alignment = match binding {
-        InstanceBinding::Storage { .. } => {
+    let alignment = match binding
+    {
+        InstanceBinding::Storage { .. } =>
+        {
             region
                 .context()
                 .device()
@@ -270,7 +382,8 @@ fn validate_region(
         }
         InstanceBinding::Vertex { .. } => wgpu::VERTEX_ALIGNMENT,
     };
-    if !region.is_aligned(alignment) {
+    if !region.is_aligned(alignment)
+    {
         return Err(RenderError::new("instances", "misaligned buffer region"));
     }
 
@@ -278,39 +391,41 @@ fn validate_region(
 }
 
 #[derive(Clone)]
-pub struct InstanceStream {
-    pub(crate) region: BufferRegion,
-    pub(crate) count: u32,
-    pub(crate) stride: u64,
+pub struct InstanceStream
+{
+    pub(crate) region:  BufferRegion,
+    pub(crate) count:   u32,
+    pub(crate) stride:  u64,
     pub(crate) binding: InstanceBinding,
 }
 
-impl InstanceStream {
-    pub fn from_region(
-        region: BufferRegion,
-        count: u32,
-        stride: u64,
-        binding: InstanceBinding,
-    ) -> RenderResult<Self> {
+impl InstanceStream
+{
+    pub fn from_region(region: BufferRegion, count: u32, stride: u64, binding: InstanceBinding,) -> RenderResult<Self>
+    {
         let required_size = validate_layout(count, stride, &binding)?;
         validate_region(&region, required_size, &binding)?;
 
-        Ok(Self {
-            region,
-            count,
-            stride,
-            binding,
-        })
+        Ok(Self
+            {
+                region,
+                count,
+                stride,
+                binding,
+            })
     }
     /// Allows the application's layout to place instances at different locations.
 
-    pub fn count(&self) -> u32 {
+    pub fn count(&self) -> u32
+    {
         self.count
     }
-    pub fn binding(&self) -> &InstanceBinding {
+    pub fn binding(&self) -> &InstanceBinding
+    {
         &self.binding
     }
-    pub fn region(&self) -> &BufferRegion {
+    pub fn region(&self) -> &BufferRegion
+    {
         &self.region
     }
 }
