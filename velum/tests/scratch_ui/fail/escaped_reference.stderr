@@ -1,0 +1,11 @@
+error[E0597]: `s` does not live long enough
+  --> tests/scratch_ui/fail/escaped_reference.rs:11:16
+   |
+10 |         let mut s = b.begin::<P>();
+   |             ----- binding `s` declared here
+11 |         data = s.exact::<Const<1>>().from_array([1]);
+   |                ^ borrowed value does not live long enough
+12 |     }
+   |     - `s` dropped here while still borrowed
+13 |     println!("{:?}", data.as_slice());
+   |                      ---- borrow later used here

@@ -1,0 +1,15 @@
+error[E0382]: use of moved value: `root`
+  --> tests/scratch_ui/fail/concurrent_double_acquire.rs:12:9
+   |
+10 |     s.run(|root| {
+   |            ---- move occurs because `root` has type `PlanScope<'_, u8, velum::memory::Concurrent<velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>, velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>>>`, which does not implement the `Copy` trait
+11 |         root.concurrent(|_| 1, |_| 2, |_, _| ());
+   |              ----------------------------------- `root` moved due to this method call
+12 |         root.concurrent(|_| 1, |_| 2, |_, _| ());
+   |         ^^^^ value used here after move
+   |
+note: `velum::collections::scratch::PlanScope::<'_, T, velum::memory::Concurrent<A, B>>::concurrent` takes ownership of the receiver `self`, which moves `root`
+  --> src/collections/scratch/plan.rs
+   |
+   |         mut self,
+   |             ^^^^

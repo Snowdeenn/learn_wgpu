@@ -1,0 +1,15 @@
+error[E0382]: use of moved value: `root`
+  --> tests/scratch_ui/fail/either_both_branches.rs:12:9
+   |
+10 |     s.run(|root| {
+   |            ---- move occurs because `root` has type `PlanScope<'_, u8, velum::memory::Either<velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>, velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>>>`, which does not implement the `Copy` trait
+11 |         root.left(|_| ());
+   |              ------------ `root` moved due to this method call
+12 |         root.right(|_| ());
+   |         ^^^^ value used here after move
+   |
+note: `velum::collections::scratch::PlanScope::<'_, T, velum::memory::Either<A, B>>::left` takes ownership of the receiver `self`, which moves `root`
+  --> src/collections/scratch/plan.rs
+   |
+   |     pub fn left<R>(self, f: impl for<'s> FnOnce(PlanScope<'s, T, A>) -> R) -> R {
+   |                    ^^^^

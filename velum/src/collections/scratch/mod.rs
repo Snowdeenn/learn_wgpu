@@ -89,3 +89,17 @@ impl<T, C: CountQuantity<Unit = ElementUnit>> ScratchBuffer<T, C> {
         core::mem::align_of::<T>()
     }
 }
+
+mod error;
+mod state;
+mod workspace;
+pub use error::*;
+pub use state::*;
+#[cfg(feature = "scratch-metrics")]
+pub use storage::Metrics;
+pub use workspace::*;
+
+mod plan;
+mod session;
+pub use plan::{ExecutablePlan, PlanScope};
+pub use session::*;

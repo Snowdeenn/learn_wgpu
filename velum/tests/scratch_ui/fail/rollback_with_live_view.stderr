@@ -1,0 +1,11 @@
+error[E0505]: cannot move out of `cp` because it is borrowed
+  --> tests/scratch_ui/fail/rollback_with_live_view.rs:11:5
+   |
+ 9 |     let mut cp = s.checkpoint();
+   |         ------ binding `cp` declared here
+10 |     let view = cp.exact::<Const<1>>().from_array([1]);
+   |                -- borrow of `cp` occurs here
+11 |     cp.rollback();
+   |     ^^ move out of `cp` occurs here
+12 |     println!("{:?}", view.as_slice());
+   |                      ---- borrow later used here

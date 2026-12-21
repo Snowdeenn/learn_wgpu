@@ -1,0 +1,36 @@
+error[E0080]: evaluation panicked: Static subtraction requires A >= B
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<velum::validation::Sub<velum::validation::Sub<velum::validation::Const<1>, velum::validation::Const<1>>, velum::validation::Const<1>> as velum::validation::Nat>::VALUE` failed here
+  |
+ ::: src/collections/validation/arithmetic/expr.rs
+  |
+  |         assert!(A::VALUE >= B::VALUE, "Static subtraction requires A >= B");
+  |         ------------------------------------------------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> src/collections/memory/unit.rs
+  |
+  |     const VALUE: usize = Self::Magnitude::VALUE;
+  |                          ^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/budget.rs
+  |
+  |             let _ = Q::VALUE;
+  |                     ^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/budget.rs
+  |
+  | /         const {
+  | |             let _ = Q::VALUE;
+  | |         }
+  | |_________^
+
+note: the above error was encountered while instantiating `fn Budget::<velum::memory::Element<velum::validation::Sub<velum::validation::Sub<velum::validation::Const<1>, velum::validation::Const<1>>, velum::validation::Const<1>>>>::new`
+ --> src/collections/memory/budget.rs
+  |
+  |         Self::Output::new()
+  |         ^^^^^^^^^^^^^^^^^^^

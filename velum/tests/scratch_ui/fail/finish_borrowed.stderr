@@ -1,0 +1,11 @@
+error[E0505]: cannot move out of `s` because it is borrowed
+ --> tests/scratch_ui/fail/finish_borrowed.rs:6:21
+  |
+4 |     let mut s = b.begin::<Requirement<Elements<Const<2>>>>();
+  |         ----- binding `s` declared here
+5 |     let view = s.exact::<Const<1>>().from_array([1]);
+  |                - borrow of `s` occurs here
+6 |     let _finished = s.finish();
+  |                     ^ move out of `s` occurs here
+7 |     println!("{:?}", view.as_slice());
+  |                      ---- borrow later used here

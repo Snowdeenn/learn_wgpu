@@ -1,0 +1,22 @@
+error[E0080]: evaluation panicked: Static proposition is false
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `velum::validation::Proof::<velum::memory::MultipleOf<velum::validation::Const<3>, velum::validation::Const<2>>>::verify::{constant#0}` failed here
+  |
+ ::: src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |                 ------------------------------------------------ in this macro invocation
+
+note: erroneous constant encountered
+ --> src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: the above error was encountered while instantiating `fn Proof::<MultipleOf<velum::validation::Const<3>, velum::validation::Const<2>>>::verify`
+ --> src/collections/scratch/workspace.rs
+  |
+  |         let _ = Proof::<MultipleOf<N, Const<K>>>::verify();
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

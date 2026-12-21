@@ -1,0 +1,7 @@
+error[E0599]: no method named `bounded` found for struct `Session<'_, u8, velum::memory::Element<velum::validation::Const<8>>, velum::memory::Requirement<velum::memory::Element<velum::validation::Const<8>>>, Finished>` in the current scope
+  --> tests/scratch_ui/fail/finished_cannot_write.rs:10:15
+   |
+10 |     let _ = f.bounded::<Const<1>>();
+   |               ^^^^^^^ method not found in `Session<'_, u8, velum::memory::Element<velum::validation::Const<8>>, velum::memory::Requirement<velum::memory::Element<velum::validation::Const<8>>>, Finished>`
+   |
+   = note: the method was found for `Session<'_, T, C, velum::memory::Requirement<velum::memory::Element<Limit>>, Writing>`

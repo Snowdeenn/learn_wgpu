@@ -1,0 +1,15 @@
+error[E0382]: borrow of moved value: `cp`
+  --> tests/scratch_ui/fail/checkpoint_after_rollback.rs:11:13
+   |
+ 9 |     let mut cp = s.checkpoint();
+   |         ------ move occurs because `cp` has type `Checkpoint<'_, u8, velum::validation::Const<8>>`, which does not implement the `Copy` trait
+10 |     cp.rollback();
+   |        ---------- `cp` moved due to this method call
+11 |     let _ = cp.bounded::<Const<1>>();
+   |             ^^ value borrowed here after move
+   |
+note: `velum::collections::scratch::Checkpoint::<'_, T, N>::rollback` takes ownership of the receiver `self`, which moves `cp`
+  --> src/collections/scratch/session.rs
+   |
+   |     pub fn rollback(self) {}
+   |                     ^^^^

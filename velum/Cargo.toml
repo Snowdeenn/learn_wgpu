@@ -26,3 +26,10 @@ root = "./assets/shaders/"
 [dev-dependencies]
 trybuild = "1"
 wgpu = { workspace = true, features = ["noop"] }
+
+[features]
+scratch-metrics = []
+
+[[bench]]
+name = "scratch"
+harness = false

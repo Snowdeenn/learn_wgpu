@@ -1,0 +1,8 @@
+error: lifetime may not live long enough
+  --> tests/scratch_ui/fail/sequential_reference_escape.rs:11:49
+   |
+11 |     let _ = s.run(|root| root.sequential(|leaf| leaf.exact().from_array([1, 2]), |_| ()));
+   |                                           ----- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ returning this value requires that `'1` must outlive `'2`
+   |                                           |   |
+   |                                           |   return type of closure is InitializedWorkspace<'2, u8, velum::validation::Const<2>>
+   |                                           has type `PlanScope<'1, u8, velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>>`

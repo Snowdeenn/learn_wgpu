@@ -1,0 +1,5 @@
+error[E0599]: no method named `as_slice` found for struct `ExactWorkspace<'a, T, N, S>` in the current scope
+  --> tests/scratch_ui/fail/uninitialized_read.rs:10:15
+   |
+10 |     let _ = v.as_slice();
+   |               ^^^^^^^^ method not found in `ExactWorkspace<'_, u8, velum::validation::Const<3>>`

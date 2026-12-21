@@ -1,0 +1,15 @@
+error[E0382]: use of moved value: `w`
+  --> tests/scratch_ui/fail/linear_reuse.rs:11:13
+   |
+ 9 |     let w = s.linear::<Const<2>>();
+   |         - move occurs because `w` has type `LinearWorkspace<'_, u8, velum::validation::Const<2>>`, which does not implement the `Copy` trait
+10 |     let x = w.push(1);
+   |               ------- `w` moved due to this method call
+11 |     let _ = w.push(2);
+   |             ^ value used here after move
+   |
+note: `velum::collections::scratch::LinearWorkspace::<'a, T, N, Total>::push` takes ownership of the receiver `self`, which moves `w`
+  --> src/collections/scratch/workspace.rs
+   |
+   |     pub fn push(mut self, value: T) -> LinearWorkspace<'a, T, Sub<N, Const<1>>, Total> {
+   |                     ^^^^

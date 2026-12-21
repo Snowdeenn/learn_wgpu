@@ -1,0 +1,11 @@
+error[E0499]: cannot borrow `b` as mutable more than once at a time
+  --> tests/scratch_ui/fail/reset_borrowed.rs:10:5
+   |
+ 8 |     let mut s = b.begin::<P>();
+   |                 - first mutable borrow occurs here
+ 9 |     let view = s.exact::<Const<1>>().from_array([1]);
+10 |     b.reset();
+   |     ^ second mutable borrow occurs here
+11 |     println!("{:?}", view.as_slice());
+12 | }
+   | - first borrow might be used here, when `s` is dropped and runs the `Drop` code for type `Session`
