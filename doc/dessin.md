@@ -74,6 +74,21 @@ instances::submit_with(&mut uploader, &instances, &mut phase, |instance| {
 })?;
 ```
 
+Quand toutes les instances partagent le même objet de référence :
+
+```rust
+let object = RenderObject::new(geometry, material);
+instances::submit_batch(&mut uploader, &cubes, object, &mut phase)?;
+```
+
+`prepare_batch` retourne un `PreparedInstances` à transmettre plus tard à
+`submit_prepared`. Ces helpers produisent un objet par chunk, avec une plage
+`0..stream.count()`. Les chunks respectent la capacité du scratch et la taille
+maximale d’une page GPU. Ils conservent la géométrie, le matériau, les bindings
+additionnels et la clé de tri de l’objet fourni ; le stream et sa plage sont
+remplacés. Pour trier les instances individuellement, utiliser `prepare_with`
+ou `submit_with`.
+
 Le callback peut renseigner la clé de tri et les bindings additionnels.
 L’uploader conserve un allocateur et un scratch buffer réutilisable. Le contexte
 d’upload est celui de son allocateur ; les matériaux doivent utiliser le même device. Les métadonnées CPU restent séparées

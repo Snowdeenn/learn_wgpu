@@ -15,7 +15,7 @@ mod uploader;
 pub(crate) use gpu::prepare_with_binding;
 pub use gpu::{
     GpuInstance, InstanceBinding, InstanceSource, InstanceStream, ObjectInstance, submit,
-    submit_with, prepare_with, submit_prepared, PreparedInstances, upload,
+    prepare_batch, submit_batch, submit_with, prepare_with, submit_prepared, PreparedInstances, upload,
 };
 pub use uploader::{InstanceUploader, upload_from};
 

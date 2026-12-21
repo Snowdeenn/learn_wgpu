@@ -96,15 +96,7 @@ where
     T: InstanceSource,
     C: CountQuantity<Unit = ElementUnit>,
 {
-    let stride = std::mem::size_of::<T::Gpu>();
-    if stride == 0 || stride > buffer::BufferArena::PAGE_SIZE as usize {
-        return Err(RenderError::new("instances", "invalid GPU stride"));
-    }
-    let chunk_size = (buffer::BufferArena::PAGE_SIZE as usize / stride).min(uploader.capacity());
-
-    if chunk_size == 0 {
-        return Err(RenderError::new("instances", "zero uploader capacity"));
-    }
+    let chunk_size = chunk_capacity::<T, C>(uploader)?;
 
     let mut prep_instance = Vec::new();
 
@@ -134,6 +126,72 @@ where
         objects: prep_instance,
     })
 }
+/// Prepare one object per chunk using a shared geometry, material and sort key.
+/// The object's previous instance stream and range are replaced. Its material
+/// must use the uploader's device. Each stream uses `T::binding()`.
+pub fn prepare_batch<T, C>(
+    uploader: &mut InstanceUploader<T::Gpu, C>,
+    instances: &[T],
+    object: RenderObject,
+) -> RenderResult<PreparedInstances>
+where
+    T: InstanceSource,
+    C: CountQuantity<Unit = ElementUnit>,
+{
+    let chunk_size = chunk_capacity::<T, C>(uploader)?;
+    if !uploader
+        .allocator()
+        .context()
+        .same_device(object.material.context())
+    {
+        return Err(RenderError::new(
+            "instances",
+            "instance stream and material belong to different devices",
+        ));
+    }
+    let mut objects = Vec::new();
+    for chunk in instances.chunks(chunk_size) {
+        let stream = super::upload_from(uploader, chunk)?;
+        let count = stream.count();
+        objects.push(object.clone().with_instances(stream, 0..count));
+    }
+    Ok(PreparedInstances { objects })
+}
+
+/// Prepare and submit one object per chunk. An error leaves the phase unchanged.
+pub fn submit_batch<T, C>(
+    uploader: &mut InstanceUploader<T::Gpu, C>,
+    instances: &[T],
+    object: RenderObject,
+    phase: &mut RenderPhase,
+) -> RenderResult<()>
+where
+    T: InstanceSource,
+    C: CountQuantity<Unit = ElementUnit>,
+{
+    let prepared = prepare_batch(uploader, instances, object)?;
+    submit_prepared(prepared, phase);
+    Ok(())
+}
+
+fn chunk_capacity<T, C>(uploader: &InstanceUploader<T::Gpu, C>) -> RenderResult<usize>
+where
+    T: InstanceSource,
+    C: CountQuantity<Unit = ElementUnit>,
+{
+    let stride = std::mem::size_of::<T::Gpu>();
+    if stride == 0 || stride > buffer::BufferArena::PAGE_SIZE as usize {
+        return Err(RenderError::new("instances", "invalid GPU stride"));
+    }
+    let chunk_size = (buffer::BufferArena::PAGE_SIZE as usize / stride).min(uploader.capacity());
+
+    if chunk_size == 0 {
+        return Err(RenderError::new("instances", "zero uploader capacity"));
+    }
+
+    Ok(chunk_size)
+}
+
 pub fn submit_prepared(prepared: PreparedInstances, phase: &mut RenderPhase) {
     for mut object in prepared.objects {
         object.phase = phase.id;

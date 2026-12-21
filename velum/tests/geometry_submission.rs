@@ -77,7 +77,8 @@ fn geometry_is_owned_and_submission_is_shared_and_transactional() {
     ];
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     let mut instance_uploader = velum::backend::instances::InstanceUploader::<
-        _, velum::memory::Elements<velum::validation::Const<1024>>,
+        _,
+        velum::memory::Elements<velum::validation::Const<1024>>,
     >::new(&allocator);
     assert!(
         instances::submit_with(&mut instance_uploader, &items, &mut phase, |item| {
@@ -90,15 +91,83 @@ fn geometry_is_owned_and_submission_is_shared_and_transactional() {
     );
     assert!(phase.objects().is_empty());
     // A one-element scratch capacity forces independent streams for the two chunks.
-    let mut uploader = instances::InstanceUploader::<_, velum::memory::Elements<velum::validation::Const<1>>>::new(&allocator);
+    let mut uploader = instances::InstanceUploader::<
+        _,
+        velum::memory::Elements<velum::validation::Const<1>>,
+    >::new(&allocator);
     let prepared = instances::prepare_with(&mut uploader, &items, |item| {
         Ok(RenderObject::new(item.geometry(), item.material()))
-    }).unwrap();
+    })
+    .unwrap();
     let mut prepared_phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     instances::submit_prepared(prepared, &mut prepared_phase);
     assert_eq!(prepared_phase.objects().len(), 2);
-    assert!(prepared_phase.objects().iter().all(|object| object.instances == (0..1)));
+    assert!(
+        prepared_phase
+            .objects()
+            .iter()
+            .all(|object| object.instances == (0..1))
+    );
     drop(prepared_phase);
+    let reference = RenderObject::new(geometry.clone(), items[0].material());
+    let batch_items = vec![items[0].clone(); 5];
+    let mut batch_uploader = instances::InstanceUploader::<
+        _,
+        velum::memory::Elements<velum::validation::Const<2>>,
+    >::new(&allocator);
+    let prepared =
+        instances::prepare_batch(&mut batch_uploader, &batch_items, reference.clone()).unwrap();
+    let mut batch_phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
+    instances::submit_prepared(prepared, &mut batch_phase);
+    assert_eq!(
+        batch_phase
+            .objects()
+            .iter()
+            .map(|object| object.instances.clone())
+            .collect::<Vec<_>>(),
+        vec![0..2, 0..2, 0..1]
+    );
+    assert!(
+        batch_phase
+            .objects()
+            .iter()
+            .all(|object| Arc::ptr_eq(&object.geometry, &geometry))
+    );
+    batch_phase.clear();
+    instances::submit_batch(
+        &mut batch_uploader,
+        &[] as &[Item],
+        reference.clone(),
+        &mut batch_phase,
+    )
+    .unwrap();
+    assert!(batch_phase.objects().is_empty());
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let foreign = context::from_raw(device, queue);
+    let mut foreign_uploader = instances::InstanceUploader::<
+        _,
+        velum::memory::Elements<velum::validation::Const<2>>,
+    >::new(&buffer::BufferAllocator::new(&foreign));
+    assert!(
+        instances::submit_batch(
+            &mut foreign_uploader,
+            &batch_items,
+            reference.clone(),
+            &mut batch_phase
+        )
+        .is_err()
+    );
+    assert!(batch_phase.objects().is_empty());
+    instances::submit_batch(
+        &mut batch_uploader,
+        &batch_items,
+        reference,
+        &mut batch_phase,
+    )
+    .unwrap();
+    assert_eq!(batch_phase.objects().len(), 3);
+    drop(batch_phase);
+    drop(batch_items);
     instances::submit(&mut instance_uploader, &items, &mut phase).unwrap();
     assert_eq!(phase.objects().len(), 2);
     assert_eq!(phase.objects()[0].geometry.elements, 0..3);
