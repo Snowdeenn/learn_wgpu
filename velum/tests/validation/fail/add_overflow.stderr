@@ -1,0 +1,11 @@
+error[E0080]: evaluation panicked: Static addition overflow
+ --> tests/validation/fail/../../../src/collections/validation/arithmetic/expr.rs
+  |
+  |         None => panic!("Static addition overflow"),
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<support::validation::arithmetic::expr::Add<support::validation::arithmetic::nat::Const<usize::MAX>, support::validation::arithmetic::nat::Const<1>> as support::validation::arithmetic::nat::Nat>::VALUE` failed here
+
+note: erroneous constant encountered
+ --> tests/validation/fail/add_overflow.rs:6:18
+  |
+6 | const _: usize = Add::<Const<{ usize::MAX }>, Const<1>>::VALUE;
+  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

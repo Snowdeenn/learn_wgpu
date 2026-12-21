@@ -1,0 +1,11 @@
+error[E0080]: evaluation panicked: Static proposition is false
+ --> tests/validation/fail/../../../src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `support::validation::proof::Proof::<support::validation::logic::propostion::False>::verify::{constant#0}` failed here
+
+note: erroneous constant encountered
+ --> tests/validation/fail/../../../src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

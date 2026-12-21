@@ -1,0 +1,11 @@
+error[E0080]: evaluation panicked: Static division by zero
+ --> tests/validation/fail/../../../src/collections/validation/arithmetic/expr.rs
+  |
+  |         None => panic!("Static division by zero"),
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<support::validation::arithmetic::expr::Div<support::validation::arithmetic::nat::Const<1>, support::validation::arithmetic::nat::Const<0>> as support::validation::arithmetic::nat::Nat>::VALUE` failed here
+
+note: erroneous constant encountered
+ --> tests/validation/fail/div_by_zero.rs:6:18
+  |
+6 | const _: usize = Div::<Const<1>, Const<0>>::VALUE;
+  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

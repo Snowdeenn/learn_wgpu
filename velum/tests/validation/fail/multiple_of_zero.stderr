@@ -1,0 +1,23 @@
+error[E0080]: evaluation panicked: Static remainder by zero
+ --> tests/validation/fail/../../../src/collections/validation/arithmetic/expr.rs
+  |
+  |         None => panic!("Static remainder by zero"),
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<support::validation::arithmetic::expr::Rem<support::validation::arithmetic::nat::Const<12>, support::validation::arithmetic::nat::Const<0>> as support::validation::arithmetic::nat::Nat>::VALUE` failed here
+
+note: erroneous constant encountered
+ --> tests/validation/fail/../../../src/collections/validation/logic/predicates.rs
+  |
+  |     const VALUE: bool = if A::VALUE == B::VALUE {
+  |                            ^^^^^^^^
+
+note: erroneous constant encountered
+ --> tests/validation/fail/../../../src/collections/validation/logic/connectors.rs
+  |
+  |     const VALUE: bool = if A::VALUE && B::VALUE {
+  |                                        ^^^^^^^^
+
+note: erroneous constant encountered
+ --> tests/validation/fail/multiple_of_zero.rs:7:17
+  |
+7 | const _: bool = MultipleOf::<Const<12>, Const<0>>::VALUE;
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

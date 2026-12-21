@@ -24,4 +24,5 @@ package_manager = "cargo"
 root = "./assets/shaders/"
 
 [dev-dependencies]
+trybuild = "1"
 wgpu = { workspace = true, features = ["noop"] }

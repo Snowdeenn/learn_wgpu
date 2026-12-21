@@ -1,0 +1,17 @@
+error[E0080]: evaluation panicked: Static proposition is false
+ --> tests/validation/fail/../../../src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `support::validation::proof::Proof::<support::validation::logic::connectors::And<support::validation::logic::predicates::Le<support::validation::arithmetic::nat::Const<9>, support::validation::arithmetic::nat::Const<8>>, support::validation::logic::predicates::Eq<support::validation::arithmetic::expr::Rem<support::validation::arithmetic::nat::Const<9>, support::validation::arithmetic::nat::Const<4>>, support::validation::arithmetic::nat::Const<0>>>>::verify::{constant#0}` failed here
+
+note: erroneous constant encountered
+ --> tests/validation/fail/../../../src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: the above error was encountered while instantiating `fn proof::Proof::<connectors::And<predicates::Le<nat::Const<9>, nat::Const<8>>, predicates::Eq<expr::Rem<nat::Const<9>, nat::Const<4>>, nat::Const<0>>>>::verify`
+ --> tests/validation/fail/false_composed_proof.rs:9:27
+  |
+9 |     let _: Proof<Valid> = Proof::verify();
+  |                           ^^^^^^^^^^^^^^^
