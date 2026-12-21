@@ -1,0 +1,36 @@
+error[E0080]: evaluation panicked: Static addition overflow
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<velum::validation::Add<velum::validation::Const<usize::MAX>, velum::validation::Const<1>> as velum::validation::Nat>::VALUE` failed here
+  |
+ ::: src/collections/validation/arithmetic/expr.rs
+  |
+  |         None => panic!("Static addition overflow"),
+  |                 ---------------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> src/collections/memory/unit.rs
+  |
+  |     const VALUE: usize = Self::Magnitude::VALUE;
+  |                          ^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/budget.rs
+  |
+  |             let _ = Q::VALUE;
+  |                     ^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/budget.rs
+  |
+  | /         const {
+  | |             let _ = Q::VALUE;
+  | |         }
+  | |_________^
+
+note: the above error was encountered while instantiating `fn velum::memory::Requirement::<velum::memory::Bytes<velum::validation::Add<velum::validation::Const<usize::MAX>, velum::validation::Const<1>>>>::new`
+  --> tests/infrastructure/fail/requirement_overflow.rs:10:13
+   |
+10 |     let _ = S::new();
+   |             ^^^^^^^^

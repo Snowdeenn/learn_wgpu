@@ -1,0 +1,85 @@
+error[E0080]: evaluation panicked: Static mul overflow
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<velum::validation::Mul<velum::validation::AlignUp<velum::validation::Const<usize::MAX>, velum::validation::Const<1>>, velum::validation::Const<2>> as velum::validation::Nat>::VALUE` failed here
+  |
+ ::: src/collections/validation/arithmetic/expr.rs
+  |
+  |         None => panic!("Static mul overflow"),
+  |                 ----------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> src/collections/memory/unit.rs
+  |
+  |     const VALUE: usize = Self::Magnitude::VALUE;
+  |                          ^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/plan.rs
+  |
+  |             let _ = P::Quantity::VALUE;
+  |                     ^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/plan.rs
+  |
+  | /         const {
+  | |             let _ = P::Quantity::VALUE;
+  | |             let _ = B::Quantity::VALUE;
+  | |         }
+  | |_________^
+
+note: the above error was encountered while instantiating `fn <velum::memory::RepeatConcurrent<velum::memory::Requirement<velum::memory::Element<velum::validation::Const<usize::MAX>>>, velum::validation::Const<2>> as ValidatePlan<Budget<velum::memory::Element<velum::validation::Const<usize::MAX>>>>>::validate_plan`
+ --> src/collections/scratch/mod.rs
+  |
+  |         let _ = <P as ValidatePlan<Budget<C>>>::validate_plan();
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/validation/arithmetic/expr.rs
+  |
+  |         let remainder = A::VALUE % B::VALUE;
+  |                         ^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/budget.rs
+  |
+  |         let _ = N::VALUE;
+  |                 ^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/plan.rs
+  |
+  | ...P::VALID && < < <P::Quantity as Quantity>::Unit as CountUnit>::Valid<PlanStride<P>,P::Align> as Proposition>::VALUE && PlanStrid...
+  |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |                         ^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/validation/arithmetic/expr.rs
+  |
+  |     const VALUE: usize = match A::VALUE.checked_mul(B::VALUE) {
+  |                                                     ^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/layout.rs
+  |
+  |     const VALID: bool = Layout::from_size_align(Self::Size::VALUE, Self::Align::VALUE).is_ok();
+  |                                                 ^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/layout.rs
+  |
+  |     const VALUE: bool = L::VALID;
+  |                         ^^^^^^^^

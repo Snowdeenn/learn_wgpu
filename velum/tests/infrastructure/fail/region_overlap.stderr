@@ -1,0 +1,22 @@
+error[E0080]: evaluation panicked: Static proposition is false
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `velum::validation::Proof::<velum::memory::PlanValid<velum::memory::RegionPair<velum::memory::ByteRegion<velum::validation::Const<0>, velum::validation::Const<8>>, velum::memory::ByteRegion<velum::validation::Const<4>, velum::validation::Const<8>>>, velum::memory::Budget<velum::memory::Bytes<velum::validation::Const<16>>>>>::verify::{constant#0}` failed here
+  |
+ ::: src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |                 ------------------------------------------------ in this macro invocation
+
+note: erroneous constant encountered
+ --> src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: the above error was encountered while instantiating `fn Proof::<PlanValid<velum::memory::RegionPair<velum::memory::ByteRegion<velum::validation::Const<0>, velum::validation::Const<8>>, velum::memory::ByteRegion<velum::validation::Const<4>, velum::validation::Const<8>>>, velum::memory::Budget<velum::memory::Bytes<velum::validation::Const<16>>>>>::verify`
+ --> src/collections/memory/plan.rs
+  |
+  |         let _ = Proof::<PlanValid<P, B>>::verify();
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

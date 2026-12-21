@@ -1,0 +1,46 @@
+error[E0080]: evaluation panicked: Invalid allocation alignment
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<velum::memory::AllocationAlignment<velum::validation::Const<3>> as velum::validation::Nat>::VALUE` failed here
+  |
+ ::: src/collections/memory/alignment.rs
+  |
+  |         assert!(A::VALUE.is_power_of_two(), "Invalid allocation alignment");
+  |         ------------------------------------------------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> src/collections/memory/alignment.rs
+  |
+  |         let _ = AllocationAlignment::<A>::VALUE;
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+ --> src/collections/memory/unit.rs
+  |
+  |                     let _ = N::VALUE;
+  |                             ^^^^^^^^
+...
+  | quantity!(Alignment, AlignmentUnit);
+  | ----------------------------------- in this macro invocation
+  |
+  = note: this note originates in the macro `quantity` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note: erroneous constant encountered
+ --> src/collections/memory/unit.rs
+  |
+  | /                 const {
+  | |                     let _ = N::VALUE;
+  | |                 }
+  | |_________________^
+...
+  |   quantity!(Alignment, AlignmentUnit);
+  |   ----------------------------------- in this macro invocation
+  |
+  = note: this note originates in the macro `quantity` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note: the above error was encountered while instantiating `fn velum::memory::Alignment::<Combined<velum::validation::Const<3>, velum::validation::Const<4>>>::new`
+ --> tests/infrastructure/fail/invalid_combined_alignment.rs:3:13
+  |
+3 |     let _ = CombinedAlignment::<Const<3>, Const<4>>::new();
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

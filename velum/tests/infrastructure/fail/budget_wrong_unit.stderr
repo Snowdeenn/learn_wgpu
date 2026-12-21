@@ -1,0 +1,7 @@
+error[E0271]: type mismatch resolving `<Bytes<Const<1>> as Quantity>::Unit == ElementUnit`
+  --> tests/infrastructure/fail/budget_wrong_unit.rs:10:6
+   |
+10 |     <R as FitsIn<B>>::verify();
+   |      ^ expected `ElementUnit`, found `ByteUnit`
+   |
+   = note: required for `velum::memory::Requirement<velum::memory::Bytes<velum::validation::Const<1>>>` to implement `velum::memory::FitsIn<velum::memory::Budget<velum::memory::Element<velum::validation::Const<2>>>>`

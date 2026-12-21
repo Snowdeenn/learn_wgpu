@@ -59,4 +59,4 @@ pub use api::scene::{RenderData, RenderDataError, RenderDataId, Scene, SceneId};
 pub use api::scene_renderer::{EffectId, EffectSource, ScheduleAnchor, ScheduleError, SceneRenderer, SceneRendererBuilder};
 pub use api::{SceneError, Velum, scene, scene_renderer};
 
-pub use collections::{memory, validation};
+pub use collections::{memory, validation, ScratchBuffer};

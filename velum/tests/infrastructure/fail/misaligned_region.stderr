@@ -1,0 +1,22 @@
+error[E0080]: evaluation panicked: Static proposition is false
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `velum::validation::Proof::<velum::memory::ValidRegion<velum::memory::ByteRegion<velum::validation::Const<1>, velum::validation::Const<4>, velum::validation::Const<4>>>>::verify::{constant#0}` failed here
+  |
+ ::: src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |                 ------------------------------------------------ in this macro invocation
+
+note: erroneous constant encountered
+ --> src/collections/validation/proof.rs
+  |
+  |         const { assert!(P::VALUE, "Static proposition is false") }
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: the above error was encountered while instantiating `fn Proof::<velum::memory::ValidRegion<velum::memory::ByteRegion<velum::validation::Const<1>, velum::validation::Const<4>, velum::validation::Const<4>>>>::verify`
+ --> tests/infrastructure/fail/misaligned_region.rs:8:13
+  |
+8 |     let _ = Proof::<ValidRegion<ByteRegion<Const<1>, Const<4>, Const<4>>>>::verify();
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

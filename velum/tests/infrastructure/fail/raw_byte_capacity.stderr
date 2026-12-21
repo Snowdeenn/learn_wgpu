@@ -1,0 +1,25 @@
+error[E0271]: type mismatch resolving `<Bytes<Const<16>> as Quantity>::Unit == ElementUnit`
+ --> tests/infrastructure/fail/raw_byte_capacity.rs:8:13
+  |
+8 |     let _ = ScratchBuffer::<u32, Bytes<Const<16>>>::try_new();
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `ElementUnit`, found `ByteUnit`
+  |
+note: required by a bound in `ScratchBuffer`
+ --> src/collections/scratch/mod.rs
+  |
+  | pub struct ScratchBuffer<T, C: CountQuantity<Unit = ElementUnit>> {
+  |                                              ^^^^^^^^^^^^^^^^^^ required by this bound in `ScratchBuffer`
+
+error[E0599]: the associated function or constant `try_new` exists for struct `ScratchBuffer<u32, velum::memory::Bytes<velum::validation::Const<16>>>`, but its trait bounds were not satisfied
+ --> tests/infrastructure/fail/raw_byte_capacity.rs:8:53
+  |
+8 |     let _ = ScratchBuffer::<u32, Bytes<Const<16>>>::try_new();
+  |                                                     ^^^^^^^ associated function or constant cannot be called due to unsatisfied trait bounds
+  |
+ ::: src/collections/memory/unit.rs
+  |
+  | pub struct Bytes<N>(PhantomData<N>);
+  | ------------------- doesn't satisfy `<_ as Quantity>::Unit = ElementUnit`
+  |
+  = note: the following trait bounds were not satisfied:
+          `<velum::memory::Bytes<velum::validation::Const<16>> as Quantity>::Unit = ElementUnit`

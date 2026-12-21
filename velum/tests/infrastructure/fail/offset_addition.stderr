@@ -1,0 +1,17 @@
+error[E0277]: the trait bound `velum::memory::ByteOffset<velum::validation::Const<1>>: velum::memory::QAdd<velum::memory::ByteOffset<velum::validation::Const<2>>>` is not satisfied
+ --> tests/infrastructure/fail/offset_addition.rs:9:41
+  |
+9 |     let _ = core::marker::PhantomData::<Q>;
+  |                                         ^ unsatisfied trait bound
+  |
+help: the trait `QAdd<velum::memory::ByteOffset<velum::validation::Const<2>>>` is not implemented for `velum::memory::ByteOffset<velum::validation::Const<1>>`
+      but trait `QAdd<velum::memory::Bytes<_>>` is implemented for it
+ --> src/collections/memory/ops.rs
+  |
+  |         impl<A: Nat, B: Nat> QAdd<$size<B>> for $offset<A> {
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+  | offsets!(ByteOffset, Bytes);
+  | --------------------------- in this macro invocation
+  = help: for that trait implementation, expected `velum::memory::Bytes<_>`, found `velum::memory::ByteOffset<velum::validation::Const<2>>`
+  = note: this error originates in the macro `offsets` (in Nightly builds, run with -Z macro-backtrace for more info)

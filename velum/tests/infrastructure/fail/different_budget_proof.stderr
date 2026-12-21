@@ -1,0 +1,15 @@
+error[E0308]: mismatched types
+  --> tests/infrastructure/fail/different_budget_proof.rs:10:68
+   |
+10 |     let _ = ScratchBuffer::<u32, Elements<Const<9>>>::try_new_with(p);
+   |             ------------------------------------------------------ ^ expected `9`, found `8`
+   |             |
+   |             arguments to this function are incorrect
+   |
+   = note: expected struct `PlanProof<u32, _, Element<Const<9>>>`
+              found struct `PlanProof<u32, velum::memory::Requirement<velum::memory::Element<velum::validation::Const<1>>>, Element<Const<8>>>`
+note: associated function defined here
+  --> src/collections/scratch/mod.rs
+   |
+   |     pub fn try_new_with<P: MemoryPlan>(_: PlanProof<T, P, C>) -> Result<Self, TryReserveError>
+   |            ^^^^^^^^^^^^

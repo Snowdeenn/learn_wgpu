@@ -1,0 +1,16 @@
+error[E0603]: tuple struct constructor `PlanProof` is private
+ --> tests/infrastructure/fail/forge_proof.rs:8:42
+  |
+8 |     let _ = velum::collections::scratch::PlanProof::<u32, Empty, Elements<Const<0>>>(
+  |                                          ^^^^^^^^^ private tuple struct constructor
+  |
+ ::: src/collections/scratch/mod.rs
+  |
+  | pub struct PlanProof<T, P: MemoryPlan, C: CountQuantity>(PhantomData<fn() -> (T, P, Budget<C>)>);
+  |                                                          -------------------------------------- a constructor is private if any of the fields is private
+  |
+note: the tuple struct constructor `PlanProof` is defined here
+ --> src/collections/scratch/mod.rs
+  |
+  | pub struct PlanProof<T, P: MemoryPlan, C: CountQuantity>(PhantomData<fn() -> (T, P, Budget<C>)>);
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
