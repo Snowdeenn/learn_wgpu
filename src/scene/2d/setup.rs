@@ -1,3 +1,4 @@
+use velum::standard;
 use velum::backend::shader;
 
 use crate::api::scene::RenderData;
@@ -35,19 +36,19 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     let texture_shader = shader::from_wgsl(
         context,
         Some("Texture Shader"),
-        include_str!("../../../velum/assets/shaders/texture.wgsl")
+        standard::sprite::SHADER
     )
         .expect("Failed to load texture shader");
     let mesh_shader = shader::from_wgsl(
         context,
         Some("Texture Shader"),
-        include_str!("../../../velum/assets/shaders/mesh.wgsl")
+        standard::mesh::SHADER
     )
         .expect("Failed to load mesh shader");
     let tex_array_shader = shader::from_wgsl(
         context,
         Some("Texture Array"),
-        include_str!("../../../velum/assets/shaders/texture_array.wgsl")
+        standard::sprite_array::SHADER
     )
         .expect("Failed to load texture array shader");
 
@@ -225,11 +226,6 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     }
 
     let allocator = buffer::BufferAllocator::new(context);
-    let instance_buffer =
-        buffer::storage::<backend::RenderInstance>(&allocator, instance_data.len() as u64)
-            .expect("Impossible d'allouer le buffer d'instances");
-    data.insert(instance_buffer.clone());
-
     let vertex_buffer = buffer::storage_vertex::<Vertex>(&allocator, 50)
         .expect("Impossible d'allouer le buffer de sommets");
     data.insert(vertex_buffer.clone());
@@ -237,12 +233,6 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
         buffer::index::<u32>(&allocator, 144).expect("Impossible d'allouer le buffer d'indices");
     data.insert(index_buffer.clone());
 
-    let render_instances: Vec<_> = instance_data
-        .iter()
-        .map(backend::SpriteInstance::render_instance)
-        .collect();
-
-    backend::write(&instance_buffer, 0, &render_instances);
     backend::write(&vertex_buffer, 0, rect_mesh.vertices());
     backend::write(&index_buffer, 0, rect_mesh.indices());
 
@@ -278,7 +268,6 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     );
     let cam = Camera2D::new();
 
-    resources.insert(InstanceBuffer(instance_buffer));
     resources.insert(IndexBuffer(index_buffer));
     resources.insert(VertexBuffer(vertex_buffer));
     resources.insert(ScenePipeline::default());
@@ -315,11 +304,7 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
             texture_template.clone()
         };
         let id = texture.clone();
-        let mut material = backend::standard::try_sprite_material(
-            template,
-            texture,
-            backend::standard::Slots::default(),
-        )
+        let mut material = standard::sprite::create_material(template, texture)
             .expect("Valid scene sprite material");
         let mut bindings = material.bindings().to_vec();
         bindings.push(camera.clone());
@@ -423,6 +408,9 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
         ),
         mode,
         materials,
+        mesh_uploader: SceneUploader::new(&allocator),
+        sprite_uploader: SceneUploader::new(&allocator),
+        array_uploader: SceneUploader::new(&allocator),
         geometry:  geometry.clone(),
         instances: instances,
     };
@@ -696,11 +684,11 @@ mod tests
     }
 }
 
-fn particle_gpu_data(sample: particle::modules::ParticleSample) -> backend::standard::RenderInstance
+fn particle_gpu_data(sample: particle::modules::ParticleSample) -> standard::mesh::MeshInstance
 {
-    backend::standard::RenderInstance {
+    standard::mesh::MeshInstance {
         color: sample.color, offset: sample.position, scale: sample.scale,
-        rotation: sample.rotation, layer: sample.layer, depth: 0.0,
-        _padding: 0, uv_min: [0.0; 2], uv_max: [1.0; 2],
+        rotation: sample.rotation, depth: 0.0,
+        _padding: [0; 2],
     }
 }

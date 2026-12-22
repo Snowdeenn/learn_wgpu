@@ -171,7 +171,6 @@ impl ApplicationHandler for App
                         debug.flush_into(window, encoder.encoder_mut(), view, size_in_pixels);
                         let measure_wait      = slot.resources.read_resource::<FrameTimings>().measure_gpu_wait;
                         let wait              = frame.finish(measure_wait);
-                        let (slots, reserved) = crate::backend::instances::memory_stats();
                         let mut timings       = slot.resources.write_resource::<FrameTimings>();
                         timings.render = crate::backend::metrics::snapshot();
                         if let Some(gpu) = crate::backend::report::snapshot()
@@ -184,8 +183,6 @@ impl ApplicationHandler for App
                                 timings.gpu = Some(gpu);
                             }
                         }
-                        timings.instance_slots          = slots;
-                        timings.instance_reserved_bytes = reserved;
                         if let Some(wait) = wait
                         {
                             timings.gpu_wait.record(wait);

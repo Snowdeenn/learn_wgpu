@@ -14,8 +14,6 @@ pub struct FrameTimings
     pub gpu_wait:                CpuTiming,
     pub measure_gpu_wait:        bool,
     pub render:                  backend::metrics::RenderMetrics,
-    pub instance_slots:          usize,
-    pub instance_reserved_bytes: u64,
 }
 
 #[derive(Default)]

@@ -1,8 +1,9 @@
+use velum::standard;
 use super::resources::*;
 use crate::scene::resources::FrameTimings;
 use crate::{
     api::{SceneError, scene::Scene},
-    backend::{self, RenderPhase, Sprite, standard, text},
+    backend::{self, RenderPhase, Sprite, text},
     camera::Camera2D,
     core::Resources,
     particle,
@@ -20,38 +21,52 @@ crate::define_render_operation! {
         geometry: std::sync::Arc<backend::Geometry>,
         instances: crate::api::scene::RenderDataId<InstanceData>,
         phase: RenderPhase,
+        mesh_uploader: SceneUploader<standard::mesh::MeshInstance>,
+        sprite_uploader: SceneUploader<standard::sprite::SpriteInstance>,
+        array_uploader: SceneUploader<standard::sprite_array::SpriteArrayInstance>,
     }
 
     execute(this, pass, frame) {
         let mode = *frame.require(this.mode)?;
         let instances = frame.require(this.instances)?;
         this.phase.clear();
-        let binding = standard::Slots::default().instance_binding();
-        let allocator = crate::backend::buffer::BufferAllocator::new(this.materials.mesh.context());
-        let mut instance_uploader = crate::backend::instances::InstanceUploader::<
-            _, velum::memory::Elements<velum::validation::Const<1024>>,
-        >::new(&allocator);
         match mode {
             ScenePipeline::Mesh => backend::instances::submit_with(
-                &mut instance_uploader, instances, &mut this.phase, |instance| {
+                &mut this.mesh_uploader, instances, &mut this.phase, |instance| {
                     let mut object = backend::RenderObject::new(instance.geometry.clone(), this.materials.mesh.clone());
                     object.sort_key.depth = backend::InstanceSource::gpu_data(instance).depth;
                     Ok(object)
                 },
             )?,
-            ScenePipeline::Texture => standard::submit_sprites(
-                instances, this.geometry.clone(), binding, &mut this.phase,
-                |sprite| {
-                    let texture = match sprite {
-                        Sprite::Separate { texture, .. }
-                        | Sprite::Array { texture, .. }
-                        | Sprite::Animated { texture, .. }
-                        | Sprite::Atlas { texture, .. } => texture,
+            ScenePipeline::Texture => {
+                // Keep source order across texture kinds; all resolution and uploads use backend primitives.
+                let is_array = |instance: &super::instance::Dummy| matches!(
+                    instance.sprite, Sprite::Array { .. } | Sprite::Animated { .. });
+                let describe = |instance: &super::instance::Dummy| {
+                    let texture = match &instance.sprite {
+                        Sprite::Separate { texture, .. } | Sprite::Array { texture, .. }
+                        | Sprite::Animated { texture, .. } | Sprite::Atlas { texture, .. } => texture,
                     };
-                    this.materials.sprites.get(texture).cloned().ok_or_else(||
-                        backend::RenderError::new("scene sprite", "missing material"))
-                },
-            )?,
+                    let material = this.materials.sprites.get(texture).cloned().ok_or_else(||
+                        backend::RenderError::new("scene sprite", "missing material"))?;
+                    let mut object = backend::RenderObject::new(this.geometry.clone(), material);
+                    object.sort_key.depth = backend::InstanceSource::gpu_data(instance).depth;
+                    Ok(object)
+                };
+                for run in instances.chunk_by(|a, b| is_array(a) == is_array(b)) {
+                    if is_array(&run[0]) {
+                        let sources = run.iter().map(|instance| backend::instances::resolve(
+                            super::instance::ArrayDummy(instance),
+                            |source| backend::sprite::resolve_sprite(&source.0.sprite)));
+                        let prepared = backend::instances::try_prepare_with_iter(&mut this.array_uploader,
+                            sources, |source| describe(source.source().0))?;
+                        backend::instances::submit_prepared(prepared, &mut this.phase);
+                    } else {
+                        backend::sprite::submit_sprites(&mut this.sprite_uploader, run,
+                            &mut this.phase, describe)?;
+                    }
+                }
+            },
         }
         this.phase.execute(pass)?;
         Ok(())

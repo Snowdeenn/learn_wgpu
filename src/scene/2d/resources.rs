@@ -1,7 +1,7 @@
 use super::instance::Dummy;
 use crate::api::scene::{RenderDataId, SceneId};
 use crate::api::scene_renderer::EffectId;
-use crate::backend::buffer::{Buffer, Index, StorageRead, StorageVertex, Uniform};
+use crate::backend::buffer::{Buffer, Index, StorageVertex, Uniform};
 use std::sync::Arc;
 use crate::geometry::Vertex;
 use math::Mat4;
@@ -10,7 +10,6 @@ use crate::backend;
 use crate::backend::pipeline::RenderPipeline;
 
 crate::unique_resource!(CamBuffer, Buffer<Mat4, Uniform>);
-crate::unique_resource!(InstanceBuffer, Buffer<crate::backend::RenderInstance, StorageRead>);
 crate::unique_resource!(VertexBuffer, Buffer<Vertex, StorageVertex>);
 crate::unique_resource!(IndexBuffer, Buffer<u32, Index>);
 
@@ -61,3 +60,8 @@ pub struct SceneMaterials
     pub mesh:    backend::Material,
     pub sprites: std::collections::HashMap<backend::texture::TextureAsset, backend::Material>,
 }
+
+/// Reusable projection scratch and allocator for each scene GPU format.
+pub type SceneUploader<T> = backend::instances::InstanceUploader<
+    T, velum::memory::Elements<velum::validation::Const<1024>>,
+>;

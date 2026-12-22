@@ -9,7 +9,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-velum = { path = "velum" }
+velum = { path = "velum", features = ["standard"] }
 env_logger = { workspace = true }
 rand = { workspace = true }
 tracing = { workspace = true }
