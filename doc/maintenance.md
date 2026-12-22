@@ -158,7 +158,8 @@ Les chemins suivants sont relatifs à [velum/src/backend/](../velum/src/backend/
 - `geometry.rs`, `object.rs`, `phase.rs`, `sort.rs` : géométries, objets,
   phases de dessin, tri et regroupement des commandes.
 - `instances/` : données CPU, uploads GPU, streams et cache de frame.
-- `standard.rs`, `shape.rs`, `sprite/` : adaptateurs 2D et dessin standard.
+- `velum/src/standard/` : shaders et payloads 2D sous feature facultative.
+- `backend/sprite/` : résolution et préparation génériques des sprites.
 - `texture/`, `sampler.rs` : images, arrays, atlas et échantillonnage.
 - `text/` : ressources et cycle de préparation/dessin Glyphon.
 - `metrics.rs`, `report.rs` : compteurs et rapports CPU de frame.
@@ -358,9 +359,9 @@ caméra, profondeur, texte et paramètres dépendant de la résolution.
 ### 5.6 Contrat CPU / WGSL
 
 Le format Rust, l'alignement, le stride, les offsets, le schéma de bindings et
-les déclarations WGSL forment un seul contrat. Un changement de `RenderInstance`
-doit être répercuté dans les shaders mesh/texture/texture-array et les adaptateurs
-concernés. Pour un format personnalisé, suivre `InstanceSource`, `GpuInstance`
+les déclarations WGSL forment un seul contrat. Chaque payload de `velum::standard`
+a son shader associé dans `velum/src/standard` ; les tests vérifient les champs,
+les offsets, les alignements, les tailles et les strides indépendamment. Pour un format personnalisé, suivre `InstanceSource`, `GpuInstance`
 et les descriptions de `InstanceBinding`.
 
 Utiliser des données GPU compatibles `bytemuck::Pod`, avec représentation et
@@ -547,7 +548,7 @@ les états globaux ; un binaire de test reste un processus distinct des autres.
 Pour reproduire hors fenêtre et écrire le résultat dans un dossier existant :
 
 ```powershell
-cargo run --offline --locked -p velum --example offscreen -- target/velum-offscreen.png
+cargo run --offline --locked -p velum --example offscreen --features standard -- target/velum-offscreen.png
 cargo run --offline --locked -p velum --example custom_instances
 ```
 
@@ -629,9 +630,9 @@ sur le thread. `backend::report` ajoute les passes render/compute, dispatchs,
 instances, diagnostics et états `Recording`, `Submitted`, `Abandoned`. Un rapport
 d'encodeur abandonné peut compter des commandes qui n'ont jamais été soumises.
 
-`instances::memory_stats` décrit la capacité logique conservée par le cache,
-pas la VRAM totale. Les pages de buffers, textures, copies CPU et allocations
-internes de dépendances ont d'autres coûts. Les compteurs ne décrivent pas tous
+Les statistiques de buffers sont propres à chaque allocateur et ne représentent
+pas la VRAM totale. Les textures, copies CPU et allocations internes de dépendances
+ont d’autres coûts. Les compteurs ne décrivent pas tous
 les appels externes ; Glyphon expose des invocations de dessin, pas son détail
 interne, et egui n'est pas entièrement comptabilisé par Velum.
 
@@ -728,7 +729,7 @@ pas le bon rendu sur un bureau Linux.
 Les contraintes suivantes doivent guider les évolutions, sans être considérées
 comme des fonctions déjà disponibles :
 
-- **Rendu standard 2D** : les helpers standards produisent `RenderInstance` 2D.
+- **Rendu standard 2D** : la feature `standard` fournit trois payloads 2D spécialisés, indépendants du backend.
   Les objets décrits acceptent des formats GPU personnalisés ; un renderer 3D
   complet et son tri par vue ne sont pas fournis automatiquement.
 - **État global** : registres partagés entre scènes et instances de `Velum`,

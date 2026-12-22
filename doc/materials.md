@@ -13,7 +13,7 @@ L'intégration est indépendante du dépôt Prism. Alpha n'est pas modifié.
 
 ## Construire et exécuter
 
-`cargo run --example offscreen -- /tmp/velum-offscreen.png` produit une image et
+`cargo run -p velum --example offscreen --features standard -- /tmp/velum-offscreen.png` produit une image et
 exécute trois frames : flou actif, relais sans flou, puis resize avec flou.
 L'exemple associe particules, phases, caméra monde, HUD logique avec DPI,
 texte et composition dans un même planning Velum. Il n'ouvre pas de fenêtre.
@@ -144,7 +144,7 @@ impl velum::backend::GpuInstance for Color {
 }
 ```
 
-`instances::upload(&allocator, &values, Color::binding())` transfère ce format sans conversion en `RenderInstance`.
+`instances::upload(&allocator, &values, Color::binding())` transfère ce format sans conversion en un format universel.
 La variante `Vertex` décrit le slot, le stride, le step mode et les locations.
 Le contexte de pipeline doit porter exactement le même layout. Les plages d'instances sont
 vérifiées contre la capacité du stream. Comme en wgpu, les offsets des attributs
@@ -156,14 +156,18 @@ Pour séparer métadonnées CPU et payload GPU, implémenter `InstanceSource`
 `material`, `sort_key`). `instances::submit` extrait les données et crée les
 objets, en découpant les uploads selon la capacité des pages.
 
-`standard::try_context(&context, ...)` fournit le format prêt à l'emploi de Velum. `Slots`
-rend explicites les emplacements des instances, caméra, texture, sampler et
-vertex buffer ; le shader et le schéma sont construits ensemble. Les groupes
-peuvent être communs à plusieurs catégories si leurs bindings sont distincts.
+Sous la feature `standard` (désactivée par défaut), les modules `velum::standard::{mesh,
+sprite, sprite_array}` exposent chacun `create_pipeline(&context, format, blend, depth)`,
+leur shader statique et leur payload spécialisé. `Slots` publie des constantes fixes,
+cohérentes avec le WGSL : instances `(0, 0)`, caméra `(1, 0)`, texture `(2, 0)`,
+sampler `(2, 1)` et vertex buffer `0`. Aucun remplacement textuel des shaders n'a lieu.
 
-`instances::submit` et `instances::submit_with` soumettent les géométries propriétaires
-avec leurs matériaux sous forme de `RenderObject`. `standard::submit_sprites`
-adapte les UV, couches et textures puis utilise ce même chemin de soumission.
+`standard::sprite::create_material(pipeline, texture_asset)` utilise le device du
+pipeline et retient les ressources par les bindings ordinaires. Les textures
+2D/atlas et tableaux sont vérifiés contre la dimension déclarée par le pipeline.
+
+`instances::submit`, `instances::submit_with` et `backend::sprite::submit_sprites`
+produisent tous des `RenderObject` via la même préparation générique.
 
 Les sorties de particules exposent `output.instances::<T>()` pour visiter
 les données typées après préparation, et `output.submit(&mut phase)` pour les
@@ -259,7 +263,7 @@ cargo test --offline --all-targets
 cargo test --offline --doc
 cargo test --offline --lib -- --ignored
 cargo test --offline --test material_gpu -- --ignored
-cargo run --offline --example offscreen -- /tmp/velum-offscreen.png
+cargo run --offline -p velum --example offscreen --features standard -- /tmp/velum-offscreen.png
 cargo run --offline --example custom_instances
 ```
 

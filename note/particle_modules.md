@@ -74,11 +74,11 @@ Ordre courant : `UpdateAge`, forces, `IntegratePosition`, `PlaneCollision`,
   adaptateur est réservé aux rendus qui produisent une instance par particule ;
   ne pas envelopper `RenderTrail`.
 
-L'angle est stocké dans le champ explicite `rotation: f32` de `RenderInstance`
-et des shaders. Le padding restant contient deux mots réservés ; la taille
-de l'instance reste de 64 octets. Les shaders de textures multiplient désormais
-la texture par la couleur RGBA de l'instance : `ColorOverLifetime` est donc
-visible sur les sprites, y compris son alpha.
+L'angle est encodé dans le payload choisi par l'application. La feature facultative
+`standard` fournit des formats distincts pour formes (48 octets), textures 2D/atlas
+(64 octets) et tableaux de textures (48 octets). Leur champ `rotation: f32`
+correspond à celui du shader associé ; aucune représentation unique n'est imposée.
+Les shaders de textures multiplient la texture par la couleur RGBA de l'instance.
 
 Validation : `cargo test --offline` couvre l'échantillonnage, les forces, les
 collisions, les courbes, l'animation, la rotation, le recyclage des historiques

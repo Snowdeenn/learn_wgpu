@@ -217,8 +217,8 @@ result?;
 phase.execute(pass)?;
 ```
 
-Pour les sprites, `standard::submit_sprites` adapte `output.sprites()` avec la
-texture et le matériau appropriés. Aucune sortie n'est automatiquement ajoutée
+Les modules de rendu encodent leur `ParticleSample` dans le type `T: GpuInstance`
+choisi par l’application. Les objets associés conservent leur géométrie et leur matériau. Aucune sortie n'est automatiquement ajoutée
 à une phase ou à une passe. Les effets suspendus participent toujours à la visite.
 
 Le verrou est pris une seule fois par effet et par traitement, jamais par

@@ -64,11 +64,12 @@ ne les connecte pas non plus. Cette séparation rend les décisions visibles et
 
 ## Stockage et propriété
 
-Les stockages GPU restent globaux afin de conserver les fonctions libres du
-backend. La durée de vie est contrôlée par `OwnedResource` ou `SharedResource`.
-Un identifiant permet de chercher une ressource ; le copier ne la maintient pas
-vivante. Les commandes, passes et connexions transportent principalement ces IDs.
+Les ressources GPU possèdent leur contexte et leurs allocations. Les handles clonables,
+les matériaux, les streams d'instances et la rétention des commandes maintiennent les
+ressources vivantes pendant leur utilisation ; aucun registre global n'est requis.
 
-Le moteur n'est pas encore un renderer 3D complet. Les commandes géométriques
-actuelles utilisent `RenderInstance`, un format 2D. Les phases et les passes
-constituent une base réutilisable, pas une promesse de soumission 3D existante.
+Le backend accepte des représentations GPU personnalisées via `InstanceSource`,
+`ResolvedInstanceSource`, `GpuInstance` et les descriptions de bindings. Le module
+racine `velum::standard`, exposé seulement par la feature `standard`, dépend du
+backend public ; le backend ne dépend jamais du standard. Ses trois shaders 2D
+et leurs payloads spécialisés constituent une couche de confort facultative.

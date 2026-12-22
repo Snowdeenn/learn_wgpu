@@ -86,7 +86,7 @@ partiellement rempli est une erreur. `bind_resolved` reste la primitive bas
 niveau commune d'encodage ; elle n'effectue pas elle-même la validation et ne
 dessine pas.
 
-Pour les formats standards, utiliser `standard::try_context(&context, ...)`.
+Pour les formats standards, utiliser `standard::mesh::create_pipeline(&context, format, blend, depth)`.
 Le compute conserve ses types et macros dédiés.
 
 ## Binding de buffers vérifiable
@@ -160,5 +160,5 @@ Le builder prend le contexte explicitement : `builder.build(&context)`.
 Les autres builders GPU suivent la même convention : `build(&context)` pour
 textures, samplers, layouts et pipelines graphiques ; `build(&context, &layout)`
 pour un bind group. Les macros de bindings demandent `context: &context,`.
-`standard::try_context(&context, ...)` et `standard::Cameras::new(&context, ...)`
+`standard::mesh::create_pipeline(&context, format, blend, depth)` et `standard::Cameras::new(&context, ...)`
 utilisent la même connexion explicite.

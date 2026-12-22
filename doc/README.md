@@ -35,7 +35,7 @@ de modification, les tests et la livraison de l'application de démonstration.
 - [Première fenêtre](../velum/examples/minimal_window.rs) :
   `cargo run --locked -p velum --example minimal_window` ; fond bleu sans assets.
 - [Rendu hors écran](../velum/examples/offscreen.rs) :
-  `cargo run --locked -p velum --example offscreen -- /tmp/velum-offscreen.png`.
+  `cargo run --locked -p velum --example offscreen --features standard -- /tmp/velum-offscreen.png`.
 
 ## Exemples de construction compilés
 
@@ -73,7 +73,7 @@ Les tests, exemples exécutables et shaders de Velum sont dans son crate ; les
 textures de démonstration restent dans `assets/textures/` à la racine.
 
 `cargo run -p learn_wgpu` lance le banc de test depuis la racine.
-`cargo run -p velum --example offscreen -- /tmp/velum-offscreen.png` lance
+`cargo run -p velum --example offscreen --features standard -- /tmp/velum-offscreen.png` lance
 l'exemple sans fenêtre. Voir le guide de démarrage pour utiliser le crate
 depuis un autre projet.
 

@@ -27,7 +27,7 @@ dans les guides.
 - `core::Resources` : insert, read_resource, write_resource, stockage par type.
 - `core::Input` et `unique_resource!` : utilitaires d'application existants.
 - `backend::instances::{Instance, InstanceData, InstanceStorage, InstanceId,
-  InstanceError, memory_stats}` : groupes d'instances et statistiques.
+  InstanceUploader, PreparedInstances}` : groupes d’instances et préparation GPU.
 - `backend::frame_data::FrameData` reste un ancien conteneur public ; le chemin
   actuel des opérations utilise RenderData. Ne pas bâtir une nouvelle intégration
   sur cet ancien type uniquement parce qu'il est encore accessible.
@@ -61,8 +61,9 @@ dans les guides.
   atlas, atlas_region, sprite_texture, sprite_array, sprite_atlas}`.
   Ces ressources sont propriétaires et partageables par `clone`, sans registre global.
   Le chargement refuse les chaînes de plusieurs mipmaps avec `UnsupportedMipmaps`.
-- `sprite::{RenderInstance, Sprite, SpriteInstance, Batch, batch, batch_into,
-  draw, draw_all, run_animated}`.
+- `sprite::{Sprite, SpriteInstance, Batch, batch, batch_into,
+  prepare_sprites, prepare_sprite_batch, prepare_sprite_batches,
+  submit_sprites, submit_sprite_batch, submit_sprite_batches, run_animated}`.
 - `geometry::{Mesh, Vertex}` et les fonctions de primitives réexportées dans
   `geometry` (les sous-modules d’implémentation sont privés).
 

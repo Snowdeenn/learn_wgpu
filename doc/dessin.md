@@ -7,19 +7,33 @@ Le backend peut dessiner les types de l'application qui implémentent ses traits
 - `Instance` : marqueur de données d'instance CPU.
 - `InstanceSource` : fournit les données GPU et leur mode de binding.
 - `ObjectInstance` : ajoute une géométrie propriétaire, un matériau et une clé de tri.
-- `SpriteInstance` : fournit un Sprite, sa représentation RenderInstance et une clé.
+- `SpriteInstance` : fournit un Sprite et une clé ; `ResolvedInstanceSource<ResolvedSprite>` projette sa résolution dans un payload libre.
 - `TextInstance` : chemin dédié au texte, décrit dans le guide suivant.
 
 `InstanceData<T>` est un Vec typé avec des accès Deref. `InstanceStorage` est un
 stockage local de groupes identifiés, distinct des arènes globales de ressources.
 Avec RenderData, on peut également stocker directement plusieurs InstanceData.
 
-## RenderInstance
+## Formats GPU facultatifs
 
-Le format GPU standard contient couleur RGBA, position 2D, échelle, rotation en
-radians, profondeur, couche de texture et UV. Le champ `layer` est un indice de
-texture array : ce n'est pas un ordre de scène. Le padding fait partie du layout.
-Ne pas changer cette structure sans adapter les shaders correspondants.
+Activer `velum = { path = "velum", features = ["standard"] }` pour exposer
+`velum::standard`. Aucune feature n'est activée par défaut. Le backend, les
+sprites, les particules et les instances personnalisées restent disponibles sans elle.
+
+| Module standard | Payload | Taille / stride | Données spécifiques |
+| --- | --- | --- | --- |
+| `mesh` | `MeshInstance` | 48 octets | couleur, position, échelle, rotation, profondeur |
+| `sprite` | `SpriteInstance` | 64 octets | mêmes transformations, rectangle UV pour texture 2D ou atlas |
+| `sprite_array` | `SpriteArrayInstance` | 48 octets | mêmes transformations, couche pour texture array ou animation |
+
+Chaque module expose `SHADER` et `create_pipeline(context, format, blend, depth)`.
+`standard::sprite::create_material(pipeline, texture_asset)` conserve les vues
+et le sampler ; il convient aussi aux tableaux de textures et est réexporté
+par `sprite_array`. Les champs de padding explicites font partie du transfert.
+Tous les payloads ont un alignement de 16 octets. Les bindings sont fixes :
+instances `(0, 0)`, caméra `(1, 0)`, texture `(2, 0)`, sampler `(2, 1)`,
+vertex buffer `0`. `Slots` documente ces emplacements sans configuration WGSL.
+Les shaders personnalisés utilisent librement les emplacements du backend.
 
 Les traits permettent de produire des données GPU depuis des objets applicatifs.
 `ObjectInstance::sort_key()` vaut `DrawSortKey::default()` ; l'application peut
@@ -93,8 +107,11 @@ Le callback peut renseigner la clé de tri et les bindings additionnels.
 L’uploader conserve un allocateur et un scratch buffer réutilisable. Le contexte
 d’upload est celui de son allocateur ; les matériaux doivent utiliser le même device. Les métadonnées CPU restent séparées
 du payload GPU et une erreur de description n'ajoute aucun objet partiel à la phase.
-`standard::submit_sprites` adapte les UV, couches et textures avant d'utiliser ce
-même chemin. L'ancien dessin direct de sprites reste une API historique séparée.
+`backend::sprite::submit_sprites` résout les sprites puis utilise les mêmes primitives
+de préparation et d’upload. `Resolved<T, ResolvedSprite>` relie la résolution
+à la projection sans imposer de champ à la représentation CPU.
+`prepare_with_iter`, `prepare_batch_iter` et leurs versions faillibles permettent
+une préparation progressive. Le standard ne possède aucun chemin de soumission distinct.
 
 ## Rendu par objets et phases
 
@@ -112,7 +129,7 @@ phase.execute(pass)?;
 
 Renseigner `object.phase` ne soumet pas l'objet : appeler `phase.push`.
 L'identifiant de phase vérifie la catégorie, sans routage automatique.
-`instances::submit`, `instances::submit_with` et `standard::submit_sprites`
+`instances::submit`, `instances::submit_with` et `backend::sprite::submit_sprites`
 créent et soumettent les objets à partir des instances applicatives.
 
 Les chemins `backend::RenderPhase`, `backend::phase::RenderPhase` et

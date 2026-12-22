@@ -2,7 +2,7 @@
 
 . Ne plus hard coder les binds group dans draw_all(). FAIT.
 
-. Préparer les RenderInstance en amont de la boucle de dessin pour éviter une allocation gpu par instance. FAIT.
+. Préparer les payloads GPU en amont de la boucle de dessin pour éviter une allocation gpu par instance. FAIT.
 
 . Eliminer la création d'un buffer à chaque appels de draw_all(). FAIT.
 
@@ -153,20 +153,9 @@ Les chemins sont relatifs à la racine du projet. Aucun de ces changements n'est
   Réutiliser les buffers de travail ou comparer sans nouvelle allocation, puis reconstruire le groupe
   uniquement si nécessaire. La reconstruction GPU après resize est déjà conditionnée aux révisions.
 
-. Réutiliser les BindGroupLayout compatibles, notamment pour les slots d'instances.
-  InstanceSlot::new appelle bind_group!, qui crée un nouveau layout en même temps que le groupe.
-  Sources : src/backend/instances/cache.rs et src/backend/bind_group.rs.
-  Conserver un layout commun pour ce format au lieu de le recréer à chaque nouveau slot/agrandissement.
-  Même possibilité pour les directions du flou et les lectures texture + sampler des effets.
-  Cela concerne les créations/agrandissements, pas nécessairement chaque frame.
-
-. Suivre le pic et la rétention de mémoire du cache d'instances.
-  InstanceCache conserve tous les slots et leurs capacités maximales après un pic de batches.
-  BufferArena ne réutilise les trous d'une page que lorsque toutes ses allocations sont libérées,
-  et conserve ensuite le buffer de la page pour réemploi.
-  Sources : src/backend/instances/cache.rs et src/backend/buffer.rs.
-  Mesurer capacité utile/réservée, fragmentation et slots inutilisés ; ajouter si nécessaire
-  une réduction différée, une free list de régions ou une purge de pages inutilisées.
+. Les anciens slots et leur cache d'instances ont été supprimés.
+  Les uploaders utilisent l'allocateur partagé et les streams retiennent leurs régions.
+  Mesurer la mémoire utile/réservée avec les métriques du BufferAllocator.
 
 . Prévoir une destruction explicite des ressources appartenant aux effets retirés/recréés. FAIT.
   Les enregistrements dans les arènes globales retournent un OwnedResource, qui retire la ressource

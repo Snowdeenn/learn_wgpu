@@ -110,11 +110,16 @@ L'ajout des caches de layouts, de pipelines et de bind groups est reporté. La p
 
 `RenderObject` reprend les responsabilités du type Prism. Il décrit une géométrie, un matériau, une plage d'instances, des bindings par objet, une phase et une clé de tri. Les identifiants et la représentation de la clé sont adaptés à Velum.
 
-Les traits `InstanceSource` et `ObjectInstance` décrivent les objets applicatifs. `standard::submit_sprites` adapte le format sprite au chemin commun `instances::submit_with` ; les phases dessinent les `RenderObject`.
+Les traits `InstanceSource` et `ObjectInstance` décrivent les objets applicatifs. `backend::sprite::submit_sprites` adapte le format sprite au chemin commun `instances::submit_with` ; les phases dessinent les `RenderObject`.
 
 L'application fournit la structure de données de ses instances et implémente les traits Velum nécessaires à leur préparation et à leur dessin. Le contrat des traits doit permettre de décrire les données GPU, leur layout et leur liaison aux emplacements choisis par l'application. Cette structure peut ainsi servir aux formes, aux sprites et aux dessins personnalisés.
 
-La nouvelle API doit accepter ces représentations applicatives sans conversion obligatoire vers un `RenderInstance` fixe. Le format `RenderInstance` existant reste utilisable par l'ancienne API et peut être proposé comme format prêt à l'emploi. La correspondance entre données, layout shader et plages d'instances est vérifiée. Les contraintes de transfert mémoire nécessaires sont explicites dans les traits et les descriptions.
+L'API accepte ces représentations applicatives sans conversion obligatoire vers un
+format universel. Le module racine facultatif `velum::standard` fournit trois payloads
+spécialisés, associés à leurs shaders statiques. Les primitives génériques assurent
+résolution, projection, chunking, upload, préparation et soumission indépendamment
+de cette feature. Les contraintes de transfert mémoire restent explicites dans
+les traits et les descriptions.
 
 `RenderPhase` conserve les politiques de Velum, dont ordre de soumission, ordre explicite et tri de profondeur dans les deux sens. Les égalités conservent l'ordre de soumission. Le batching regroupe les dessins voisins compatibles après tri et respecte les changements de géométrie, matériau, pipeline, texture et bindings.
 

@@ -210,7 +210,7 @@ pub trait RenderModule {
   afficher des couches différentes du même TextureArray. L'âge de chacune
   sert d'horloge. Le calcul de la couche peut être partagé avec run_animated.
 
-. ParticleSpriteInstance associe un Sprite à un RenderInstance déjà rempli
+. ParticleSpriteInstance associe un Sprite à un payload GPU déjà rempli
   dans prepare et implémente le trait SpriteInstance du backend.
 
   - offset vient de position.

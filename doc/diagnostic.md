@@ -9,7 +9,6 @@
 - PassError : erreur propagée d'opération, phase, données, binding, cible ou effet.
 - RenderDataError : handle/type de données attendu introuvable.
 - RenderError : contexte et raison d'échec du rendu.
-- InstanceError : ranges, allocations, textures, atlas, meshes ou bindings.
 - AllocError / BindingError : allocation de buffer ou résolution de région.
 - TextError : ressource, placement, vue, préparation ou cycle de texte.
 
@@ -35,7 +34,6 @@ doivent tolérer d'être rappelées la frame suivante.
 
 `backend::metrics::reset()` remet les compteurs du thread à zéro. `snapshot()`
 retourne batches, draw calls, allocations d'instances et octets uploadés.
-`instances::memory_stats()` retourne slots et capacité logique réservée du cache.
 
 ```rust
 velum::backend::metrics::reset();
@@ -74,7 +72,7 @@ blending. Le batching respecte l'ordre mais ne devine pas l'intention de mélang
 
 ## Limites à connaître avant intégration
 
-- Les helpers standards utilisent RenderInstance 2D ; les objets acceptent des formats GPU personnalisés.
+- Le module facultatif `velum::standard` fournit des payloads 2D spécialisés ; les objets acceptent des formats GPU personnalisés.
 - Le tri 3D par vue est à fournir par l’application ; les matériaux décrits sont disponibles.
 - Le bloom/HDR/tone mapping complet reste à implémenter.
 - Pas d'inférence des dépendances cachées dans les shaders ou passes locales.
