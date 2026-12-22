@@ -146,6 +146,9 @@ impl_raw_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF);
 impl_raw_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG);
 impl_raw_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH);
 impl_raw_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II);
+impl_raw_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II, J: IJ);
+impl_raw_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II, J: IJ, K: IK);
+impl_raw_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II, J: IJ, K: IK, L: IL);
 
 pub unsafe trait RawReadFetch<Row: Storage, Indices>: Access + AccessMode<Indices> + ReadOnly
 {
@@ -215,3 +218,6 @@ impl_raw_read_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF);
 impl_raw_read_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG);
 impl_raw_read_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH);
 impl_raw_read_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II);
+impl_raw_read_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II, J: IJ);
+impl_raw_read_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II, J: IJ, K: IK);
+impl_raw_read_fetch!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II, J: IJ, K: IK, L: IL);

@@ -3,8 +3,11 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+use std::ops::Range;
+
 use super::{InitModule, ParticleMask, UpdateModule, sample_uniform};
-use crate::particle::data::{Access, ParticleView};
+use crate::collections::Query;
+use crate::particle::{ParticleData, type_data::Scale};
 
 #[allow(
     dead_code,
@@ -23,16 +26,13 @@ impl InitModule for InitScale
         ParticleMask::SCALE
     }
 
-    fn init(&self, view: ParticleView<'_>)
+    fn init(&self, data: &mut ParticleData, range: Range<usize>)
     {
-        let Some(Access::Write(values)) = view.scale else
-        {
-            unreachable!("Le moteur doit fournir le tableau scale en écriture");
-        };
+        let values = Query::<&mut Scale>::new().fetch(&mut data.data);
 
-        for value in values
+        for value in &mut values[range]
         {
-            for component in value
+            for component in &mut value.0
             {
                 *component = sample_uniform(self.min, self.max);
             }
@@ -61,14 +61,11 @@ impl UpdateModule for UpdateScale
         ParticleMask::SCALE
     }
 
-    fn update(&self, view: ParticleView<'_>, dt: f32)
+    fn update(&self, data: &mut ParticleData, dt: f32)
     {
-        let Some(Access::Write(scales)) = view.scale else
-        {
-            unreachable!("Le moteur doit fournir le tableau scale en écriture");
-        };
+        let scales = Query::<&mut Scale>::new().fetch(&mut data.data);
 
-        for [x, y] in scales
+        for Scale([x, y]) in scales
         {
             *x += self.rate[0] * dt;
             *y += self.rate[1] * dt;

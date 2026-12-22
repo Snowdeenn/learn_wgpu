@@ -3,10 +3,14 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use crate::particle::data::{Access, ParticleView};
+use std::ops::Range;
+
+use crate::particle::ParticleData;
 use crate::particle::modules::UpdateModule;
+use crate::particle::type_data::{Accel, Position, Velocity};
 
 use super::{InitModule, ParticleMask};
+use crate::collections::Query;
 
 #[allow(
     dead_code,
@@ -25,20 +29,17 @@ impl InitModule for InitPos
         ParticleMask::POSITION
     }
 
-    fn init(&self, view: ParticleView<'_>)
+    fn init(&self, data: &mut ParticleData, range: Range<usize>)
     {
-        let Some(Access::Write(pos)) = view.pos else
-        {
-            unreachable!("Le moteur doit fournir le tableau position en écriture");
-        };
+        let pos = Query::<&mut Position>::new().fetch(&mut data.data);
 
-        for ps in pos
+        for ps in &mut pos[range]
         {
             let x = super::sample_uniform(self.min, self.max);
             let y = super::sample_uniform(self.min, self.max);
 
-            ps[0] = x;
-            ps[1] = y;
+            ps.0[0] = x;
+            ps.0[1] = y;
         }
     }
 }
@@ -61,22 +62,14 @@ impl UpdateModule for UpdatePos
         ParticleMask::POSITION
     }
 
-    fn update(&self, view: ParticleView<'_>, dt: f32)
+    fn update(&self, data: &mut ParticleData, dt: f32)
     {
-        let Some(Access::Write(pos)) = view.pos else
-        {
-            unreachable!("Le moteur doit fournir le tableau position en écriture");
-        };
-        let (Some(Access::Read(velo)), Some(Access::Read(accel))) = (view.velocity, view.accel)
-        else
-        {
-            unreachable!("Le moteur doit fournir les tableaux velocity et accel en écriture");
-        };
-
+        let (pos, velo, accel) =
+            Query::<(&mut Position, &Velocity, &Accel)>::new().fetch(&mut data.data);
         for (i, pos) in pos.iter_mut().enumerate()
         {
-            pos[0] += velo[i][0] * accel[i] * dt;
-            pos[1] += velo[i][1] * accel[i] * dt;
+            pos.0[0] += velo[i].0[0] * accel[i].0 * dt;
+            pos.0[1] += velo[i].0[1] * accel[i].0 * dt;
         }
     }
 }

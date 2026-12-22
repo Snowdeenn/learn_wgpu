@@ -244,6 +244,10 @@ test_query_arity!(tuple_arity_8;
 test_query_arity!(tuple_arity_9;
     a: u8 = 1_u8, b: u16 = 2_u16, c: u32 = 3_u32, d: u64 = 4_u64,
     e: i8 = 5_i8, f: i16 = 6_i16, g: i32 = 7_i32, h: i64 = 8_i64, i: usize = 9_usize);
+test_query_arity!(tuple_arity_12;
+    a: u8 = 1_u8, b: u16 = 2_u16, c: u32 = 3_u32, d: u64 = 4_u64,
+    e: i8 = 5_i8, f: i16 = 6_i16, g: i32 = 7_i32, h: i64 = 8_i64,
+    i: usize = 9_usize, j: isize = 10_isize, k: u128 = 11_u128, l: i128 = 12_i128);
 
 #[test]
 fn fetch_returns_each_column_in_row_order()

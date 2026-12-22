@@ -8,7 +8,8 @@ use std::ops::Range;
 use super::over_lifetime::normalized_age;
 use super::{ParticleMask, ParticleSample, ParticleRenderInstance, RenderModule, RenderModuleOutput};
 use crate::backend::{GpuInstance, RenderObject};
-use crate::particle::data::{Access, ParticleView};
+use crate::collections::Query;
+use crate::particle::{ParticleData, type_data::{Color, CurrLifetime, Lifetime, Position, Rotation, Scale}};
 
 #[allow(
     dead_code,
@@ -35,7 +36,7 @@ impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for 
         | ParticleMask::ROTATION
     }
 
-    fn prepare(&self, view: ParticleView<'_>, output: &mut RenderModuleOutput)
+    fn prepare(&self, data: &ParticleData, output: &mut RenderModuleOutput)
     {
         let Some(frame_count) = self
             .layers
@@ -46,35 +47,18 @@ impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for 
         {
             return;
         };
-        let (
-            Some(Access::Read(positions)),
-            Some(Access::Read(scales)),
-            Some(Access::Read(colors)),
-            Some(Access::Read(ages)),
-            Some(Access::Read(lifetimes)),
-            Some(Access::Read(rotations)),
-        ) = (
-            view.pos,
-            view.scale,
-            view.color,
-            view.curr_lifetime,
-            view.lifetime,
-            view.rotation,
-        )
-        else
-        {
-            unreachable!("animated sprite attributes are required");
-        };
+        let (positions, scales, colors, ages, lifetimes, rotations) =
+            Query::<(&Position, &Scale, &Color, &CurrLifetime, &Lifetime, &Rotation)>::new().fetch(&data.data);
         for i in 0..positions.len()
         {
-            let progress = normalized_age(ages[i], lifetimes[i]);
+            let progress = normalized_age(ages[i].0, lifetimes[i].0);
             let frame    = ((progress * frame_count as f32) as u32).min(frame_count - 1);
             let layer    = self.layers.start + frame;
             output.push(ParticleRenderInstance
                 {
                     render: (self.encode)(ParticleSample {
-                        position: positions[i], scale: scales[i], color: colors[i],
-                        rotation: rotations[i], layer,
+                        position: positions[i].0, scale: scales[i].0, color: colors[i].0,
+                        rotation: rotations[i].0, layer,
                     }),
                     object: self.object.clone(),
                 });

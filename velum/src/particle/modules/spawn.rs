@@ -3,10 +3,13 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+use std::ops::Range;
+
 use std::f32::consts::{PI, TAU};
 
 use super::{InitModule, ParticleMask, sample_uniform};
-use crate::particle::data::{Access, ParticleView};
+use crate::collections::Query;
+use crate::particle::{ParticleData, type_data::{Position, Velocity}};
 
 /// In 2D, Volume samples the interior and Surface samples the boundary.
 #[derive(Clone, Copy)]
@@ -57,15 +60,12 @@ impl InitModule for InitPosition
         ParticleMask::POSITION
     }
 
-    fn init(&self, view: ParticleView<'_>)
+    fn init(&self, data: &mut ParticleData, range: Range<usize>)
     {
-        let Some(Access::Write(positions)) = view.pos else
+        let positions = Query::<&mut Position>::new().fetch(&mut data.data);
+        for position in &mut positions[range]
         {
-            unreachable!("position must be writable");
-        };
-        for position in positions
-        {
-            *position = match self.shape
+            position.0 = match self.shape
             {
                 PositionShape::Point(point) => point,
                 PositionShape::Circle { center, radius } =>
@@ -135,20 +135,17 @@ impl InitModule for ConeVelocity
         ParticleMask::VELOCITY
     }
 
-    fn init(&self, view: ParticleView<'_>)
+    fn init(&self, data: &mut ParticleData, range: Range<usize>)
     {
         assert!(self.spread.is_finite() && (0.0..=PI).contains(&self.spread));
         assert!(self.min_speed >= 0.0 && self.max_speed >= self.min_speed);
-        let Some(Access::Write(velocities)) = view.velocity else
-        {
-            unreachable!("velocity must be writable");
-        };
-        for velocity in velocities
+        let velocities = Query::<&mut Velocity>::new().fetch(&mut data.data);
+        for velocity in &mut velocities[range]
         {
             let angle      = self.direction + sample_uniform(-self.spread, self.spread);
             let speed      = sample_uniform(self.min_speed, self.max_speed);
             let (sin, cos) = angle.sin_cos();
-            *velocity = [cos * speed, sin * speed];
+            velocity.0 = [cos * speed, sin * speed];
         }
     }
 }
@@ -176,20 +173,15 @@ impl InitModule for RadialVelocity
         ParticleMask::VELOCITY
     }
 
-    fn init(&self, view: ParticleView<'_>)
+    fn init(&self, data: &mut ParticleData, range: Range<usize>)
     {
         assert!(self.min_speed >= 0.0 && self.max_speed >= self.min_speed);
-        let (Some(Access::Read(positions)), Some(Access::Write(velocities))) =
-            (view.pos, view.velocity)
-        else
+        let (positions, velocities) = Query::<(&Position, &mut Velocity)>::new().fetch(&mut data.data);
+        for (position, velocity) in positions[range.clone()].iter().zip(&mut velocities[range])
         {
-            unreachable!("position and velocity are required");
-        };
-        for (position, velocity) in positions.iter().zip(velocities)
-        {
-            let delta  = [position[0] - self.center[0], position[1] - self.center[1]];
+            let delta  = [position.0[0] - self.center[0], position.0[1] - self.center[1]];
             let length = delta[0].hypot(delta[1]);
-            *velocity = if length > 0.0
+            velocity.0 = if length > 0.0
             {
                 let speed = sample_uniform(self.min_speed, self.max_speed);
                 [delta[0] / length * speed, delta[1] / length * speed]

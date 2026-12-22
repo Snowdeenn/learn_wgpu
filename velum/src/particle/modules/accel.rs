@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+use std::ops::Range;
+
 use super::{InitModule, ParticleMask, sample_uniform};
-use crate::particle::data::{Access, ParticleView};
+use crate::{collections::Query, particle::{ParticleData, type_data::Accel}};
 
 #[allow(
     dead_code,
@@ -23,16 +25,12 @@ impl InitModule for InitAccel
         ParticleMask::ACCEL
     }
 
-    fn init(&self, view: ParticleView<'_>)
+    fn init(&self, data: &mut ParticleData, range: Range<usize>)
     {
-        let Some(Access::Write(values)) = view.accel else
+        let values = Query::<&mut Accel>::new().fetch(&mut data.data);
+        for value in &mut values[range]
         {
-            unreachable!("Le moteur doit fournir le tableau accel en écriture");
-        };
-
-        for value in values
-        {
-            *value = sample_uniform(self.min, self.max);
+            value.0 = sample_uniform(self.min, self.max);
         }
     }
 }

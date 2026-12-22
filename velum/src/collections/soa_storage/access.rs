@@ -26,6 +26,9 @@ impl_read_only!(A, B, C, D, E, F,);
 impl_read_only!(A, B, C, D, E, F, G,);
 impl_read_only!(A, B, C, D, E, F, G, H,);
 impl_read_only!(A, B, C, D, E, F, G, H, I,);
+impl_read_only!(A, B, C, D, E, F, G, H, I, J,);
+impl_read_only!(A, B, C, D, E, F, G, H, I, J, K,);
+impl_read_only!(A, B, C, D, E, F, G, H, I, J, K, L,);
 
 
 pub trait Access
@@ -62,6 +65,9 @@ impl_access!(A, B, C, D, E, F);
 impl_access!(A, B, C, D, E, F, G);
 impl_access!(A, B, C, D, E, F, G, H);
 impl_access!(A, B, C, D, E, F, G, H, I);
+impl_access!(A, B, C, D, E, F, G, H, I, J);
+impl_access!(A, B, C, D, E, F, G, H, I, J, K);
+impl_access!(A, B, C, D, E, F, G, H, I, J, K, L);
 
 pub trait AccessMode<I>: sealed::AccessMode<I>
 {
@@ -123,3 +129,6 @@ impl_access_modes!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF);
 impl_access_modes!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG);
 impl_access_modes!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH);
 impl_access_modes!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II);
+impl_access_modes!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II, J: IJ);
+impl_access_modes!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II, J: IJ, K: IK);
+impl_access_modes!(A: IA, B: IB, C: IC, D: ID, E: IE, F: IF, G: IG, H: IH, I: II, J: IJ, K: IK, L: IL);

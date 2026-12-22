@@ -5,7 +5,9 @@
 
 use std::sync::{Arc, Weak};
 
+use crate::collections::Query;
 use crate::particle::modules::RenderModuleOutput;
+use crate::particle::type_data::{CurrLifetime, Lifetime, Position, Trail};
 
 use super::data::ParticleData;
 use super::emitter::{EmitterInstance, EmitterSettings};
@@ -21,15 +23,15 @@ pub struct EffectDescription
 
 pub struct EffectInstance
 {
-    description:    Arc<EffectDescription>,
-    position:       [f32; 2],
-    emitter:        EmitterInstance,
-    particles:      ParticleData,
-    alive_count:    usize,
-    render_output:  Option<RenderModuleOutput>,
+    description:       Arc<EffectDescription>,
+    position:          [f32; 2],
+    emitter:           EmitterInstance,
+    particles:         ParticleData,
+    alive_count:       usize,
+    render_output:     Option<RenderModuleOutput>,
     pub(super) system: Weak<()>,
-    trail_capacity: usize,
-    active:         bool,
+    trail_capacity:    usize,
+    active:            bool,
 }
 
 impl EffectInstance
@@ -54,7 +56,7 @@ impl EffectInstance
             particles,
             alive_count:   0,
             render_output: Some(RenderModuleOutput::default()),
-            system: Weak::new(),
+            system:        Weak::new(),
             trail_capacity,
             active: true,
         }
@@ -88,13 +90,7 @@ impl EffectInstance
 
         for module in &self.description.update_modules
         {
-            let view = crate::make_particle_view!(
-                &mut self.particles,
-                0..self.alive_count,
-                module.read_mask(),
-                module.write_mask(),
-            );
-            module.update(view, dt);
+            module.update(&mut self.particles, dt);
         }
 
         self.kill_expired_particles();
@@ -110,97 +106,80 @@ impl EffectInstance
         {
             return;
         }
-        for (history, &position) in self.particles.trail[..self.alive_count]
+        let (trail, pos) = Query::<(&mut Trail, &Position)>::new().fetch(&mut self.particles.data);
+        for (history, &position) in trail[..self.alive_count]
             .iter_mut()
-            .zip(&self.particles.pos[..self.alive_count])
+            .zip(pos[..self.alive_count].iter())
         {
-            if history.back() == Some(&position)
+            if history.0.back() == Some(&position.0)
             {
                 continue;
             }
-            while history.len() >= self.trail_capacity
+            while history.0.len() >= self.trail_capacity
             {
-                history.pop_front();
+                history.0.pop_front();
             }
-            history.push_back(position);
+            history.0.push_back(position.0);
         }
     }
 
     fn spawn_particles(&mut self, requested: usize)
     {
-        let start = self.alive_count;
-        let end   = start + requested.min(self.particles.len() - start);
+        let particles = &mut self.particles;
+        let start     = particles.len();
+        let end       = start + requested.min(particles.count.saturating_sub(start));
 
-        if start < end
+        if start == end
         {
-            let particles = &mut self.particles;
-            particles.pos[start..end].fill([0.0; 2]);
-            particles.scale[start..end].fill([1.0; 2]);
-            particles.velocity[start..end].fill([0.0; 2]);
-            particles.accel[start..end].fill(0.0);
-            particles.lifetime[start..end].fill(0.0);
-            particles.curr_lifetime[start..end].fill(0.0);
-            particles.color[start..end].fill([1.0; 4]);
-            particles.rotation[start..end].fill(0.0);
-            particles.angular_velocity[start..end].fill(0.0);
-            for history in &mut particles.trail[start..end]
-            {
-                history.clear();
-            }
+            return;
+        }
 
-            for module in &self.description.init_modules
-            {
-                let view = crate::make_particle_view!(
-                    particles,
-                    start..end,
-                    module.read_mask(),
-                    module.write_mask()
-                );
-                module.init(view);
-            }
+        for _ in start..end
+        {
+            particles.push_spawn_row();
+        }
 
-            for position in &mut particles.pos[start..end]
-            {
-                position[0] += self.position[0];
-                position[1] += self.position[1];
-            }
-            self.alive_count = end;
+        for module in &self.description.init_modules
+        {
+            module.init(particles, start..end);
+        }
+
+        let (positions, trails) =
+            Query::<(&mut Position, &mut Trail)>::new().fetch(&mut particles.data);
+        for (position, trail) in positions[start..end].iter_mut().zip(&mut trails[start..end])
+        {
+            position.0[0] += self.position[0];
+            position.0[1] += self.position[1];
             if self.trail_capacity > 0
             {
-                for index in start..end
-                {
-                    particles.trail[index].push_back(particles.pos[index]);
-                }
+                trail.0.push_back(position.0);
             }
         }
+        self.alive_count = end;
     }
 
     fn kill_expired_particles(&mut self)
     {
-        let particles = &mut self.particles;
+        let storage   = &mut self.particles.data;
         let mut index = 0;
-        while index < self.alive_count
+        while index < storage.len()
         {
-            if particles.curr_lifetime[index] >= particles.lifetime[index]
+            let expired =
             {
-                let last = self.alive_count - 1;
-                particles.pos.swap(index, last);
-                particles.scale.swap(index, last);
-                particles.velocity.swap(index, last);
-                particles.accel.swap(index, last);
-                particles.lifetime.swap(index, last);
-                particles.curr_lifetime.swap(index, last);
-                particles.color.swap(index, last);
-                particles.rotation.swap(index, last);
-                particles.angular_velocity.swap(index, last);
-                particles.trail.swap(index, last);
-                self.alive_count = last;
+                let (ages, lifetimes) = Query::<(&CurrLifetime, &Lifetime)>::new().fetch(&*storage);
+                ages[index].0 >= lifetimes[index].0
+            };
+
+            if expired
+            {
+                storage.swap_remove(index);
             }
             else
             {
                 index += 1;
             }
         }
+        self.alive_count = storage.len();
     }
 
     pub fn prepare(&mut self) -> &mut RenderModuleOutput
@@ -210,13 +189,7 @@ impl EffectInstance
 
         for module in &self.description.render_modules
         {
-            let view = crate::make_particle_view!(
-                &mut self.particles,
-                0..self.alive_count,
-                module.read_mask(),
-                0,
-            );
-            module.prepare(view, output);
+            module.prepare(&self.particles, output);
         }
         output
     }
@@ -237,9 +210,10 @@ impl EffectInstance
 
     pub(super) fn state(&self) -> super::EffectState
     {
-        super::EffectState {
-            active: self.active,
-            position: self.position,
+        super::EffectState
+        {
+            active:      self.active,
+            position:    self.position,
             alive_count: self.alive_count,
         }
     }
@@ -278,8 +252,8 @@ mod tests
             });
         let mut effect = EffectInstance::new(description, [100.0, 200.0]);
         effect.update(1.0);
-        assert_eq!(effect.particles.velocity[0], [3.0, 4.0]);
-        assert_eq!(effect.particles.pos[0], [106.0, 208.0]);
+        assert_eq!(effect.particles.data.column::<2>()[0].0, [3.0, 4.0]);
+        assert_eq!(effect.particles.data.column::<0>()[0].0, [106.0, 208.0]);
     }
 
     #[test]
@@ -305,43 +279,43 @@ mod tests
         let mut second = EffectInstance::new(description, [100.0; 2]);
         first.update(0.0);
         second.update(0.0);
-        first.particles.velocity[1]         = [2.0, 0.0];
-        first.particles.rotation[1]         = 1.5;
-        first.particles.angular_velocity[1] = 3.0;
-        first.particles.lifetime[0]         = 0.5;
+        first.particles.data.column_mut::<2>()[1].0 = [2.0, 0.0];
+        first.particles.data.column_mut::<7>()[1].0 = 1.5;
+        first.particles.data.column_mut::<8>()[1].0 = 3.0;
+        first.particles.data.column_mut::<4>()[0].0 = 0.5;
         first.update(1.0);
         assert_eq!(first.alive_count, 1);
-        assert_eq!(first.particles.rotation[0], 1.5);
-        assert_eq!(first.particles.angular_velocity[0], 3.0);
+        assert_eq!(first.particles.data.column::<7>()[0].0, 1.5);
+        assert_eq!(first.particles.data.column::<8>()[0].0, 3.0);
         assert_eq!(
-            first.particles.trail[0].iter().copied().collect::<Vec<_>>(),
+            first.particles.data.column::<9>()[0].0.iter().copied().collect::<Vec<_>>(),
             [[0.0, 0.0], [2.0, 0.0]]
         );
-        let history = first.particles.trail[0].clone();
+        let history = first.particles.data.column::<9>()[0].0.clone();
         first.prepare();
         first.prepare();
-        assert_eq!(first.particles.trail[0], history);
+        assert_eq!(first.particles.data.column::<9>()[0].0, history);
         first.update(1.0);
         first.update(1.0);
         assert_eq!(
-            first.particles.trail[0].iter().copied().collect::<Vec<_>>(),
+            first.particles.data.column::<9>()[0].0.iter().copied().collect::<Vec<_>>(),
             [[2.0, 0.0], [4.0, 0.0], [6.0, 0.0]]
         );
         assert_eq!(
-            second.particles.trail[0]
+            second.particles.data.column::<9>()[0].0
                 .iter()
                 .copied()
                 .collect::<Vec<_>>(),
             [[100.0, 100.0]]
         );
-        first.particles.curr_lifetime[0] = 10.0;
+        first.particles.data.column_mut::<5>()[0].0 = 10.0;
         first.kill_expired_particles();
         first.spawn_particles(2);
-        assert_eq!(first.particles.rotation, [0.0; 2]);
-        assert_eq!(first.particles.angular_velocity, [0.0; 2]);
-        for trail in &first.particles.trail
+        assert!(first.particles.data.column::<7>().iter().map(|value| value.0).eq([0.0; 2]));
+        assert!(first.particles.data.column::<8>().iter().map(|value| value.0).eq([0.0; 2]));
+        for trail in first.particles.data.column::<9>()
         {
-            assert_eq!(trail.iter().copied().collect::<Vec<_>>(), [[0.0, 0.0]]);
+            assert_eq!(trail.0.iter().copied().collect::<Vec<_>>(), [[0.0, 0.0]]);
         }
     }
 
@@ -362,10 +336,10 @@ mod tests
         let mut second = EffectInstance::new(description, [-10.0, 20.0]);
         first.update(0.0);
         second.update(0.0);
-        assert_eq!(first.particles.pos[0], [102.0, -48.0]);
-        assert_eq!(second.particles.pos[0], [-8.0, 22.0]);
+        assert_eq!(first.particles.data.column::<0>()[0].0, [102.0, -48.0]);
+        assert_eq!(second.particles.data.column::<0>()[0].0, [-8.0, 22.0]);
 
         first.update(0.1);
-        assert_eq!(first.particles.pos[0], [102.0, -48.0]);
+        assert_eq!(first.particles.data.column::<0>()[0].0, [102.0, -48.0]);
     }
 }

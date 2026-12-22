@@ -54,6 +54,13 @@ impl<Row: Storage> SoaStorage<Row>
             storage: Row::storage()
         }
     }
+    pub fn with_capacity(count: usize) -> Self
+    {
+        Self
+        {
+            storage: Row::storage_with_capacity(count)
+        }
+    }
     fn mutate<R>(&mut self, f: impl FnOnce(&mut Row::Output) -> R,) -> R
     {
         debug_assert!(self.storage.is_valid());

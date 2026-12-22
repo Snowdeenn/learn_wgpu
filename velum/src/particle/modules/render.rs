@@ -4,7 +4,8 @@
 // See the LICENSE file for details.
 
 use crate::backend::{GpuInstance, RenderObject};
-use crate::particle::data::{Access, ParticleView};
+use crate::collections::Query;
+use crate::particle::{ParticleData, type_data::{Color, Position, Rotation, Scale}};
 use super::{ParticleMask, ParticleSample, ParticleRenderInstance, RenderModule, RenderModuleOutput};
 
 /// Extract particle attributes and encode the payload expected by the supplied material.
@@ -21,14 +22,10 @@ impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for 
         ParticleMask::POSITION | ParticleMask::SCALE | ParticleMask::COLOR | ParticleMask::ROTATION
     }
 
-    fn prepare(&self, view: ParticleView<'_>, output: &mut RenderModuleOutput)
+    fn prepare(&self, data: &ParticleData, output: &mut RenderModuleOutput)
     {
-        let (Some(Access::Read(positions)), Some(Access::Read(scales)), Some(Access::Read(colors)), Some(Access::Read(rotations))) =
-            (view.pos, view.scale, view.color, view.rotation)
-        else
-        {
-            unreachable!("Le moteur doit fournir position, scale, color et rotation en lecture");
-        };
+        let (positions, scales, colors, rotations) =
+            Query::<(&Position, &Scale, &Color, &Rotation)>::new().fetch(&data.data);
 
 
         for (((&position, &scale), &color), &rotation) in positions.iter().zip(scales).zip(colors).zip(rotations)
@@ -36,7 +33,7 @@ impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for 
             output.push(ParticleRenderInstance
                 {
                     render: (self.encode)(ParticleSample {
-                        position, scale, color, rotation, layer: 0,
+                        position: position.0, scale: scale.0, color: color.0, rotation: rotation.0, layer: 0,
                     }),
                     object: self.object.clone(),
                 });

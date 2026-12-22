@@ -4,7 +4,8 @@
 // See the LICENSE file for details.
 
 use super::{ParticleMask, UpdateModule};
-use crate::particle::data::{Access, ParticleView};
+use crate::collections::Query;
+use crate::particle::{ParticleData, type_data::{Position, Velocity}};
 
 pub struct Gravity
 {
@@ -21,16 +22,13 @@ impl UpdateModule for Gravity
     {
         ParticleMask::VELOCITY
     }
-    fn update(&self, view: ParticleView<'_>, dt: f32)
+    fn update(&self, data: &mut ParticleData, dt: f32)
     {
-        let Some(Access::Write(velocities)) = view.velocity else
-        {
-            unreachable!("velocity must be writable");
-        };
+        let velocities = Query::<&mut Velocity>::new().fetch(&mut data.data);
         for velocity in velocities
         {
-            velocity[0] += self.acceleration[0] * dt;
-            velocity[1] += self.acceleration[1] * dt;
+            velocity.0[0] += self.acceleration[0] * dt;
+            velocity.0[1] += self.acceleration[1] * dt;
         }
     }
 }
@@ -50,18 +48,15 @@ impl UpdateModule for Drag
     {
         ParticleMask::VELOCITY
     }
-    fn update(&self, view: ParticleView<'_>, dt: f32)
+    fn update(&self, data: &mut ParticleData, dt: f32)
     {
         assert!(self.coefficient.is_finite() && self.coefficient >= 0.0);
-        let Some(Access::Write(velocities)) = view.velocity else
-        {
-            unreachable!("velocity must be writable");
-        };
+        let velocities = Query::<&mut Velocity>::new().fetch(&mut data.data);
         let damping = (-self.coefficient * dt).exp();
         for velocity in velocities
         {
-            velocity[0] *= damping;
-            velocity[1] *= damping;
+            velocity.0[0] *= damping;
+            velocity.0[1] *= damping;
         }
     }
 }
@@ -86,22 +81,17 @@ impl UpdateModule for Attractor
     {
         ParticleMask::VELOCITY
     }
-    fn update(&self, view: ParticleView<'_>, dt: f32)
+    fn update(&self, data: &mut ParticleData, dt: f32)
     {
-        let (Some(Access::Read(positions)), Some(Access::Write(velocities))) =
-            (view.pos, view.velocity)
-        else
-        {
-            unreachable!("position and velocity are required");
-        };
+        let (positions, velocities) = Query::<(&Position, &mut Velocity)>::new().fetch(&mut data.data);
         for (position, velocity) in positions.iter().zip(velocities)
         {
-            let delta    = [self.point[0] - position[0], self.point[1] - position[1]];
+            let delta    = [self.point[0] - position.0[0], self.point[1] - position.0[1]];
             let distance = delta[0].hypot(delta[1]);
             if distance > 0.0
             {
-                velocity[0] += delta[0] / distance * self.strength * dt;
-                velocity[1] += delta[1] / distance * self.strength * dt;
+                velocity.0[0] += delta[0] / distance * self.strength * dt;
+                velocity.0[1] += delta[1] / distance * self.strength * dt;
             }
         }
     }
@@ -124,20 +114,15 @@ impl UpdateModule for NoiseForce
     {
         ParticleMask::VELOCITY
     }
-    fn update(&self, view: ParticleView<'_>, dt: f32)
+    fn update(&self, data: &mut ParticleData, dt: f32)
     {
-        let (Some(Access::Read(positions)), Some(Access::Write(velocities))) =
-            (view.pos, view.velocity)
-        else
-        {
-            unreachable!("position and velocity are required");
-        };
+        let (positions, velocities) = Query::<(&Position, &mut Velocity)>::new().fetch(&mut data.data);
         for (position, velocity) in positions.iter().zip(velocities)
         {
-            let x = position[0] * self.frequency;
-            let y = position[1] * self.frequency;
-            velocity[0] += noise(x, y, self.seed) * self.strength * dt;
-            velocity[1] += noise(x, y, self.seed.wrapping_add(1)) * self.strength * dt;
+            let x = position.0[0] * self.frequency;
+            let y = position.0[1] * self.frequency;
+            velocity.0[0] += noise(x, y, self.seed) * self.strength * dt;
+            velocity.0[1] += noise(x, y, self.seed.wrapping_add(1)) * self.strength * dt;
         }
     }
 }
@@ -184,18 +169,13 @@ impl UpdateModule for IntegratePosition
     {
         ParticleMask::POSITION
     }
-    fn update(&self, view: ParticleView<'_>, dt: f32)
+    fn update(&self, data: &mut ParticleData, dt: f32)
     {
-        let (Some(Access::Write(positions)), Some(Access::Read(velocities))) =
-            (view.pos, view.velocity)
-        else
-        {
-            unreachable!("position and velocity are required");
-        };
+        let (positions, velocities) = Query::<(&mut Position, &Velocity)>::new().fetch(&mut data.data);
         for (position, velocity) in positions.iter_mut().zip(velocities)
         {
-            position[0] += velocity[0] * dt;
-            position[1] += velocity[1] * dt;
+            position.0[0] += velocity.0[0] * dt;
+            position.0[1] += velocity.0[1] * dt;
         }
     }
 }
@@ -226,37 +206,32 @@ impl UpdateModule for PlaneCollision
     {
         ParticleMask::POSITION | ParticleMask::VELOCITY
     }
-    fn update(&self, view: ParticleView<'_>, _dt: f32)
+    fn update(&self, data: &mut ParticleData, _dt: f32)
     {
         let length = self.normal[0].hypot(self.normal[1]);
         assert!(length.is_finite() && length > 0.0);
         assert!((0.0..=1.0).contains(&self.restitution) && (0.0..=1.0).contains(&self.friction));
         let normal = [self.normal[0] / length, self.normal[1] / length];
-        let (Some(Access::Write(positions)), Some(Access::Write(velocities))) =
-            (view.pos, view.velocity)
-        else
-        {
-            unreachable!("position and velocity must be writable");
-        };
+        let (positions, velocities) = Query::<(&mut Position, &mut Velocity)>::new().fetch(&mut data.data);
         for (position, velocity) in positions.iter_mut().zip(velocities)
         {
-            let distance = (position[0]
+            let distance = (position.0[0]
                            - self.point[0])
                            * normal[0]
-                           + (position[1]
+                           + (position.0[1]
                            - self.point[1])
                            * normal[1];
             if distance <= 0.0
             {
-                position[0] -= distance * normal[0];
-                position[1] -= distance * normal[1];
-                let incoming = velocity[0] * normal[0] + velocity[1] * normal[1];
+                position.0[0] -= distance * normal[0];
+                position.0[1] -= distance * normal[1];
+                let incoming = velocity.0[0] * normal[0] + velocity.0[1] * normal[1];
                 if incoming < 0.0
                 {
                     for axis in 0..2
                     {
-                        let tangent = velocity[axis] - incoming * normal[axis];
-                        velocity[axis] = tangent
+                        let tangent = velocity.0[axis] - incoming * normal[axis];
+                        velocity.0[axis] = tangent
                                          * (1.0
                                          - self.friction)
                                          - incoming

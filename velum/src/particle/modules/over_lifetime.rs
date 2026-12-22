@@ -4,7 +4,8 @@
 // See the LICENSE file for details.
 
 use super::{ParticleMask, UpdateModule};
-use crate::particle::data::{Access, ParticleView};
+use crate::collections::Query;
+use crate::particle::{ParticleData, type_data::{Color, CurrLifetime, Lifetime, Scale}};
 
 pub(super) fn normalized_age(age: f32, lifetime: f32) -> f32
 {
@@ -34,18 +35,14 @@ impl UpdateModule for ColorOverLifetime
     {
         ParticleMask::COLOR
     }
-    fn update(&self, view: ParticleView<'_>, _dt: f32)
+    fn update(&self, data: &mut ParticleData, _dt: f32)
     {
-        let (Some(Access::Read(ages)), Some(Access::Read(lifetimes)), Some(Access::Write(colors))) =
-            (view.curr_lifetime, view.lifetime, view.color)
-        else
-        {
-            unreachable!("age, lifetime and color are required");
-        };
+        let (ages, lifetimes, colors) =
+            Query::<(&CurrLifetime, &Lifetime, &mut Color)>::new().fetch(&mut data.data);
         for ((age, lifetime), color) in ages.iter().zip(lifetimes).zip(colors)
         {
-            let t = normalized_age(*age, *lifetime);
-            *color = std::array::from_fn(|i| self.start[i] + (self.end[i] - self.start[i]) * t);
+            let t = normalized_age(age.0, lifetime.0);
+            color.0 = std::array::from_fn(|i| self.start[i] + (self.end[i] - self.start[i]) * t);
         }
     }
 }
@@ -66,18 +63,14 @@ impl UpdateModule for ScaleOverLifetime
     {
         ParticleMask::SCALE
     }
-    fn update(&self, view: ParticleView<'_>, _dt: f32)
+    fn update(&self, data: &mut ParticleData, _dt: f32)
     {
-        let (Some(Access::Read(ages)), Some(Access::Read(lifetimes)), Some(Access::Write(scales))) =
-            (view.curr_lifetime, view.lifetime, view.scale)
-        else
-        {
-            unreachable!("age, lifetime and scale are required");
-        };
+        let (ages, lifetimes, scales) =
+            Query::<(&CurrLifetime, &Lifetime, &mut Scale)>::new().fetch(&mut data.data);
         for ((age, lifetime), scale) in ages.iter().zip(lifetimes).zip(scales)
         {
-            let t = normalized_age(*age, *lifetime);
-            *scale = std::array::from_fn(|i| self.start[i] + (self.end[i] - self.start[i]) * t);
+            let t = normalized_age(age.0, lifetime.0);
+            scale.0 = std::array::from_fn(|i| self.start[i] + (self.end[i] - self.start[i]) * t);
         }
     }
 }

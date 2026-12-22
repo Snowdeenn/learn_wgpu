@@ -89,6 +89,9 @@ impl_columns!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5,);
 impl_columns!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6,);
 impl_columns!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7,);
 impl_columns!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8,);
+impl_columns!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9,);
+impl_columns!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9, K: 10,);
+impl_columns!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9, K: 10, L: 11,);
 
 pub trait ColumnsAcess<const INDEX: usize>
 {
@@ -131,6 +134,9 @@ impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5,);
 impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6,);
 impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7,);
 impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8,);
+impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9,);
+impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9, K: 10,);
+impl_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9, K: 10, L: 11,);
 
 /// Raw access to the vector backing a column.
 ///
@@ -183,3 +189,6 @@ impl_raw_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5,);
 impl_raw_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6,);
 impl_raw_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7,);
 impl_raw_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8,);
+impl_raw_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9,);
+impl_raw_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9, K: 10,);
+impl_raw_columns_access!(A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9, K: 10, L: 11,);

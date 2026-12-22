@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+use std::ops::Range;
+
 use super::{InitModule, ParticleMask, sample_uniform};
-use crate::particle::data::{Access, ParticleView};
+use crate::{collections::Query, particle::{ParticleData, type_data::Color}};
 
 #[allow(
     dead_code,
@@ -23,17 +25,14 @@ impl InitModule for InitColor
         ParticleMask::COLOR
     }
 
-    fn init(&self, view: ParticleView<'_>)
+    fn init(&self, data: &mut ParticleData, range: Range<usize>)
     {
-        let Some(Access::Write(values)) = view.color else
-        {
-            unreachable!("Le moteur doit fournir le tableau color en écriture");
-        };
+        let values = Query::<&mut Color>::new().fetch(&mut data.data);
 
         // A voir si on choisi la couleur arbitrairement
-        for value in values
+        for value in &mut values[range]
         {
-            for component in value
+            for component in value.0.iter_mut()
             {
                 *component = sample_uniform(self.min, self.max);
             }

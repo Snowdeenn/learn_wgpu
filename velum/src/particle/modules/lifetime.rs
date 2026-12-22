@@ -3,8 +3,11 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+use std::ops::Range;
+
 use super::{InitModule, ParticleMask, UpdateModule, sample_uniform};
-use crate::particle::data::{Access, ParticleView};
+use crate::collections::Query;
+use crate::particle::{ParticleData, type_data::{CurrLifetime, Lifetime}};
 
 pub struct RandomLifetime
 {
@@ -19,16 +22,13 @@ impl InitModule for RandomLifetime
         ParticleMask::LIFETIME
     }
 
-    fn init(&self, view: ParticleView<'_>)
+    fn init(&self, data: &mut ParticleData, range: Range<usize>)
     {
-        let Some(Access::Write(lifetimes)) = view.lifetime else
-        {
-            unreachable!("Le moteur doit fournir le tableau lifetime en écriture");
-        };
+        let lifetimes = Query::<&mut Lifetime>::new().fetch(&mut data.data);
 
-        for lifetime in lifetimes
+        for lifetime in &mut lifetimes[range]
         {
-            *lifetime = sample_uniform(self.min, self.max);
+            lifetime.0 = sample_uniform(self.min, self.max);
         }
     }
 }
@@ -46,14 +46,11 @@ impl InitModule for InitAge
         ParticleMask::CURR_LIFETIME
     }
 
-    fn init(&self, view: ParticleView<'_>)
+    fn init(&self, data: &mut ParticleData, range: Range<usize>)
     {
-        let Some(Access::Write(ages)) = view.curr_lifetime else
-        {
-            unreachable!("Le moteur doit fournir le tableau curr_lifetime en écriture");
-        };
+        let ages = Query::<&mut CurrLifetime>::new().fetch(&mut data.data);
 
-        ages.fill(0.0);
+        ages[range].fill(CurrLifetime(0.0));
     }
 }
 
@@ -71,16 +68,13 @@ impl UpdateModule for UpdateAge
         ParticleMask::CURR_LIFETIME
     }
 
-    fn update(&self, view: ParticleView<'_>, dt: f32)
+    fn update(&self, data: &mut ParticleData, dt: f32)
     {
-        let Some(Access::Write(ages)) = view.curr_lifetime else
-        {
-            unreachable!("Le moteur doit fournir le tableau curr_lifetime en écriture");
-        };
+        let ages = Query::<&mut CurrLifetime>::new().fetch(&mut data.data);
 
         for age in ages
         {
-            *age += dt;
+            age.0 += dt;
         }
     }
 }

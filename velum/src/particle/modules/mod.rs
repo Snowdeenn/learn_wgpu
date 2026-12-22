@@ -14,8 +14,9 @@
 //! de rendu exposent des slices mais ne permettent pas d’ajouter des instances
 //! depuis l’extérieur : les extracteurs intégrés restent nécessaires.
 
-use crate::backend::instances::Instance;
-use crate::particle::data::ParticleView;
+use std::ops::Range;
+
+use crate::{backend::instances::Instance, particle::ParticleData};
 use rand::distr::Distribution;
 
 use crate::backend::{GpuInstance, InstanceSource, InstanceBinding, RenderObject, RenderPhase, RenderResult};
@@ -86,14 +87,14 @@ pub trait InitModule: Send + Sync
         0
     }
     fn write_mask(&self) -> u32;
-    fn init(&self, view: ParticleView<'_>);
+    fn init(&self, data: &mut ParticleData, range: Range<usize>);
 }
 
 pub trait UpdateModule: Send + Sync
 {
     fn read_mask(&self) -> u32;
     fn write_mask(&self) -> u32;
-    fn update(&self, view: ParticleView<'_>, dt: f32);
+    fn update(&self, data: &mut ParticleData, dt: f32);
 }
 
 pub trait RenderModule: Send + Sync
@@ -105,7 +106,7 @@ pub trait RenderModule: Send + Sync
         0
     }
     fn read_mask(&self) -> u32;
-    fn prepare(&self, view: ParticleView<'_>, output: &mut RenderModuleOutput);
+    fn prepare(&self, data: &ParticleData, output: &mut RenderModuleOutput);
 }
 
 /// Attach persistent mesh/texture owners without changing historical module structs.
@@ -142,9 +143,9 @@ pub trait RenderModule: Send + Sync
 //     {
 //         self.module.read_mask()
 //     }
-//     fn prepare(&self, view: ParticleView<'_>, output: &mut RenderModuleOutput)
+//     fn prepare(&self, data: &ParticleData, output: &mut RenderModuleOutput)
 //     {
-//         self.module.prepare(view, output);
+//         self.module.prepare(data, output);
 //     }
 // }
 
@@ -154,10 +155,10 @@ pub trait RenderModule: Send + Sync
 pub struct ParticleSample
 {
     pub position: [f32; 2],
-    pub scale: [f32; 2],
-    pub color: [f32; 4],
+    pub scale:    [f32; 2],
+    pub color:    [f32; 4],
     pub rotation: f32,
-    pub layer: u32,
+    pub layer:    u32,
 }
 
 /// A particle's shader-specific GPU payload and owned render description.
@@ -207,7 +208,10 @@ impl<T: GpuInstance> ParticleBatch for TypedParticleBatch<T>
     }
     fn submit(&self, phase: &mut RenderPhase) -> RenderResult<()>
     {
-        let Some(first) = self.0.first() else { return Ok(()); };
+        let Some(first) = self.0.first() else
+        {
+            return Ok(());
+        };
         let allocator = crate::backend::buffer::BufferAllocator::new(first.object.material.context());
         let mut uploader = crate::backend::instances::InstanceUploader::<_, crate::memory::Elements<crate::validation::Const<1024>>>::new(&allocator);
         crate::backend::instances::submit_with(&mut uploader, &self.0, phase,
@@ -314,9 +318,11 @@ pub(crate) fn test_object() -> RenderObject
             backend::context::from_raw(device, queue)
         });
     let shader = backend::shader::from_wgsl(context, None,
-        "@vertex fn vs_main(@builtin(vertex_index) i:u32)->@builtin(position) vec4f { return vec4f(f32(i),0.,0.,1.); } @fragment fn fs_main()->@location(0) vec4f { return vec4f(1.); }").unwrap();
+        "@vertex fn vs_main(@builtin(vertex_index) i:u32)->@builtin(position) vec4f { return vec4f(f32(i),0.,0.,1.); } @fragment fn fs_main()->@location(0) vec4f { return vec4f(1.); }")
+        .unwrap();
     let pipeline = backend::pipeline::create_render(context,
-        backend::PipelineDescriptor::fullscreen("particle tests", shader, wgpu::TextureFormat::Rgba8Unorm)).unwrap();
+        backend::PipelineDescriptor::fullscreen("particle tests", shader, wgpu::TextureFormat::Rgba8Unorm))
+        .unwrap();
     let material = backend::material::create(pipeline, vec![]).unwrap();
     RenderObject::new(std::sync::Arc::new(Geometry::generated(0..3)), material)
 }
@@ -329,17 +335,31 @@ pub(crate) struct TestParticle {
     pub rotation: f32, pub layer: u32, pub depth: f32,
 }
 #[cfg(test)]
-impl Instance for TestParticle {}
+impl Instance for TestParticle
+{
+}
 #[cfg(test)]
-impl GpuInstance for TestParticle {
-    fn binding() -> crate::backend::InstanceBinding {
-        crate::backend::InstanceBinding::Storage { group: 0, binding: 0 }
+impl GpuInstance for TestParticle
+{
+    fn binding() -> crate::backend::InstanceBinding
+    {
+        crate::backend::InstanceBinding::Storage
+        {
+            group:   0,
+            binding: 0
+        }
     }
 }
 #[cfg(test)]
-pub(crate) fn test_encode(sample: ParticleSample) -> TestParticle {
-    TestParticle {
-        color: sample.color, offset: sample.position, scale: sample.scale,
-        rotation: sample.rotation, layer: sample.layer, depth: 0.0,
+pub(crate) fn test_encode(sample: ParticleSample) -> TestParticle
+{
+    TestParticle
+    {
+        color:    sample.color,
+        offset:   sample.position,
+        scale:    sample.scale,
+        rotation: sample.rotation,
+        layer:    sample.layer,
+        depth:    0.0,
     }
 }

@@ -9,10 +9,10 @@
 //! Un [`ParticleSystem`] regroupe des références faibles pour les traitements
 //! collectifs. L'application appelle simulation et préparation avant le dessin.
 //!
-//! Les types [`Access`] et [`ParticleView`] permettent d’implémenter des modules
-//! d’initialisation et de simulation depuis une application externe.
+//! Les modules reçoivent les données des particules.
 
 mod data;
+mod type_data;
 mod effect;
 mod emitter;
 pub mod modules;
@@ -23,4 +23,4 @@ pub use effect::{EffectDescription, EffectInstance};
 pub use emitter::EmitterSettings;
 pub use handle::*;
 pub use system::*;
-pub use data::{Access, ParticleData, ParticleView};
+pub use data::{ParticleData};
