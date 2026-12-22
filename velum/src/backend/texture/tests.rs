@@ -117,27 +117,6 @@ fn arrays_atlases_and_load_options_are_owned_and_checked()
 }
 
 #[test]
-fn sprite_materials_retain_views_and_use_the_pipeline_device()
-{
-    use crate::backend::standard;
-    let gpu        = test_context();
-    let foreign    = test_context();
-    let registered = context::from_raw(gpu.device().clone(), gpu.queue().clone());
-    let pipeline = standard::try_context(&registered, wgpu::TextureFormat::Rgba8Unorm, standard::Slots::default(), Some(false), None, None)
-        .unwrap();
-    let foreign_sprite = sprite_texture(create(&foreign, &descriptor())).unwrap();
-    assert!(standard::try_sprite_material(pipeline.clone(), foreign_sprite, standard::Slots::default()).is_err());
-    let texture  = create(&gpu, &descriptor());
-    let weak     = std::sync::Arc::downgrade(&texture.inner);
-    let sprite   = sprite_texture(texture).unwrap();
-    let material = standard::try_sprite_material(pipeline, sprite, standard::Slots::default()).unwrap();
-    assert!(weak.upgrade().is_some());
-    drop(material);
-    assert!(weak.upgrade().is_none());
-}
-
-
-#[test]
 fn group_schemas_assemble_texture_sets_and_retain_views()
 {
     let gpu        = test_context();

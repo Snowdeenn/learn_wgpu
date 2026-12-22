@@ -28,7 +28,7 @@
 //! # Exemples
 //!
 //! Depuis le dépôt : `cargo run -p velum --example minimal_window` ouvre une
-//! fenêtre sans assets. `cargo run -p velum --example offscreen -- image.png`
+//! fenêtre sans assets. `cargo run -p velum --example offscreen --features standard -- image.png`
 //! produit un rendu sans fenêtre. Les guides détaillés se trouvent dans `doc/`
 //! à la racine du dépôt. L’API de cette version expérimentale peut évoluer.
 //!
@@ -60,3 +60,7 @@ pub use api::scene_renderer::{EffectId, EffectSource, ScheduleAnchor, ScheduleEr
 pub use api::{SceneError, Velum, scene, scene_renderer};
 
 pub use collections::{memory, validation, ScratchBuffer};
+
+/// Optional ready-made shaders and GPU payloads built on the public backend.
+#[cfg(feature = "standard")]
+pub mod standard;

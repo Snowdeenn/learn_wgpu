@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-//! Application CPU objects and a custom GPU format, without `RenderInstance`.
+//! Application CPU objects and a custom GPU format, without the optional standard module.
 use velum::backend::{
     Geometry, InstanceBinding, InstanceSource, Material, ObjectInstance, PhaseId,
     SortPolicy, bindings, context,

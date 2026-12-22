@@ -18,7 +18,7 @@ pub trait GpuInstance: Instance + bytemuck::Pod + Send + Sync
 }
 
 /// CPU application object with an associated GPU representation, without a fixed
-/// `RenderInstance` conversion. Metadata and IDs can stay outside its Pod payload.
+/// fixed format conversion. Metadata and IDs can stay outside its Pod payload.
 pub trait InstanceSource
 {
     type Gpu: bytemuck::Pod + Send + Sync;
@@ -95,7 +95,7 @@ where
 
 pub struct PreparedInstances
 {
-    objects: Vec<RenderObject>,
+    pub(crate) objects: Vec<RenderObject>,
 }
 
 pub fn try_prepare_with_iter<T, C, I>(

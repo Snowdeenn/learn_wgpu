@@ -306,28 +306,40 @@ pub(super) fn sample_uniform(min: f32, max: f32) -> f32
 #[cfg(test)]
 pub(crate) fn test_object() -> RenderObject
 {
-    use crate::backend::{self, Geometry, standard};
+    use crate::backend::{self, Geometry};
     static CONTEXT: std::sync::OnceLock<backend::context::Context> = std::sync::OnceLock::new();
     let context = CONTEXT.get_or_init(||
         {
             let (device, queue) = wgpu::Device::noop(&Default::default());
             backend::context::from_raw(device, queue)
         });
-    let pipeline = standard::try_context(
-        context, wgpu::TextureFormat::Rgba8Unorm,
-        standard::Slots::default(), None, None, None,
-    )
-        .unwrap();
+    let shader = backend::shader::from_wgsl(context, None,
+        "@vertex fn vs_main(@builtin(vertex_index) i:u32)->@builtin(position) vec4f { return vec4f(f32(i),0.,0.,1.); } @fragment fn fs_main()->@location(0) vec4f { return vec4f(1.); }").unwrap();
+    let pipeline = backend::pipeline::create_render(context,
+        backend::PipelineDescriptor::fullscreen("particle tests", shader, wgpu::TextureFormat::Rgba8Unorm)).unwrap();
     let material = backend::material::create(pipeline, vec![]).unwrap();
     RenderObject::new(std::sync::Arc::new(Geometry::generated(0..3)), material)
 }
 
 #[cfg(test)]
-pub(crate) fn test_encode(sample: ParticleSample) -> crate::backend::standard::RenderInstance
-{
-    crate::backend::standard::RenderInstance {
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct TestParticle {
+    pub color: [f32; 4], pub offset: [f32; 2], pub scale: [f32; 2],
+    pub rotation: f32, pub layer: u32, pub depth: f32,
+}
+#[cfg(test)]
+impl Instance for TestParticle {}
+#[cfg(test)]
+impl GpuInstance for TestParticle {
+    fn binding() -> crate::backend::InstanceBinding {
+        crate::backend::InstanceBinding::Storage { group: 0, binding: 0 }
+    }
+}
+#[cfg(test)]
+pub(crate) fn test_encode(sample: ParticleSample) -> TestParticle {
+    TestParticle {
         color: sample.color, offset: sample.position, scale: sample.scale,
         rotation: sample.rotation, layer: sample.layer, depth: 0.0,
-        _padding: 0, uv_min: [0.0; 2], uv_max: [1.0; 2],
     }
 }

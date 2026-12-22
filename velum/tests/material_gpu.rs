@@ -4,6 +4,8 @@
 // See the LICENSE file for details.
 
 //! GPU regression suite. Run with `cargo test --test material_gpu -- --ignored`.
+#[cfg(feature = "standard")]
+use velum::standard;
 use velum::backend::encoder;
 use velum::{
     RenderData, Scene, Velum,
@@ -157,8 +159,11 @@ fn described_rendering_resources_ranges_phases_resize_compute_and_reporting() {
     dynamic_bindings_and_transactional_updates(gpu);
     graphics_dynamic_offsets(gpu);
     geometry_regions_and_vertex_instances(gpu);
+    #[cfg(feature = "standard")]
     standard_materials_particles_and_cameras(gpu);
-    sprite_kinds_and_stable_blending(gpu);
+    #[cfg(feature = "standard")]
+    standard_sprite_kinds(gpu);
+    stable_blending(gpu);
     frame_leases_and_contexts(gpu);
     target_revisions(gpu);
     compute_and_abandon(gpu);
@@ -399,25 +404,33 @@ fn custom_instances_and_ownership(gpu: &context::Context)
     drop(geometry);
 }
 
-fn sprite_kinds_and_stable_blending(gpu: &context::Context)
+#[cfg(feature = "standard")]
+fn standard_sprite_kinds(gpu: &context::Context) {
+    sprite_kind(gpu, 0, standard::sprite::SpriteInstance { color: [1.; 4], scale: [100.; 2], ..bytemuck::Zeroable::zeroed() });
+    sprite_kind(gpu, 1, standard::sprite_array::SpriteArrayInstance { color: [1.; 4], scale: [100.; 2], ..bytemuck::Zeroable::zeroed() });
+    sprite_kind(gpu, 2, standard::sprite::SpriteInstance { color: [1.; 4], scale: [100.; 2], ..bytemuck::Zeroable::zeroed() });
+}
+#[cfg(feature = "standard")]
+fn sprite_kind<P>(gpu: &context::Context, kind: u32, seed: P)
+where
+    P: GpuInstance + velum::backend::instances::ResolvedInstanceSource<velum::backend::sprite::ResolvedSprite, Gpu = P>,
 {
-    use velum::backend::{RenderInstance, Sprite, texture};
-    struct TestSpriteInstance { render: RenderInstance, sprite: Sprite }
-    impl velum::backend::instances::Instance for TestSpriteInstance {}
-    impl velum::backend::SpriteInstance for TestSpriteInstance {
-        fn render_instance(&self) -> RenderInstance { self.render }
+    use velum::backend::{Sprite, texture};
+    struct TestSpriteInstance<P> { render: P, sprite: Sprite }
+    impl<P> velum::backend::instances::ResolvedInstanceSource<velum::backend::sprite::ResolvedSprite> for TestSpriteInstance<P>
+    where P: velum::backend::instances::ResolvedInstanceSource<velum::backend::sprite::ResolvedSprite> {
+        type Gpu = P::Gpu;
+        fn gpu_data(&self, resolved: &velum::backend::sprite::ResolvedSprite) -> Self::Gpu {
+            self.render.gpu_data(resolved)
+        }
+        fn binding() -> InstanceBinding { P::binding() }
+    }
+    impl<P> velum::backend::SpriteInstance for TestSpriteInstance<P>
+    where P: velum::backend::instances::ResolvedInstanceSource<velum::backend::sprite::ResolvedSprite> {
         fn sprite(&self) -> &Sprite { &self.sprite }
         fn sprite_mut(&mut self) -> &mut Sprite { &mut self.sprite }
     }
-    let slots = standard::Slots
-    {
-        instances: (3, 6),
-        camera:    (0, 5),
-        texture:   (1, 9),
-        sampler:   (2, 4),
-        vertices:  0,
-    };
-    let cameras = standard::Cameras::new(gpu, slots.camera).unwrap();
+    let cameras = standard::Cameras::new(gpu, standard::Slots::CAMERA).unwrap();
     cameras
         .update(&velum::camera::Camera2D::new(), [4, 4], 1.)
         .unwrap();
@@ -427,241 +440,176 @@ fn sprite_kinds_and_stable_blending(gpu: &context::Context)
         )
         .unwrap());
     let output   = output(gpu, 4, 4);
-    for kind in 0..3
-    {
-        // Atlas case puts every category in one group, with distinct bindings.
-        let slots = if kind == 2
+    let raw = gpu.device()
+        .create_texture(&wgpu::TextureDescriptor
         {
-            standard::Slots
+            label: None,
+            size: wgpu::Extent3d
             {
-                instances: (0, 6),
-                texture:   (0, 9),
-                sampler:   (0, 4),
-                ..slots
-            }
-        }
-        else
-        {
-            slots
-        };
-        let raw = gpu.device()
-            .create_texture(&wgpu::TextureDescriptor
-            {
-                label: None,
-                size: wgpu::Extent3d
+                width:  2,
+                height: 1,
+                depth_or_array_layers: if kind == 1
                 {
-                    width:  2,
-                    height: 1,
-                    depth_or_array_layers: if kind == 1
-                    {
-                        2
-                    }
-                    else
-                    {
-                        1
-                    },
+                    2
+                }
+                else
+                {
+                    1
                 },
-                mip_level_count: 1,
-                sample_count:    1,
-                dimension:       wgpu::TextureDimension::D2,
-                format:          wgpu::TextureFormat::Rgba8Unorm,
-                usage:           wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats:    &[],
-            });
-        let bytes = if kind == 1
-        {
-            vec![
-                255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255,
-            ]
-        }
-        else
-        {
-            vec![255, 0, 0, 255, 0, 0, 255, 255]
-        };
-        gpu.queue()
-            .write_texture(
-            raw.as_image_copy(),
-            &bytes,
-            wgpu::TexelCopyBufferLayout
-            {
-                offset:         0,
-                bytes_per_row:  Some(8),
-                rows_per_image: Some(1),
             },
-            raw.size(),
-        );
-        let (owner, sprite) = match kind
-        {
-            0 =>
-            {
-                let owner = texture::sprite_texture(texture::Texture::from_raw(gpu, raw)).unwrap();
-                let sprite = Sprite::Separate
-                {
-                    texture: owner.clone(),
-                    indices: 0..6,
-                };
-                (owner, sprite)
-            }
-            1 =>
-            {
-                let owner = texture::sprite_array(texture::TextureArray::from_texture(texture::Texture::from_raw(gpu, raw))
-                    .unwrap())
-                    .unwrap();
-                let sprite = Sprite::Animated
-                {
-                    texture:       owner.clone(),
-                    layers:        0..2,
-                    current_layer: 1,
-                    elapsed:       0.,
-                    indices:       0..6,
-                };
-                (owner, sprite)
-            }
-            _ =>
-            {
-                let atlas = texture::atlas(texture::Texture::from_raw(gpu, raw), [texture::AtlasRect
-                    {
-                        name:   "right".into(),
-                        x:      1,
-                        y:      0,
-                        width:  1,
-                        height: 1
-                    }])
-                    .unwrap();
-                let region = texture::atlas_region(&atlas, "right").unwrap();
-                let owner  = texture::sprite_atlas(atlas).unwrap();
-                let sprite = Sprite::Atlas
-                {
-                    texture: owner.clone(),
-                    region:  region,
-                    indices: 0..6,
-                };
-                (owner, sprite)
-            }
-        };
-        let template = standard::try_context(
-            gpu,
-            wgpu::TextureFormat::Rgba8Unorm,
-            slots,
-            Some(kind == 1),
-            None,
-            None,
-        )
-            .unwrap();
-        let material = standard::try_sprite_material(template, owner, slots).unwrap();
-        let instances = [TestSpriteInstance
-        {
-            sprite,
-            render: RenderInstance
-            {
-                color:  [1.; 4],
-                scale:  [100.; 2],
-                uv_max: [1.; 2],
-                ..bytemuck::Zeroable::zeroed()
-            },
-        }];
-        let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
-        phase.common = vec![cameras.world_bindings.clone().into()];
-        standard::submit_sprites(
-            &instances,
-            geometry.clone(),
-            slots.instance_binding(),
-            &mut phase,
-            |_| Ok(material.clone()),
-        )
-            .unwrap();
-        render(gpu, &output, phase);
-        let material_color = pixel(gpu, &output);
-        // Direct sprites resolve their texture set through the same group schema.
-        let direct_slots   = standard::Slots::default();
-        let direct_cameras = standard::Cameras::new(gpu, direct_slots.camera).unwrap();
-        direct_cameras.update(&velum::camera::Camera2D::new(), [4, 4], 1.).unwrap();
-        let direct_template = standard::try_context(gpu, wgpu::TextureFormat::Rgba8Unorm, direct_slots, Some(kind == 1), None, None)
-            .unwrap();
-        let mut direct_desc = direct_template.description().clone();
-        let pipeline::SchemaMode::Manual(schema) = &mut direct_desc.schema else
-        {
-            panic!("standard material must use a manual schema");
-        };
-        schema.groups[0].entries[0] = bindings::buffer_entry(0, wgpu::ShaderStages::VERTEX, wgpu::BufferBindingType::Storage
-            {
-                read_only: true
-            }, 0, false);
-        let direct_context = pipeline::create_render(gpu, direct_desc).unwrap();
-        let camera_group = direct_context
-            .schema()
-            .groups
-            .iter()
-            .find(|group| group.index == direct_cameras.world_bindings.group())
-            .unwrap()
-            .try_resolve(&direct_cameras.world_bindings)
-            .unwrap();
-        let mesh      = geometry.clone();
-        let mut frame = OffscreenFrame::new(gpu, output.create_view(&Default::default())).unwrap();
-        {
-            let (encoder, view) = frame.render_parts();
-            let attachments = [Some(wgpu::RenderPassColorAttachment
-                {
-                    view,
-                    resolve_target: None,
-                    depth_slice:    None,
-                    ops: wgpu::Operations
-                    {
-                        load:  wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store
-                    },
-                })];
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor
-                {
-                    color_attachments: &attachments,
-                    ..Default::default()
-                });
-            // Sprite drawing supplies instances and textures separately.
-            pipeline::bind_resolved(
-                direct_context.as_raw(),
-                [(camera_group.index, &camera_group.group, &[][..])],
-                std::iter::empty(),
-                None,
-                &mut pass,
-            );
-            for vertex in &mesh.vertices
-            {
-                let (buffer, bytes) = vertex.region.raw_region();
-                pass.set_vertex_buffer(vertex.slot, buffer.slice(bytes));
-            }
-            let index           = mesh.indices.as_ref().unwrap();
-            let (buffer, bytes) = index.region.raw_region();
-            pass.set_index_buffer(buffer.slice(bytes), index.format);
-            let mut direct_instances: Vec<_> = instances
-                .iter()
-                .map(|instance| TestSpriteInstance
-                {
-                    sprite: instance.sprite.clone(),
-                    render: RenderInstance
-                    {
-                        layer: u32::from(kind == 1),
-                        ..instance.render
-                    },
-                })
-                .collect();
-            velum::backend::sprite::draw_all(&buffer::BufferAllocator::new(gpu), &mut direct_instances, &mut pass).unwrap();
-        }
-        frame.finish();
-        assert_eq!(pixel(gpu, &output), material_color);
-        let color = pixel(gpu, &output);
-        if kind == 1
-        {
-            assert_eq!(color, [0, 255, 0, 255]);
-        }
-        else if kind == 2
-        {
-            assert_eq!(color, [0, 0, 255, 255]);
-        }
-        else
-        {
-            assert_eq!(color[3], 255);
-        }
+            mip_level_count: 1,
+            sample_count:    1,
+            dimension:       wgpu::TextureDimension::D2,
+            format:          wgpu::TextureFormat::Rgba8Unorm,
+            usage:           wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats:    &[],
+        });
+    let bytes = if kind == 1
+    {
+        vec![
+            255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255,
+        ]
     }
+    else
+    {
+        vec![255, 0, 0, 255, 0, 0, 255, 255]
+    };
+    gpu.queue()
+        .write_texture(
+        raw.as_image_copy(),
+        &bytes,
+        wgpu::TexelCopyBufferLayout
+        {
+            offset:         0,
+            bytes_per_row:  Some(8),
+            rows_per_image: Some(1),
+        },
+        raw.size(),
+    );
+    let (owner, sprite) = match kind
+    {
+        0 =>
+        {
+            let owner = texture::sprite_texture(texture::Texture::from_raw(gpu, raw)).unwrap();
+            let sprite = Sprite::Separate
+            {
+                texture: owner.clone(),
+                indices: 0..6,
+            };
+            (owner, sprite)
+        }
+        1 =>
+        {
+            let owner = texture::sprite_array(texture::TextureArray::from_texture(texture::Texture::from_raw(gpu, raw))
+                .unwrap())
+                .unwrap();
+            let sprite = Sprite::Animated
+            {
+                texture:       owner.clone(),
+                layers:        0..2,
+                current_layer: 1,
+                elapsed:       0.,
+                indices:       0..6,
+            };
+            (owner, sprite)
+        }
+        _ =>
+        {
+            let atlas = texture::atlas(texture::Texture::from_raw(gpu, raw), [texture::AtlasRect
+                {
+                    name:   "right".into(),
+                    x:      1,
+                    y:      0,
+                    width:  1,
+                    height: 1
+                }])
+                .unwrap();
+            let region = texture::atlas_region(&atlas, "right").unwrap();
+            let owner  = texture::sprite_atlas(atlas).unwrap();
+            let sprite = Sprite::Atlas
+            {
+                texture: owner.clone(),
+                region:  region,
+                indices: 0..6,
+            };
+            (owner, sprite)
+        }
+    };
+    let template = (if kind == 1 { standard::sprite_array::create_pipeline } else { standard::sprite::create_pipeline })(gpu, wgpu::TextureFormat::Rgba8Unorm, None, None)
+        .unwrap();
+    let material = standard::sprite::create_material(template, owner).unwrap();
+    let instances = [TestSpriteInstance
+    {
+        sprite,
+        render: seed,
+    }];
+    let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
+    phase.common = vec![cameras.world_bindings.clone().into()];
+    let allocator = buffer::BufferAllocator::new(gpu);
+    let mut uploader = instances::InstanceUploader::<P, velum::memory::Elements<velum::validation::Const<2>>>::new(&allocator);
+    velum::backend::sprite::submit_sprites(
+        &mut uploader, &instances, &mut phase,
+        |_| Ok(RenderObject::new(geometry.clone(), material.clone())),
+    ).unwrap();
+    render(gpu, &output, phase);
+    let material_color = pixel(gpu, &output);
+    // Sprite batches resolve their texture set through the same group schema.
+    let direct_cameras = standard::Cameras::new(gpu, standard::Slots::CAMERA).unwrap();
+    direct_cameras.update(&velum::camera::Camera2D::new(), [4, 4], 1.).unwrap();
+    let direct_template = (if kind == 1 { standard::sprite_array::create_pipeline } else { standard::sprite::create_pipeline })(gpu, wgpu::TextureFormat::Rgba8Unorm, None, None)
+        .unwrap();
+    let mut direct_desc = direct_template.description().clone();
+    let pipeline::SchemaMode::Manual(schema) = &mut direct_desc.schema else
+    {
+        panic!("standard material must use a manual schema");
+    };
+    schema.groups[0].entries[0] = bindings::buffer_entry(0, wgpu::ShaderStages::VERTEX, wgpu::BufferBindingType::Storage
+        {
+            read_only: true
+        }, 0, false);
+    let direct_context = pipeline::create_render(gpu, direct_desc).unwrap();
+    let direct_instances: Vec<_> = instances
+        .iter()
+        .map(|instance| TestSpriteInstance {
+            sprite: instance.sprite.clone(),
+            render: instance.render,
+        })
+        .collect();
+    let batches = velum::backend::sprite::batch(&direct_instances, 0..direct_instances.len() as u32);
+    let allocator = buffer::BufferAllocator::new(gpu);
+    let mut uploader = instances::InstanceUploader::<_, velum::memory::Elements<velum::validation::Const<2>>>::new(&allocator);
+    let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
+    phase.common = vec![direct_cameras.world_bindings.clone().into()];
+    velum::backend::sprite::submit_sprite_batches(
+        &mut uploader,
+        &direct_instances,
+        &batches,
+        &mut phase,
+        |batch| {
+            let material = standard::sprite::create_material(direct_context.clone(), batch.resource.clone())?;
+            Ok(RenderObject::new(geometry.clone(), material))
+        },
+    ).unwrap();
+    assert_eq!(phase.objects().len(), batches.len());
+    render(gpu, &output, phase);
+    assert_eq!(pixel(gpu, &output), material_color);
+    let color = pixel(gpu, &output);
+    if kind == 1
+    {
+        assert_eq!(color, [0, 255, 0, 255]);
+    }
+    else if kind == 2
+    {
+        assert_eq!(color, [0, 0, 255, 255]);
+    }
+    else
+    {
+        assert_eq!(color[3], 255);
+    }
+}
+
+fn stable_blending(gpu: &context::Context) {
+    let output = output(gpu, 4, 4);
     // Stable ties and adjacent batching must preserve the alpha painter order.
     let mut desc = template(gpu).description().clone();
     desc.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
@@ -1079,6 +1027,7 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
     assert_eq!(geometry.elements, 3..6);
 }
 
+#[cfg(feature = "standard")]
 fn standard_materials_particles_and_cameras(gpu: &context::Context)
 {
     // Geometry owns allocations for each vertex format, without mesh IDs.
@@ -1093,45 +1042,15 @@ fn standard_materials_particles_and_cameras(gpu: &context::Context)
     drop(mesh_3d);
     geometry_3d.validate_for(gpu).unwrap();
     drop((geometry_2d, geometry_3d));
-
-    let slots = standard::Slots
-    {
-        instances: (3, 6),
-        camera:    (0, 5),
-        texture:   (1, 9),
-        sampler:   (2, 4),
-        vertices:  0,
-    };
-    let shape = standard::try_context(
-        gpu,
-        wgpu::TextureFormat::Rgba8Unorm,
-        slots,
-        None,
-        Some(wgpu::BlendState::ALPHA_BLENDING),
-        None,
-    )
+    let shape = standard::mesh::create_pipeline(gpu, wgpu::TextureFormat::Rgba8Unorm, Some(wgpu::BlendState::ALPHA_BLENDING), None)
         .unwrap();
-    let _sprite = standard::try_context(
-        gpu,
-        wgpu::TextureFormat::Rgba8Unorm,
-        slots,
-        Some(false),
-        Some(wgpu::BlendState::ALPHA_BLENDING),
-        None,
-    )
+    let _sprite = standard::sprite::create_pipeline(gpu, wgpu::TextureFormat::Rgba8Unorm, Some(wgpu::BlendState::ALPHA_BLENDING), None)
         .unwrap();
-    let _array = standard::try_context(
-        gpu,
-        wgpu::TextureFormat::Rgba8Unorm,
-        slots,
-        Some(true),
-        Some(wgpu::BlendState::ALPHA_BLENDING),
-        None,
-    )
+    let _array = standard::sprite_array::create_pipeline(gpu, wgpu::TextureFormat::Rgba8Unorm, Some(wgpu::BlendState::ALPHA_BLENDING), None)
         .unwrap();
     let material = material::create(shape, vec![])
         .unwrap();
-    let cameras = standard::Cameras::new(gpu, slots.camera).unwrap();
+    let cameras = standard::Cameras::new(gpu, standard::Slots::CAMERA).unwrap();
     cameras
         .update(&velum::camera::Camera2D::new(), [4, 4], 2.0)
         .unwrap();
@@ -1139,7 +1058,7 @@ fn standard_materials_particles_and_cameras(gpu: &context::Context)
     let particles = [velum::particle::modules::ParticleRenderInstance
     {
         object: RenderObject::new(geometry.clone(), material.clone()),
-        render: velum::backend::RenderInstance
+        render: standard::mesh::MeshInstance
         {
             color:  [1., 0., 0., 1.],
             offset: [0.; 2],

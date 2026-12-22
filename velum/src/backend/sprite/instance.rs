@@ -4,12 +4,16 @@
 // See the LICENSE file for details.
 
 use crate::backend::DrawSortKey;
+use crate::backend::instances::{Instance, ResolvedInstanceSource};
 use crate::backend::{
-    instances::{Instance, InstanceData},
+    instances::{self, InstanceData},
     texture::{AtlasRegionHandle, TextureAsset},
+    RenderObject, RenderResult, RenderPhase,
 };
+use super::resolve::ResolvedSprite;
+use super::Batch;
+use crate::collections::memory::{ElementUnit, CountQuantity};
 
-pub use crate::backend::standard::RenderInstance;
 
 #[derive(Debug, Clone)]
 pub enum Sprite
@@ -45,24 +49,83 @@ pub enum Sprite
     },
 }
 
-pub trait SpriteInstance: Instance
+pub trait SpriteInstance: ResolvedInstanceSource<ResolvedSprite>
 {
-    fn render_instance(&self) -> RenderInstance;
-    /// Override to supply an explicit order or avoid constructing a render instance.
-
     fn sort_key(&self) -> DrawSortKey
     {
-        DrawSortKey
-        {
-            draw_order: 0,
-            depth:      self.render_instance().depth,
-        }
+        DrawSortKey::default()
     }
     fn sprite(&self) -> &Sprite;
     fn sprite_mut(&mut self) -> &mut Sprite;
 }
 
-pub fn run_animated<T: SpriteInstance>(instances: &mut InstanceData<T>, dt: f32)
+pub fn submit_sprites<T, C>(
+    uploader: &mut instances::InstanceUploader<T::Gpu, C>,
+    instances: &[T],
+    phase: &mut RenderPhase,
+    describe: impl FnMut(&T) -> RenderResult<RenderObject>,
+) -> RenderResult<()>
+where
+    T: SpriteInstance,
+    C: CountQuantity<Unit = ElementUnit>,
+{
+    let prepared = super::prepare::prepare_sprites(
+        uploader,
+        instances,
+        describe,
+    )?;
+
+    instances::submit_prepared(prepared, phase);
+
+    Ok(())
+}
+pub fn submit_sprite_batch<T, C>(
+    uploader: &mut instances::InstanceUploader<T::Gpu, C>,
+    instances: &[T],
+    batch: &Batch,
+    object: RenderObject,
+    phase: &mut RenderPhase,
+) -> RenderResult<()>
+where
+    T: SpriteInstance,
+    C: CountQuantity<Unit = ElementUnit>,
+{
+    let prepared = super::prepare::prepare_sprite_batch(
+        uploader,
+        instances,
+        batch,
+        object,
+    )?;
+
+    instances::submit_prepared(prepared, phase);
+
+    Ok(())
+}
+pub fn submit_sprite_batches<T, C>(
+    uploader: &mut instances::InstanceUploader<T::Gpu, C>,
+    instances: &[T],
+    batches: &[Batch],
+    phase: &mut RenderPhase,
+    describe: impl FnMut(&Batch) -> RenderResult<RenderObject>,
+) -> RenderResult<()>
+where
+    T: SpriteInstance,
+    C: CountQuantity<Unit = ElementUnit>,
+{
+    let prepared = super::prepare::prepare_sprite_batches(
+        uploader,
+        instances,
+        batches,
+        describe,
+    )?;
+
+    instances::submit_prepared(prepared, phase);
+
+    Ok(())
+}
+
+
+pub fn run_animated<T: SpriteInstance + Instance>(instances: &mut InstanceData<T>, dt: f32)
 {
     for inst in &mut **instances
     {

@@ -43,10 +43,6 @@ pub struct FrameReport
     /// Logical allocations and current pages of an explicitly selected buffer allocator.
 
     pub buffers: Option<super::buffer::BufferMemoryStats>,
-    /// Retained legacy instance-cache capacity; excludes arena page slack and physical GPU memory.
-
-    pub retained_instance_slots: usize,
-    pub retained_instance_bytes: u64,
     /// Measured draw preparation and CPU command encoding, not GPU execution.
 
     pub preparation_cpu: Duration,
@@ -81,10 +77,6 @@ pub(crate) fn begin_gpu(context: &super::context::Context)
 pub fn snapshot() -> FrameReport
 {
     let mut result = FRAME.with_borrow(Clone::clone);
-    (
-        result.retained_instance_slots,
-        result.retained_instance_bytes,
-    ) = super::instances::memory_stats();
     // Les statistiques des buffers sont propres à chaque allocateur.
     result.buffers = None;
     result

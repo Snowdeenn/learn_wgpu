@@ -4,7 +4,7 @@
 // See the LICENSE file for details.
 
 use super::*;
-use crate::backend::standard::RenderInstance;
+use crate::particle::modules::TestParticle;
 use crate::particle::data::{ParticleData, ParticleView};
 
 fn init(module: &impl InitModule, data: &mut ParticleData)
@@ -327,12 +327,12 @@ fn animation_selects_layers_and_handles_empty_ranges()
     let output = render(&module, &mut data);
     assert_eq!(
         output
-            .instances::<RenderInstance>()
+            .instances::<TestParticle>()
             .map(|s| s.render.layer)
             .collect::<Vec<_>>(),
         [4, 6, 7, 7]
     );
-    for instance in output.instances::<RenderInstance>()
+    for instance in output.instances::<TestParticle>()
     {
         close(instance.render.rotation, 0.7);
     }
@@ -352,8 +352,8 @@ fn geometry_encoder_receives_particle_rotation()
             encode: crate::particle::modules::test_encode,
         };
     let output = render(&module, &mut data);
-    assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().render.offset, [10.0, 20.0]);
-    close(output.instances::<RenderInstance>().nth(0).unwrap().render.rotation, 1.2);
+    assert_eq!(output.instances::<TestParticle>().nth(0).unwrap().render.offset, [10.0, 20.0]);
+    close(output.instances::<TestParticle>().nth(0).unwrap().render.rotation, 1.2);
 }
 
 #[test]
@@ -370,10 +370,10 @@ fn trail_uses_recent_segments_with_correct_midpoint_length_and_angle()
     };
     let output = render(&module, &mut data);
     assert_eq!(output.len(), 1);
-    assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().render.offset, [3.0, 2.0]);
-    assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().render.scale, [4.0, 0.5]);
+    assert_eq!(output.instances::<TestParticle>().nth(0).unwrap().render.offset, [3.0, 2.0]);
+    assert_eq!(output.instances::<TestParticle>().nth(0).unwrap().render.scale, [4.0, 0.5]);
     close(
-        output.instances::<RenderInstance>().nth(0).unwrap().render.rotation,
+        output.instances::<TestParticle>().nth(0).unwrap().render.rotation,
         std::f32::consts::FRAC_PI_2,
     );
     assert_eq!(render(&module, &mut data).len(), 1);
@@ -398,61 +398,6 @@ fn resized_particle_data_exposes_new_channels()
 }
 
 #[test]
-fn particle_shaders_validate_and_keep_the_instance_layout()
-{
-    for source in [
-        include_str!("../../../assets/shaders/texture.wgsl"),
-        include_str!("../../../assets/shaders/texture_array.wgsl"),
-        include_str!("../../../assets/shaders/mesh.wgsl"),
-    ]
-    {
-        let module = wgpu::naga::front::wgsl::parse_str(source).expect("valid WGSL");
-        wgpu::naga::valid::Validator::new(
-            wgpu::naga::valid::ValidationFlags::all(),
-            wgpu::naga::valid::Capabilities::all(),
-        )
-            .validate(&module)
-            .expect("valid shader");
-        let instance = module
-            .types
-            .iter()
-            .find(|(_, ty)| ty.name.as_deref() == Some("Dummy"))
-            .unwrap()
-            .1;
-        let wgpu::naga::TypeInner::Struct { span, ref members } = instance.inner else
-        {
-            panic!("expected struct");
-        };
-        assert_eq!(span as usize, std::mem::size_of::<RenderInstance>());
-        assert_eq!(span, 64);
-        for (name, offset) in [
-            ("rotation", std::mem::offset_of!(RenderInstance, rotation)),
-            ("depth", std::mem::offset_of!(RenderInstance, depth)),
-            ("_padding1", std::mem::offset_of!(RenderInstance, _padding)),
-            ("uv_min", std::mem::offset_of!(RenderInstance, uv_min)),
-            ("uv_max", std::mem::offset_of!(RenderInstance, uv_max)),
-        ]
-        {
-            let member = members
-                .iter()
-                .find(|member| member.name.as_deref() == Some(name))
-                .unwrap();
-            assert_eq!(member.offset as usize, offset);
-            if name == "rotation"
-            {
-                assert!(matches!(
-                    module.types[member.ty].inner,
-                    wgpu::naga::TypeInner::Scalar(wgpu::naga::Scalar {
-                        kind: wgpu::naga::ScalarKind::Float,
-                        width: 4,
-                    })
-                ));
-            }
-        }
-    }
-}
-
-#[test]
 fn extracted_objects_keep_material_geometry_and_sorting_when_submitted()
 {
     use crate::backend::{PhaseId, RenderPhase, SortPolicy};
@@ -463,9 +408,9 @@ fn extracted_objects_keep_material_geometry_and_sorting_when_submitted()
     first.sort_key.depth = 2.0;
     let second = test_object();
     let mut output = render(&RenderGeometry { object: first.clone(), encode: test_encode }, &mut data);
-    output.instances_mut::<RenderInstance>().nth(0).unwrap().object.sort_key.depth = 5.0;
-    output.instances_mut::<RenderInstance>().nth(1).unwrap().object = second.clone();
-    let binding = crate::backend::standard::Slots::default().instance_binding();
+    output.instances_mut::<TestParticle>().nth(0).unwrap().object.sort_key.depth = 5.0;
+    output.instances_mut::<TestParticle>().nth(1).unwrap().object = second.clone();
+    let binding = crate::backend::InstanceBinding::Storage { group: 0, binding: 0 };
     let mut phase = RenderPhase::new(PhaseId::TRANSPARENT, SortPolicy::PreserveOrder);
     output.submit(&mut phase).unwrap();
     let objects = phase.objects();
@@ -480,8 +425,8 @@ fn extracted_objects_keep_material_geometry_and_sorting_when_submitted()
     }
     assert_eq!(objects[0].sort_key.draw_order, 12);
     assert_eq!(objects[0].sort_key.depth, 5.0);
-    assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().object.sort_key.depth, 5.0);
-    assert_eq!(output.instances::<RenderInstance>().nth(0).unwrap().render.offset, [1.0, 2.0]);
+    assert_eq!(output.instances::<TestParticle>().nth(0).unwrap().object.sort_key.depth, 5.0);
+    assert_eq!(output.instances::<TestParticle>().nth(0).unwrap().render.offset, [1.0, 2.0]);
 }
 
 #[test]
@@ -561,7 +506,7 @@ fn builtin_extractors_encode_custom_gpu_data_without_the_standard_layout()
     };
     let output = render(&geometry, &mut data);
     assert_eq!(output.instances::<Compact>().next().unwrap().render.values, [12.0, 0.75]);
-    assert_eq!(output.instances::<RenderInstance>().count(), 0);
+    assert_eq!(output.instances::<TestParticle>().count(), 0);
 
     let animation = RenderAnimatedSprite {
         object: test_object(), layers: 4..8,

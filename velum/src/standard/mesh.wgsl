@@ -3,16 +3,13 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-struct Dummy {
+struct MeshInstance {
     color: vec4f,
     offset: vec2f,
     scale: vec2f,
-    layer: u32,
     rotation: f32,
     depth: f32,
-    _padding1: u32,
-    uv_min: vec2f,
-    uv_max: vec2f,
+    _padding: vec2u,
 }
 
 struct Vertex {
@@ -31,7 +28,7 @@ struct VsOuput {
 }
 
 @group(0) @binding(0)
-var<storage, read> dummies: array<Dummy>;
+var<storage, read> dummies: array<MeshInstance>;
 
 @group(1) @binding(0)
 var<uniform> cam: UniCamera;

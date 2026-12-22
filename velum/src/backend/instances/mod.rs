@@ -3,12 +3,11 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-//! Instances CPU, streams GPU et cache de préparation.
+//! Instances CPU, streams GPU et préparation.
 //!
 //! Les traits décrivent les données applicatives à convertir pour le GPU. Les
-//! streams utilisés par les objets de rendu sont distincts du cache historique
-//! utilisé par les anciens helpers de sprites. Garder les ressources référencées
-//! vivantes jusqu’à la clôture de la frame.
+//! streams utilisés par les objets de rendu conservent leurs allocations jusqu’à
+//! la soumission des commandes qui les référencent.
 
 mod gpu;
 mod uploader;
@@ -19,87 +18,10 @@ pub use source::ResolvedInstanceSource;
 pub use gpu::{
     GpuInstance, InstanceBinding, InstanceSource, InstanceStream, ObjectInstance, submit,
     prepare_batch, submit_batch, submit_with, prepare_with, submit_prepared, PreparedInstances, upload,
+    try_prepare_batch_iter, try_prepare_with_iter, prepare_batch_iter, prepare_with_iter,
 };
 pub use uploader::{InstanceUploader, upload_from};
-
-pub(crate) mod cache;
-
-pub use cache::memory_stats;
-pub(crate) use cache::{reset_frame, submitted};
-
-#[derive(Debug)]
-pub enum InstanceError
-{
-    Allocation(crate::backend::buffer::AllocError),
-    Binding(crate::backend::buffer::BindingError),
-    Resources(crate::backend::RenderError),
-    InvalidRange,
-    BatchTooLarge,
-    InstanceCountMismatch,
-    TextureKindMismatch,
-    DeviceMismatch,
-    MissingAtlasRegion,
-    InvalidTextureLayer,
-    MissingMesh,
-}
-impl std::fmt::Display for InstanceError
-{
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result
-    {
-        match self
-        {
-            Self::Allocation(e) => write!(f, "Instance allocation failed: {e}"),
-            Self::Resources(e)  => write!(f, "Instance resources failed: {e}"),
-            Self::Binding(e)    => write!(f, "Instance binding failed: {e}"),
-            Self::InvalidRange  => f.write_str("Instance range out of bounds"),
-            Self::BatchTooLarge => f.write_str("Instance batch exceeds slot capacity"),
-            Self::InstanceCountMismatch =>
-            {
-                f.write_str("Instance iterator length does not match the range")
-            }
-            Self::DeviceMismatch      => f.write_str("Texture belongs to a different device"),
-            Self::TextureKindMismatch => f.write_str("Texture does not match sprite kind"),
-            Self::MissingAtlasRegion  => f.write_str("Unknown atlas region"),
-            Self::InvalidTextureLayer => f.write_str("Invalid texture array layer"),
-            Self::MissingMesh         => f.write_str("Unknown mesh"),
-        }
-    }
-}
-impl std::error::Error for InstanceError
-{
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)>
-    {
-        match self
-        {
-            Self::Allocation(e) => Some(e),
-            Self::Binding(e)    => Some(e),
-            Self::Resources(e)  => Some(e),
-            _                   => None,
-        }
-    }
-}
-impl From<crate::backend::buffer::AllocError> for InstanceError
-{
-    fn from(e: crate::backend::buffer::AllocError) -> Self
-    {
-        Self::Allocation(e)
-    }
-}
-impl From<crate::backend::buffer::BindingError> for InstanceError
-{
-    fn from(e: crate::backend::buffer::BindingError) -> Self
-    {
-        Self::Binding(e)
-    }
-}
-
-impl From<crate::backend::RenderError> for InstanceError
-{
-    fn from(error: crate::backend::RenderError) -> Self
-    {
-        Self::Resources(error)
-    }
-}
+pub use resolved::{resolve, Resolved};
 
 use new_collection::{Arena, Id};
 use std::{

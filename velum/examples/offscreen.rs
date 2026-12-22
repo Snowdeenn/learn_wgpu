@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-//! cargo run --example offscreen -- /tmp/velum-offscreen.png
+//! cargo run -p velum --example offscreen --features standard -- /tmp/velum-offscreen.png
 //! Runs three images: blur enabled, bypassed, then resized and enabled again.
+use velum::standard;
 use std::sync::Arc;
 use velum::{
     EffectSource, RenderData, SceneRenderer,
@@ -13,7 +14,6 @@ use velum::{
         object::{self, RenderPhase},
         pass::{self, RenderSequence},
         renderer::OffscreenFrame,
-        standard,
         target::{self, RenderTargetDescriptor, TargetSize},
         text,
     },
@@ -37,24 +37,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
     let format     = wgpu::TextureFormat::Rgba8UnormSrgb;
     let text_system = text::TextSystem::new(gpu, format);
     let text_batch = text::create_batch(&text_system)?;
-    let slots = standard::Slots
-    {
-        instances: (3, 7),
-        camera:    (0, 5),
-        texture:   (1, 9),
-        sampler:   (1, 10),
-        vertices:  0,
-    };
-    let template = standard::try_context(
-        gpu,
-        format,
-        slots,
-        None,
-        Some(wgpu::BlendState::ALPHA_BLENDING),
-        None,
-    )?;
+    let template = standard::mesh::create_pipeline(gpu, format, Some(wgpu::BlendState::ALPHA_BLENDING), None)?;
     let material = velum::try_material! { context: template, bindings: [] }?;
-    let cameras  = standard::Cameras::new(gpu, slots.camera)?;
+    let cameras  = standard::Cameras::new(gpu, standard::Slots::CAMERA)?;
     let allocator = velum::backend::buffer::BufferAllocator::new(gpu);
     let geometry = Arc::new(velum::backend::geometry::from_mesh(&allocator, &velum::geometry::create_rect_vertices().0)?);
     let particles = particle::create_effect(
@@ -193,13 +178,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         let panel = [ParticleRenderInstance
         {
             object: velum::backend::RenderObject::new(geometry.clone(), material.clone()),
-            render: OffscreenInstance(standard::RenderInstance
+            render: standard::mesh::MeshInstance
             {
                 color:  [0.15, 0.65, 1., 0.85],
                 offset: [160., 88.],
                 scale:  [100., 5.],
                 ..bytemuck::Zeroable::zeroed()
-            }),
+            },
         }];
         let allocator = velum::backend::buffer::BufferAllocator::new(material.context());
         let mut instance_uploader = velum::backend::instances::InstanceUploader::<
@@ -285,19 +270,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
     Ok(())
 }
 
-#[repr(transparent)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct OffscreenInstance(standard::RenderInstance);
-impl velum::backend::instances::Instance for OffscreenInstance {}
-impl velum::backend::GpuInstance for OffscreenInstance {
-    fn binding() -> velum::backend::InstanceBinding {
-        velum::backend::InstanceBinding::Storage { group: 3, binding: 7 }
-    }
-}
-fn encode_particle(sample: ParticleSample) -> OffscreenInstance {
-    OffscreenInstance(standard::RenderInstance {
+fn encode_particle(sample: ParticleSample) -> standard::mesh::MeshInstance {
+    standard::mesh::MeshInstance {
         color: sample.color, offset: sample.position, scale: sample.scale,
-        rotation: sample.rotation, layer: sample.layer, depth: 0.0,
-        _padding: 0, uv_min: [0.0; 2], uv_max: [1.0; 2],
-    })
+        rotation: sample.rotation, depth: 0.0, _padding: [0; 2],
+    }
 }

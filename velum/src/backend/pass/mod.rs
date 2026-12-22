@@ -166,7 +166,6 @@ pub enum PassError
     Schedule(crate::api::scene_renderer::ScheduleError),
     Effect(EffectError),
     Draw(RenderError),
-    Instances(crate::backend::instances::InstanceError),
     InvalidDepthTarget(RenderTarget),
     InvalidColorTarget(RenderTarget),
     MissingPipeline,
@@ -185,7 +184,6 @@ impl std::fmt::Display for PassError
             Self::Schedule(error)        => error.fmt(f),
             Self::Effect(error)          => error.fmt(f),
             Self::Draw(error)            => error.fmt(f),
-            Self::Instances(error)       => error.fmt(f),
             Self::InvalidDepthTarget(id) => write!(f, "Invalid or mismatched depth target: {id:?}"),
             Self::InvalidColorTarget(id) =>
             {
@@ -217,7 +215,6 @@ impl std::error::Error for PassError
             Self::Schedule(error)  => Some(error),
             Self::Effect(error)    => Some(error),
             Self::Draw(error)      => Some(error),
-            Self::Instances(error) => Some(error),
             Self::Data(error)      => Some(error),
             Self::Text(error)      => Some(error),
             _                      => None,
@@ -259,13 +256,5 @@ impl PassContext
             *depth = Some(target.into());
         }
         self
-    }
-}
-
-impl From<crate::backend::instances::InstanceError> for PassError
-{
-    fn from(error: crate::backend::instances::InstanceError) -> Self
-    {
-        Self::Instances(error)
     }
 }

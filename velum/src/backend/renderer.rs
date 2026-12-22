@@ -347,7 +347,6 @@ impl Drop for FrameCleanup
             super::report::abandoned();
         }
         super::gpu_profiler::abandon();
-        super::instances::reset_frame();
         super::text::reset_frame();
         //super::discard();
     }
@@ -395,7 +394,6 @@ impl OffscreenFrame
     {
         super::gpu_profiler::resolve(&mut self.encoder);
         submit(self.encoder.finish());
-        super::instances::submitted();
         super::text::submitted();
         super::report::submitted();
         super::report::snapshot()
@@ -503,7 +501,6 @@ impl<'a> Frame<'a>
             })
             .and_then(Result::ok);
 
-        super::instances::submitted();
         super::text::submitted();
         super::report::submitted();
 

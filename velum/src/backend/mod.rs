@@ -45,7 +45,6 @@ mod render;
 pub mod shader;
 pub mod sort;
 pub mod sprite;
-pub mod standard;
 pub mod text;
 
 
@@ -71,7 +70,10 @@ pub use shader::{Shader};
     unused_imports,
     reason = "Reexport de l'API du moteur, non utilise par la scene actuelle."
 )]
-pub use sprite::{RenderInstance, Sprite, SpriteInstance, batch, draw, draw_all};
+pub use sprite::{
+    Sprite, SpriteInstance, batch,
+    submit_sprites, submit_sprite_batch, submit_sprite_batches,
+};
 pub use texture::{sprite_texture, sprite_array, sprite_atlas};
 
 #[macro_export]

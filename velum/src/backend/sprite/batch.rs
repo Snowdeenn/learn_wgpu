@@ -13,7 +13,7 @@ pub struct Batch
     pub range:    std::ops::Range<u32>,
 }
 
-pub fn batch<T: SpriteInstance>(instances: &mut [T], instance_range: std::ops::Range<u32>) -> Vec<Batch>
+pub fn batch<T: SpriteInstance>(instances: &[T], instance_range: std::ops::Range<u32>) -> Vec<Batch>
 {
     let mut batches = Vec::new();
     batch_into(instances, instance_range, &mut batches);
@@ -49,8 +49,7 @@ pub fn batch_into<T: SpriteInstance>(instances: &[T], instance_range: std::ops::
             });
     }
 }
-
-fn sort_key<T: SpriteInstance>(inst: &T) -> (TextureAsset, u32, u32)
+pub(super) fn sort_key<T: SpriteInstance>(inst: &T) -> (TextureAsset, u32, u32)
 {
     match inst.sprite()
     {

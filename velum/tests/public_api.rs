@@ -10,7 +10,7 @@ use velum::{RenderData, Scene, SceneError, Velum, scene_renderer};
 fn draw_sort_metadata_supports_default_depth_and_custom_order()
 {
     use velum::backend::{
-        DrawSortKey, RenderInstance,
+        DrawSortKey,
         instances::Instance,
         InstanceSource, ObjectInstance, Geometry, Material, InstanceBinding,
     };
@@ -20,8 +20,8 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order()
     {
     }
     impl InstanceSource for DefaultObject {
-        type Gpu = RenderInstance;
-        fn binding() -> InstanceBinding { velum::backend::standard::Slots::default().instance_binding() }
+        type Gpu = [f32; 4];
+        fn binding() -> InstanceBinding { InstanceBinding::Storage { group: 3, binding: 7 } }
         fn gpu_data(&self) -> Self::Gpu { bytemuck::Zeroable::zeroed() }
     }
     impl ObjectInstance for DefaultObject
@@ -42,8 +42,8 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order()
     {
     }
     impl InstanceSource for OrderedObject {
-        type Gpu = RenderInstance;
-        fn binding() -> InstanceBinding { velum::backend::standard::Slots::default().instance_binding() }
+        type Gpu = [f32; 4];
+        fn binding() -> InstanceBinding { InstanceBinding::Storage { group: 3, binding: 7 } }
         fn gpu_data(&self) -> Self::Gpu { panic!("Custom keys bypass GPU conversion") }
     }
     impl ObjectInstance for OrderedObject

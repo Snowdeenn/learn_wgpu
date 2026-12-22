@@ -5,14 +5,17 @@
 
 //! Sprites, instances et regroupement des commandes de dessin.
 //!
-//! Les helpers dessinent avec un pipeline compatible déjà lié dans la passe.
+//! Les helpers préparent des objets de rendu à soumettre dans une phase.
 //! Les instances conservent leurs textures propriétaires. Les binding sets et
 //! schémas de groupes assemblent les vues et samplers lors de la préparation.
 
 mod batch;
-mod draw;
 mod instance;
+mod resolve;
+mod prepare;
 
 pub use batch::*;
-pub use draw::*;
 pub use instance::*;
+pub use prepare::{prepare_sprites, prepare_sprite_batch, prepare_sprite_batches};
+
+pub use resolve::{ResolvedSprite, resolve_sprite};

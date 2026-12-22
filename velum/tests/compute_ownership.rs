@@ -1,3 +1,5 @@
+#[cfg(feature = "standard")]
+use velum::standard;
 use velum::backend::{
     bindings::BindingSchema,
     context,
@@ -53,7 +55,6 @@ fn builders_and_standard_helpers_use_only_the_supplied_context() {
         bind_group::{BindGroupBuilder, BindGroupLayoutBuilder},
         buffer,
         sampler::SamplerBuilder,
-        standard,
         texture::TextureBuilder,
     };
     let (device, queue) = wgpu::Device::noop(&Default::default());
@@ -91,21 +92,23 @@ fn builders_and_standard_helpers_use_only_the_supplied_context() {
         .with_fragment_shader(&module)
         .with_fragment_entry_point("fs_main")
         .build(&gpu);
-    let cameras = standard::Cameras::new(&gpu, (1, 0)).unwrap();
-    for kind in [None, Some(false), Some(true)] {
-        let pipeline = standard::try_context(
-            &gpu,
-            wgpu::TextureFormat::Rgba8Unorm,
-            standard::Slots::default(),
-            kind,
-            None,
-            None,
-        )
-        .unwrap();
-        assert!(pipeline.context().same_device(&gpu));
+    #[cfg(feature = "standard")]
+    {
+        let cameras = standard::Cameras::new(&gpu, (1, 0)).unwrap();
+        for kind in [None, Some(false), Some(true)]
+        {
+            let pipeline = (match kind
+            {
+                None        => standard::mesh::create_pipeline,
+                Some(false) => standard::sprite::create_pipeline,
+                Some(true)  => standard::sprite_array::create_pipeline
+            })(&gpu, wgpu::TextureFormat::Rgba8Unorm, None, None)
+                .unwrap();
+            assert!(pipeline.context().same_device(&gpu));
+        }
+        drop(gpu);
+        cameras
+            .update(&velum::camera::Camera2D::new(), [64, 64], 1.0)
+            .unwrap();
     }
-    drop(gpu);
-    cameras
-        .update(&velum::camera::Camera2D::new(), [64, 64], 1.0)
-        .unwrap();
 }
