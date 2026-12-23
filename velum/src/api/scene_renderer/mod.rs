@@ -238,6 +238,8 @@ impl SceneRenderer
         data: &mut RenderData,
     ) -> Result<(), PassError>
     {
+        #[cfg(feature = "profiling")]
+        let _profiling = crate::profiling::enter_encoder_context(encoder);
         self
             .prepare_effects()
             .map_err(|error|

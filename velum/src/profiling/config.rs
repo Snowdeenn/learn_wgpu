@@ -21,4 +21,8 @@ impl ProfilingConfig
         gpu:     true,
         metrics: true,
     };
+    pub const fn is_disabled(&self) -> bool
+    {
+        !self.cpu && !self.gpu && !self.metrics
+    }
 }

@@ -4,6 +4,11 @@
 // See the LICENSE file for details.
 
 use super::{RenderError, RenderResult, context::Context, pass::{ComputePass, RenderPass}};
+#[cfg(feature = "profiling")]
+use crate::profiling::{
+    EncoderId, EncoderProfiling, ProfilingContext, create_encoder_profiling,
+    create_standalone_encoder_profiling,
+};
 pub mod retention;
 use retention::FrameRetention;
 pub struct CommandEncoder
@@ -11,11 +16,51 @@ pub struct CommandEncoder
     encoder:   wgpu::CommandEncoder,
     retention: FrameRetention,
     context:   Context,
+    #[cfg(feature = "profiling")]
+    profiling: Option<EncoderProfiling>,
 }
 
 impl CommandEncoder
 {
     pub fn new(context: &Context, label: Option<&'static str>) -> Self
+    {
+        #[cfg(feature = "profiling")]
+        let profiling = create_standalone_encoder_profiling(context)
+            .unwrap_or_else(|error|
+            {
+                super::report::diagnostic("profiling", format!("Encoder profiling could not start: {error:?}"));
+                None
+            });
+
+        Self::create(
+            context,
+            label,
+            #[cfg(feature = "profiling")]
+            profiling,
+        )
+    }
+
+    pub(super) fn new_for_frame(
+        context: &Context,
+        label: Option<&'static str>,
+        #[cfg(feature = "profiling")]
+        profiling_context: Option<ProfilingContext>,
+    ) -> Self
+    {
+        Self::create(
+            context,
+            label,
+            #[cfg(feature = "profiling")]
+            profiling_context.map(create_encoder_profiling),
+        )
+    }
+
+    fn create(
+        context: &Context,
+        label: Option<&'static str>,
+        #[cfg(feature = "profiling")]
+        profiling: Option<EncoderProfiling>,
+    ) -> Self
     {
         let encoder = context
             .device
@@ -27,7 +72,9 @@ impl CommandEncoder
         {
             encoder,
             retention: FrameRetention::new(),
-            context:   context.clone()
+            context:   context.clone(),
+            #[cfg(feature = "profiling")]
+            profiling,
         }
     }
     pub fn context(&self) -> &Context
@@ -38,6 +85,24 @@ impl CommandEncoder
     pub fn encoder_mut(&mut self) -> &mut wgpu::CommandEncoder
     {
         &mut self.encoder
+    }
+
+    #[cfg(feature = "profiling")]
+    pub fn profiling_context(&self) -> Option<ProfilingContext>
+    {
+        self
+            .profiling
+            .as_ref()
+            .map(EncoderProfiling::context)
+    }
+
+    #[cfg(feature = "profiling")]
+    pub fn profiling_id(&self) -> Option<EncoderId>
+    {
+        self
+            .profiling
+            .as_ref()
+            .map(EncoderProfiling::id)
     }
 
     pub fn retention_mut(&mut self) -> &mut FrameRetention
@@ -99,7 +164,7 @@ pub fn submit_all(
     encoded: impl IntoIterator<Item = CommandEncoder>,
 ) -> RenderResult<wgpu::SubmissionIndex>
 {
-    let mut commands = Vec::new();
+    let mut commands   = Vec::new();
     let mut retentions = Vec::new();
     for (index, encoder) in encoded.into_iter().enumerate()
     {

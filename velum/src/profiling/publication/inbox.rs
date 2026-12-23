@@ -43,12 +43,12 @@ pub(in crate::profiling) fn create_inbox(max_batches: usize) -> SessionInbox
 
 pub(in crate::profiling) fn close_inbox(inbox: &SessionInbox)
 {
-    inbox.state.lock().unwrap().closed = true;
+    inbox.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner).closed = true;
 }
 
 pub(super) fn enqueue_batch(inbox: &SessionInbox, batch: SessionBatch) -> EnqueueOutcome
 {
-    let mut state = inbox.state.lock().unwrap();
+    let mut state = inbox.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if state.closed
     {
         return EnqueueOutcome::Closed;
@@ -83,5 +83,5 @@ pub(super) fn enqueue_batch(inbox: &SessionInbox, batch: SessionBatch) -> Enqueu
 
 pub(in crate::profiling) fn drain_inbox(inbox: &SessionInbox) -> InboxContents
 {
-    std::mem::take(&mut inbox.state.lock().unwrap().contents)
+    std::mem::take(&mut inbox.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contents)
 }

@@ -15,14 +15,14 @@ fn sessions() -> &'static RwLock<SessionRegistry>
 pub(crate) fn register_session(id: SessionId, inbox: &Arc<SessionInbox>)
 {
     let session = sessions();
-    session.write().unwrap().insert(id, Arc::downgrade(inbox));
+    session.write().unwrap_or_else(std::sync::PoisonError::into_inner).insert(id, Arc::downgrade(inbox));
 }
 pub(crate) fn unregister_session(id: SessionId)
 {
     let session = sessions();
-    session.write().unwrap().remove(&id);
+    session.write().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&id);
 }
 pub(crate) fn resolve_session(id: SessionId) -> Option<Arc<SessionInbox>>
 {
-    sessions().read().unwrap().get(&id).and_then(Weak::upgrade)
+    sessions().read().unwrap_or_else(std::sync::PoisonError::into_inner).get(&id).and_then(Weak::upgrade)
 }

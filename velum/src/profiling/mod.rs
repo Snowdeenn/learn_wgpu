@@ -7,6 +7,8 @@ mod clock;
 mod publication;
 mod frame;
 pub mod statistics;
+#[cfg(feature = "profiling")]
+mod integration;
 #[doc(hidden)]
 pub mod registry;
 mod macros;
@@ -22,9 +24,26 @@ pub use collector::{
     ScopeInstanceId, flush_current,
 };
 pub use config::ProfilingConfig;
-pub use context::{ContextGuard, ProfilingContext, current_context, enter_context, session_context, with_context};
+pub use context::{
+    ContextGuard, ProfilingContext, current_context, enter_context, enter_optional_context,
+    session_context, with_context, with_optional_context,
+};
 pub use frame::{CollectedCpuEvent, CollectionStatus, CpuFrameProfile, CpuScopeProfile, CpuThreadProfile, FrameProfile};
 pub use identity::{FrameId, SessionId};
+#[cfg(feature = "profiling")]
+pub use identity::EncoderId;
+#[cfg(feature = "profiling")]
+pub use integration::{
+    FrameProfilingError, ProfilingConfigError, collect_profiled, complete_profiled_frame_cpu,
+    configuration, configure, disable, enable, enter_encoder_context, pending_profiled_frames,
+    take_completed_profiles, with_frame, with_offscreen_frame, with_session,
+};
+#[cfg(feature = "profiling")]
+pub(crate) use integration::{
+    ContextProfiling, EncoderProfiling, FrameProfiling, begin_profiled_frame,
+    create_context_profiling, create_encoder_profiling, create_standalone_encoder_profiling,
+    end_profiled_frame,
+};
 pub use publication::{PublicationReport, publish, publish_current};
 pub use statistics::{FrameStatistics, RenderStatistics, UploadStatistics};
 pub use session::{

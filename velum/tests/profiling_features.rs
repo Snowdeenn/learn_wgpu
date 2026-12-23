@@ -52,3 +52,451 @@ fn frame_collection_respects_config_and_available_cpu_feature() {
         assert!(profile.cpu.threads.is_empty());
     }
 }
+
+#[cfg(feature = "profiling")]
+#[test]
+fn context_profiling_can_be_configured_through_the_public_api() {
+    use velum::{
+        backend::context::Context,
+        profiling::{ProfilingConfig, configuration, configure, disable, enable},
+    };
+
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let context = Context::from_device(device, queue);
+    let shared = context.clone();
+    assert_eq!(configuration(&context).unwrap(), None);
+
+    let cpu_only = ProfilingConfig {
+        cpu: true,
+        ..ProfilingConfig::DISABLED
+    };
+    configure(&context, cpu_only).unwrap();
+    assert_eq!(configuration(&shared).unwrap(), Some(cpu_only));
+
+    enable(&shared).unwrap();
+    assert_eq!(
+        configuration(&context).unwrap(),
+        Some(ProfilingConfig::FULL)
+    );
+
+    disable(&context).unwrap();
+    assert_eq!(configuration(&shared).unwrap(), None);
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn encoders_distinguish_standalone_and_frame_contexts() {
+    use velum::{
+        backend::{context::Context, encoder::CommandEncoder, renderer::OffscreenFrame},
+        profiling::enable,
+    };
+
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let context = Context::from_device(device, queue);
+    let disabled = CommandEncoder::new(&context, None);
+    assert!(disabled.profiling_id().is_none());
+    assert!(disabled.profiling_context().is_none());
+
+    enable(&context).unwrap();
+    let standalone = CommandEncoder::new(&context, None);
+    let standalone_context = standalone.profiling_context().unwrap();
+    assert!(standalone_context.frame().is_none());
+
+    let view = profiling_test_view(&context);
+    let mut frame = OffscreenFrame::new(&context, view).unwrap();
+    let frame_context = frame.profiling_context().unwrap();
+    let encoder = frame.render_parts().0;
+    let encoder_context = encoder.profiling_context().unwrap();
+    assert_eq!(encoder_context.session(), standalone_context.session());
+    assert_eq!(encoder_context.session(), frame_context.session());
+    assert!(frame_context.frame().is_some());
+    assert_eq!(encoder_context.frame(), frame_context.frame());
+    assert!(standalone.profiling_id().is_some());
+    assert!(encoder.profiling_id().is_some());
+    assert_ne!(encoder.profiling_id(), standalone.profiling_id());
+}
+
+#[cfg(feature = "profiling")]
+fn profiling_test_view(context: &velum::backend::context::Context) -> wgpu::TextureView {
+    context
+        .device()
+        .create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+        .create_view(&Default::default())
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn nested_contexts_restore_after_masking_and_errors() {
+    use velum::{
+        backend::{context::Context, encoder::CommandEncoder, renderer::OffscreenFrame},
+        profiling::{
+            current_context, enable, enter_encoder_context, with_offscreen_frame,
+            with_optional_context, with_session,
+        },
+    };
+
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let context = Context::from_device(device, queue);
+    let disabled = CommandEncoder::new(&context, None);
+    enable(&context).unwrap();
+    let mut first = OffscreenFrame::new(&context, profiling_test_view(&context)).unwrap();
+    let mut second = OffscreenFrame::new(&context, profiling_test_view(&context)).unwrap();
+    let first_id = first.profiling_context().unwrap().frame().unwrap();
+    let second_id = second.profiling_context().unwrap().frame().unwrap();
+    assert_ne!(first_id, second_id);
+
+    with_session(&context, || {
+        let session = current_context().unwrap();
+        assert!(session.frame().is_none());
+        with_offscreen_frame(&mut first, |_| {
+            assert_eq!(current_context().unwrap().frame(), Some(first_id));
+            let result = with_offscreen_frame(&mut second, |frame| {
+                assert_eq!(current_context().unwrap().frame(), Some(second_id));
+                let encoder = frame.render_parts().0;
+                with_optional_context(None, || {
+                    assert!(current_context().is_none());
+                    let _guard = enter_encoder_context(encoder);
+                    assert_eq!(current_context().unwrap().frame(), Some(second_id));
+                });
+                {
+                    let _guard = enter_encoder_context(&disabled);
+                    assert!(current_context().is_none());
+                }
+                assert_eq!(current_context().unwrap().frame(), Some(second_id));
+                Err::<(), _>("test error")
+            });
+            assert_eq!(result, Err("test error"));
+            assert_eq!(current_context().unwrap().frame(), Some(first_id));
+        });
+        let restored = current_context().unwrap();
+        assert_eq!(restored.session(), session.session());
+        assert!(restored.frame().is_none());
+    });
+    assert!(current_context().is_none());
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn worker_only_inherits_a_context_when_explicitly_entered() {
+    use velum::{
+        backend::{context::Context, renderer::OffscreenFrame},
+        profiling::{current_context, enable, with_context, with_offscreen_frame},
+    };
+
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let context = Context::from_device(device, queue);
+    enable(&context).unwrap();
+    let mut frame = OffscreenFrame::new(&context, profiling_test_view(&context)).unwrap();
+    with_offscreen_frame(&mut frame, |_| {
+        let active = current_context().unwrap();
+        std::thread::spawn(move || {
+            assert!(current_context().is_none());
+            with_context(active, || {
+                let worker = current_context().unwrap();
+                assert_eq!(worker.session(), active.session());
+                assert_eq!(worker.frame(), active.frame());
+            });
+            assert!(current_context().is_none());
+        })
+        .join()
+        .unwrap();
+        assert_eq!(current_context().unwrap().frame(), active.frame());
+    });
+    assert!(current_context().is_none());
+}
+
+#[cfg(all(feature = "profiling", panic = "unwind"))]
+#[test]
+fn session_context_is_restored_after_a_frame_callback_panics() {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use velum::{
+        backend::{context::Context, renderer::OffscreenFrame},
+        profiling::{current_context, enable, with_offscreen_frame, with_session},
+    };
+
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let context = Context::from_device(device, queue);
+    enable(&context).unwrap();
+    let mut frame = OffscreenFrame::new(&context, profiling_test_view(&context)).unwrap();
+    with_session(&context, || {
+        let session = current_context().unwrap().session();
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            with_offscreen_frame(&mut frame, |_| {
+                assert!(current_context().unwrap().frame().is_some());
+                panic!("test unwind");
+            });
+        }));
+        assert!(result.is_err());
+        let restored = current_context().unwrap();
+        assert_eq!(restored.session(), session);
+        assert_eq!(restored.frame(), None);
+    });
+    assert!(current_context().is_none());
+}
+
+#[cfg(feature = "profiling-cpu")]
+#[test]
+fn scopes_from_nested_offscreen_frames_do_not_share_a_cpu_parent() {
+    use velum::{
+        backend::{context::Context, renderer::OffscreenFrame},
+        profiling::{EventKind, enable, flush_current, with_offscreen_frame},
+    };
+
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let context = Context::from_device(device, queue);
+    enable(&context).unwrap();
+    let mut first = OffscreenFrame::new(&context, profiling_test_view(&context)).unwrap();
+    let mut second = OffscreenFrame::new(&context, profiling_test_view(&context)).unwrap();
+    with_offscreen_frame(&mut first, |_| {
+        let _outer = velum::profile_scope!("outer frame");
+        with_offscreen_frame(&mut second, |_| {
+            let _inner = velum::profile_scope!("nested frame");
+        });
+        drop(velum::profile_scope!("outer frame child"));
+    });
+
+    let batch = flush_current().unwrap();
+    let [inner, child, outer] = batch.events() else {
+        panic!("expected three scope events");
+    };
+    assert_eq!(
+        inner.context.frame(),
+        second.profiling_context().unwrap().frame()
+    );
+    assert_eq!(
+        outer.context.frame(),
+        first.profiling_context().unwrap().frame()
+    );
+    assert_eq!(child.context.frame(), outer.context.frame());
+    let EventKind::CpuScope(inner) = &inner.kind;
+    let EventKind::CpuScope(child) = &child.kind;
+    let EventKind::CpuScope(outer) = &outer.kind;
+    assert_eq!(inner.parent, None);
+    assert_eq!(outer.parent, None);
+    assert_eq!(child.parent, Some(outer.instance));
+}
+
+#[cfg(all(feature = "profiling", target_os = "windows"))]
+#[test]
+#[ignore = "Requires a windowing session and a GPU surface"]
+#[allow(
+    deprecated,
+    reason = "The smoke test creates one window without running an event loop."
+)]
+fn window_frame_activates_and_restores_its_context() {
+    use std::sync::Arc;
+    use velum::{
+        backend::{renderer::Renderer, report::FrameOutcome},
+        profiling::{
+            complete_profiled_frame_cpu, current_context, enable, take_completed_profiles,
+            with_frame, with_session,
+        },
+    };
+    use winit::{
+        event_loop::EventLoop, platform::windows::EventLoopBuilderExtWindows, window::Window,
+    };
+
+    let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
+    let window = Arc::new(
+        event_loop
+            .create_window(Window::default_attributes().with_visible(false))
+            .unwrap(),
+    );
+    let renderer = Renderer::new(window.clone(), &Default::default()).unwrap();
+    enable(renderer.context()).unwrap();
+    let mut frame = renderer
+        .begin_frame(&window)
+        .unwrap()
+        .expect("window surface frame");
+    let expected = frame.profiling_context().unwrap();
+    with_session(renderer.context(), || {
+        assert_eq!(current_context().unwrap().frame(), None);
+        with_frame(&mut frame, |_| {
+            let active = current_context().unwrap();
+            assert_eq!(active.session(), expected.session());
+            assert_eq!(active.frame(), expected.frame());
+        });
+        assert_eq!(current_context().unwrap().frame(), None);
+    });
+    assert!(current_context().is_none());
+    frame.finish(false);
+    if cfg!(feature = "profiling-cpu") {
+        complete_profiled_frame_cpu(renderer.context(), expected.frame().unwrap()).unwrap();
+    }
+    let profiles = take_completed_profiles(renderer.context()).unwrap();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].frame, expected.frame().unwrap());
+    assert_eq!(profiles[0].outcome, FrameOutcome::Submitted);
+}
+
+#[cfg(feature = "profiling-cpu")]
+#[test]
+fn submitted_and_abandoned_frames_keep_their_own_outcome_and_wait_for_cpu_producers() {
+    use velum::{
+        backend::{context::Context, renderer::OffscreenFrame, report::FrameOutcome},
+        profiling::{
+            CollectionStatus, collect_profiled, complete_profiled_frame_cpu, enable,
+            pending_profiled_frames, publish_current, take_completed_profiles, with_context,
+            with_offscreen_frame,
+        },
+    };
+
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let gpu = Context::from_device(device, queue);
+    enable(&gpu).unwrap();
+    let mut abandoned = OffscreenFrame::new(&gpu, profiling_test_view(&gpu)).unwrap();
+    let mut submitted = OffscreenFrame::new(&gpu, profiling_test_view(&gpu)).unwrap();
+    let a = abandoned.profiling_context().unwrap();
+    let b = submitted.profiling_context().unwrap();
+    let a_id = a.frame().unwrap();
+    let b_id = b.frame().unwrap();
+    with_offscreen_frame(&mut abandoned, |_| drop(velum::profile_scope!("abandoned")));
+    with_offscreen_frame(&mut submitted, |_| drop(velum::profile_scope!("submitted")));
+    submitted.finish();
+    assert_eq!(pending_profiled_frames(&gpu).unwrap(), [b_id]);
+    drop(abandoned);
+    let pending = pending_profiled_frames(&gpu).unwrap();
+    assert_eq!(pending.len(), 2);
+    assert!(pending.contains(&a_id) && pending.contains(&b_id));
+    assert!(take_completed_profiles(&gpu).unwrap().is_empty());
+    assert_eq!(collect_profiled(&gpu).unwrap().frame_events, 2);
+    assert_eq!(collect_profiled(&gpu).unwrap().frame_events, 0);
+    assert!(take_completed_profiles(&gpu).unwrap().is_empty());
+
+    std::thread::spawn(move || {
+        with_context(b, || drop(velum::profile_scope!("worker")));
+        assert_eq!(publish_current().unwrap().published_events, 1);
+    })
+    .join()
+    .unwrap();
+    assert_eq!(
+        complete_profiled_frame_cpu(&gpu, b_id)
+            .unwrap()
+            .frame_events,
+        1
+    );
+    complete_profiled_frame_cpu(&gpu, a_id).unwrap();
+    assert!(complete_profiled_frame_cpu(&gpu, b_id).is_err());
+    assert!(pending_profiled_frames(&gpu).unwrap().is_empty());
+
+    let profiles = take_completed_profiles(&gpu).unwrap();
+    let [submitted, abandoned] = profiles.as_slice() else {
+        panic!("expected exactly two finalized profiles");
+    };
+    assert_eq!(
+        (submitted.frame, submitted.outcome),
+        (b_id, FrameOutcome::Submitted)
+    );
+    assert_eq!(
+        (abandoned.frame, abandoned.outcome),
+        (a_id, FrameOutcome::Abandoned)
+    );
+    assert_eq!(submitted.cpu.status, CollectionStatus::Complete);
+    assert_eq!(submitted.cpu.threads.len(), 2);
+    assert_eq!(abandoned.cpu.threads[0].scopes.len(), 1);
+    assert!(take_completed_profiles(&gpu).unwrap().is_empty());
+    with_context(b, || drop(velum::profile_scope!("late")));
+    publish_current().unwrap();
+    assert_eq!(collect_profiled(&gpu).unwrap().late_events, 1);
+    assert!(pending_profiled_frames(&gpu).unwrap().is_empty());
+}
+
+#[cfg(feature = "profiling-cpu")]
+#[test]
+fn failed_render_keeps_closed_scopes_and_a_recoverable_abandoned_frame() {
+    use velum::{
+        backend::{context::Context, pass, renderer::OffscreenFrame, report::FrameOutcome},
+        profiling::{
+            complete_profiled_frame_cpu, enable, pending_profiled_frames, take_completed_profiles,
+        },
+    };
+
+    velum::define_render_operation! {
+        Fail {}
+        execute(_this, _pass, _data) {
+            let _guard = velum::profile_scope!("failing operation");
+            Err(pass::PassError::MissingInstances)
+        }
+    }
+
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let gpu = Context::from_device(device, queue);
+    enable(&gpu).unwrap();
+    let mut renderer = velum::SceneRenderer::new();
+    renderer.add_pass(pass::render(
+        Some("failing pass"),
+        pass::PassTarget::Surface,
+        wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+        FailOperation {},
+        true,
+    ));
+    {
+        let mut frame = OffscreenFrame::new(&gpu, profiling_test_view(&gpu)).unwrap();
+        assert!(
+            frame
+                .execute(&mut renderer, &mut velum::RenderData::new())
+                .is_err()
+        );
+    }
+    let pending = pending_profiled_frames(&gpu).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(
+        complete_profiled_frame_cpu(&gpu, pending[0])
+            .unwrap()
+            .frame_events,
+        1
+    );
+    let profiles = take_completed_profiles(&gpu).unwrap();
+    assert_eq!(profiles[0].outcome, FrameOutcome::Abandoned);
+    assert_eq!(profiles[0].cpu.threads[0].scopes.len(), 1);
+}
+
+#[cfg(all(feature = "profiling", panic = "unwind"))]
+#[test]
+fn drop_during_unwind_finalizes_cpu_disabled_frames_once() {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use velum::{
+        backend::{context::Context, renderer::OffscreenFrame, report::FrameOutcome},
+        profiling::{
+            CollectionStatus, ProfilingConfig, configure, pending_profiled_frames,
+            take_completed_profiles,
+        },
+    };
+
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let gpu = Context::from_device(device, queue);
+    configure(
+        &gpu,
+        ProfilingConfig {
+            metrics: true,
+            ..ProfilingConfig::DISABLED
+        },
+    )
+    .unwrap();
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let _frame = OffscreenFrame::new(&gpu, profiling_test_view(&gpu)).unwrap();
+        panic!("render unwind");
+    }));
+    assert_eq!(
+        result.unwrap_err().downcast_ref::<&str>(),
+        Some(&"render unwind")
+    );
+    let profiles = take_completed_profiles(&gpu).unwrap();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].cpu.status, CollectionStatus::Disabled);
+    assert_eq!(profiles[0].outcome, FrameOutcome::Abandoned);
+    assert!(pending_profiled_frames(&gpu).unwrap().is_empty());
+}

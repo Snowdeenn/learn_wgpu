@@ -26,9 +26,14 @@ pub fn has_context() -> bool
 #[inline]
 pub fn enter_context(context: ProfilingContext,) -> ContextGuard
 {
+    enter_optional_context(Some(context))
+}
+#[inline]
+pub fn enter_optional_context(context: Option<ProfilingContext>,) -> ContextGuard
+{
     let previous = CURRENT_CONTEXT.with(|current|
         {
-            current.replace(Some(context))
+            current.replace(context)
         });
 
     ContextGuard
@@ -41,6 +46,12 @@ pub fn enter_context(context: ProfilingContext,) -> ContextGuard
 pub fn with_context<R>(context: ProfilingContext, f: impl FnOnce() -> R,) -> R
 {
     let _guard = enter_context(context);
+    f()
+}
+#[inline]
+pub fn with_optional_context<R>(context: Option<ProfilingContext>, f: impl FnOnce() -> R,) -> R
+{
+    let _guard = enter_optional_context(context);
     f()
 }
 #[inline]

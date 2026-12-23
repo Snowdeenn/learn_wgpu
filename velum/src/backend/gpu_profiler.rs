@@ -97,7 +97,7 @@ impl ThreadProfilers
     {
         static STATES: OnceLock<Mutex<std::collections::HashMap<std::thread::ThreadId, Profiler>>> =
             OnceLock::new();
-        let mut states = STATES.get_or_init(Mutex::default).lock().unwrap();
+        let mut states = STATES.get_or_init(Mutex::default).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         visit(states.entry(std::thread::current().id()).or_default())
     }
     #[cfg(test)]

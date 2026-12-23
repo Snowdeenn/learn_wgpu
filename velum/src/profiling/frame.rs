@@ -58,6 +58,7 @@ pub struct FrameProfile
 {
     pub session: SessionId,
     pub frame:   FrameId,
+    pub outcome: crate::backend::report::FrameOutcome,
     pub cpu:     CpuFrameProfile,
 }
 

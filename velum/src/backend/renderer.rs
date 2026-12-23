@@ -17,9 +17,10 @@ use std::sync::Arc;
 
 use winit::window::Window;
 
-use super::pass::RenderPassBuilder;
-
 use super::context::{self, Context};
+
+#[cfg(feature = "profiling")]
+use crate::profiling::{FrameProfiling, ProfilingContext, begin_profiled_frame, end_profiled_frame};
 
 #[derive(Debug)]
 pub enum RendererInitError
@@ -316,25 +317,74 @@ impl Renderer
 
         super::report::begin();
         super::report::begin_gpu(&self.context);
+
+        let cleanup = FrameCleanup::new(
+            #[cfg(feature = "profiling")]
+            &self.context,
+        );
+
         Ok(Some(Frame
                 {
                     context: &self.context,
                     window,
                     texture_surface: frame,
                     view,
-                    encoder:  CommandEncoder::new(&self.context, Some("Velum frame encoder")),
-                    _cleanup: FrameCleanup::new(),
+                    encoder: CommandEncoder::new_for_frame(
+                        &self.context,
+                        Some("Velum frame encoder"),
+                        #[cfg(feature = "profiling")]
+                        cleanup.profiling_context(),
+                    ),
+                    _cleanup: cleanup,
                 }))
     }
 }
 
 /// Runs after the frame's encoder is discarded or submitted.
-struct FrameCleanup;
+struct FrameCleanup
+{
+    #[cfg(feature = "profiling")]
+    context: Context,
+    #[cfg(feature = "profiling")]
+    profiling: Option<FrameProfiling>,
+}
 impl FrameCleanup
 {
-    fn new() -> Self
+    fn new(#[cfg(feature = "profiling")] context: &Context) -> Self
     {
+        #[cfg(feature = "profiling")]
+        let profiling = begin_profiled_frame(context).unwrap_or_else(|error|
+        {
+            super::report::diagnostic("profiling", format!("Frame profiling could not start: {error:?}"));
+            None
+        });
+
         Self
+        {
+            #[cfg(feature = "profiling")]
+            context: context.clone(),
+            #[cfg(feature = "profiling")]
+            profiling,
+        }
+    }
+    #[cfg(feature = "profiling")]
+    fn close_profiling(&mut self, outcome: super::report::FrameOutcome)
+    {
+        if let Some(profiling) = self.profiling.take()
+        {
+            if let Err(error) = end_profiled_frame(&self.context, profiling, outcome)
+            {
+                super::report::diagnostic("profiling", format!("Frame profiling could not end: {error:?}"));
+            }
+        }
+    }
+    #[cfg(feature = "profiling")]
+    pub(crate) fn profiling_context(&self,) -> Option<ProfilingContext>
+    {
+        self
+            .profiling
+            .as_ref()
+            .map(FrameProfiling::context)
     }
 }
 
@@ -342,10 +392,9 @@ impl Drop for FrameCleanup
 {
     fn drop(&mut self)
     {
-        if super::report::snapshot().outcome == super::report::FrameOutcome::Recording
-        {
-            super::report::abandoned();
-        }
+        super::report::abandon_if_recording();
+        #[cfg(feature = "profiling")]
+        self.close_profiling(super::report::FrameOutcome::Abandoned);
         super::gpu_profiler::abandon();
         super::text::reset_frame();
         //super::discard();
@@ -365,16 +414,23 @@ impl OffscreenFrame
 {
     pub fn new(context: &Context, view: wgpu::TextureView,) -> Result<Self, super::RenderError>
     {
-        let context = context.clone();
-        let encoder = CommandEncoder::new(&context, Some("Velum offscreen frame encoder"));
         super::report::begin();
-        super::report::begin_gpu(&context);
+        super::report::begin_gpu(context);
+        let cleanup = FrameCleanup::new(
+            #[cfg(feature = "profiling")]
+            context,
+        );
 
         Ok(Self
             {
-                encoder,
+                encoder: CommandEncoder::new_for_frame(
+                    context,
+                    Some("Velum offscreen frame encoder"),
+                    #[cfg(feature = "profiling")]
+                    cleanup.profiling_context(),
+                ),
                 view,
-                _cleanup: FrameCleanup::new(),
+                _cleanup: cleanup,
                 _thread:  std::marker::PhantomData,
             })
     }
@@ -396,7 +452,14 @@ impl OffscreenFrame
         submit(self.encoder.finish());
         super::text::submitted();
         super::report::submitted();
+        #[cfg(feature = "profiling")]
+        self._cleanup.close_profiling(super::report::FrameOutcome::Submitted);
         super::report::snapshot()
+    }
+    #[cfg(feature = "profiling")]
+    pub fn profiling_context(&self) -> Option<ProfilingContext>
+    {
+        self._cleanup.profiling_context()
     }
 }
 
@@ -416,6 +479,8 @@ impl<'a> Frame<'a>
 {
     pub fn execute(&mut self, passes: &mut PassList, data: &mut RenderData,) -> Result<(), super::pass::PassError>
     {
+        #[cfg(feature = "profiling")]
+        let _profiling = crate::profiling::enter_encoder_context(&self.encoder);
         super::pass::execute(passes,&mut self.encoder, &self.view, data)
     }
 
@@ -507,8 +572,15 @@ impl<'a> Frame<'a>
         self.window.pre_present_notify();
 
         self.context.queue().present(self.texture_surface);
+        #[cfg(feature = "profiling")]
+        self._cleanup.close_profiling(super::report::FrameOutcome::Submitted);
 
         gpu_wait
+    }
+    #[cfg(feature = "profiling")]
+    pub fn profiling_context(&self) -> Option<ProfilingContext>
+    {
+        self._cleanup.profiling_context()
     }
 }
 #[cfg(test)]

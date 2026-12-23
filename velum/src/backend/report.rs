@@ -89,18 +89,29 @@ pub fn abandoned()
 {
     FRAME.with_borrow_mut(|r| r.outcome = FrameOutcome::Abandoned);
 }
+pub(crate) fn abandon_if_recording()
+{
+    let _ = FRAME.try_with(|frame|
+    {
+        if let Ok(mut report) = frame.try_borrow_mut()
+        {
+            if report.outcome == FrameOutcome::Recording
+            {
+                report.outcome = FrameOutcome::Abandoned;
+            }
+        }
+    });
+}
 pub fn diagnostic(context: impl Into<String>, message: impl Into<String>)
 {
-    FRAME.with_borrow_mut(|r|
+    let diagnostic = Diagnostic { context: context.into(), message: message.into() };
+    let _ = FRAME.try_with(|frame|
+    {
+        if let Ok(mut report) = frame.try_borrow_mut()
         {
-            r
-                .diagnostics
-                .push(Diagnostic
-                {
-                    context: context.into(),
-                    message: message.into(),
-                })
-        });
+            report.diagnostics.push(diagnostic);
+        }
+    });
 }
 pub fn record_instances(instances: u64)
 {

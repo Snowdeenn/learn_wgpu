@@ -6,24 +6,25 @@ use super::frame::{CollectedCpuEvent, CollectionStatus, FrameProfile, aggregate_
 use super::publication::{SessionInbox, close_inbox, create_inbox, drain_inbox, register_session, unregister_session};
 use std::collections::HashMap;
 use std::sync::Arc;
+use crate::backend::report::FrameOutcome;
 
-const MAX_INBOX_BATCHES: usize = 64;
+const MAX_INBOX_BATCHES:  usize = 64;
 const MAX_PENDING_FRAMES: usize = 64;
-const MAX_FRAME_EVENTS: usize = 16_384;
+const MAX_FRAME_EVENTS:   usize = 16_384;
 const MAX_OUTSIDE_EVENTS: usize = 16_384;
 
 pub struct ProfilingSession
 {
-    id:     SessionId,
-    config: ProfilingConfig,
-    inbox:  Arc<SessionInbox>,
-    frames: HashMap<FrameId, PendingFrameProfile>,
+    id:             SessionId,
+    config:         ProfilingConfig,
+    inbox:          Arc<SessionInbox>,
+    frames:         HashMap<FrameId, PendingFrameProfile>,
     outside_events: Vec<CollectedCpuEvent>,
 }
 
 struct PendingFrameProfile
 {
-    active:         bool,
+    outcome:        Option<FrameOutcome>,
     status:         CollectionStatus,
     events:         Vec<CollectedCpuEvent>,
     dropped_events: u64,
@@ -41,11 +42,12 @@ pub enum FrameError
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct CollectionReport
 {
-    pub frame_events:         usize,
-    pub frame_dropped_events: u64,
-    pub outside_events:       usize,
+    pub frame_events:           usize,
+    pub frame_dropped_events:   u64,
+    pub outside_events:         usize,
     pub outside_dropped_events: u64,
     /// Events for frames that are unknown, finalized or already sealed for CPU collection.
+
     pub late_events:         usize,
     pub late_dropped_events: u64,
 }
@@ -60,6 +62,10 @@ impl ProfilingSession
     pub const fn config(&self) -> &ProfilingConfig
     {
         &self.config
+    }
+    pub fn has_pending_frames(&self) -> bool
+    {
+        !self.frames.is_empty()
     }
 }
 impl Drop for ProfilingSession
@@ -82,7 +88,7 @@ pub fn create_session(config: ProfilingConfig) -> ProfilingSession
         id,
         config,
         inbox,
-        frames: HashMap::new(),
+        frames:         HashMap::new(),
         outside_events: Vec::new(),
     }
 }
@@ -96,7 +102,8 @@ pub fn begin_frame(session: &mut ProfilingSession) -> Result<ProfilingContext, F
     }
 
     let context = frame_context(session);
-    let status = if cfg!(feature = "profiling-cpu") && session.config.cpu
+    let status = if cfg!(feature = "profiling-cpu")
+        && session.config.cpu
     {
         CollectionStatus::Pending
     }
@@ -104,21 +111,38 @@ pub fn begin_frame(session: &mut ProfilingSession) -> Result<ProfilingContext, F
     {
         CollectionStatus::Disabled
     };
-    session.frames.insert(context.frame().expect("frame context has an id"), PendingFrameProfile
-    {
-        active: true,
-        status,
-        events: Vec::new(),
-        dropped_events: 0,
-    });
+    session
+        .frames
+        .insert(context.frame().expect("frame context has an id"), PendingFrameProfile
+        {
+            outcome: None,
+            status,
+            events:         Vec::new(),
+            dropped_events: 0,
+        });
     Ok(context)
 }
 
 /// Marks logical frame end while leaving its CPU collection open.
 pub fn end_frame(session: &mut ProfilingSession, frame: FrameId) -> Result<(), FrameError>
 {
-    session.frames.get_mut(&frame).ok_or(FrameError::UnknownFrame)?.active = false;
+    end_frame_with_outcome(session, frame, FrameOutcome::Submitted)
+}
+
+pub(super) fn end_frame_with_outcome(
+    session: &mut ProfilingSession,
+    frame: FrameId,
+    outcome: FrameOutcome,
+) -> Result<(), FrameError>
+{
+    session.frames.get_mut(&frame).ok_or(FrameError::UnknownFrame)?.outcome.get_or_insert(outcome);
     Ok(())
+}
+
+#[cfg(feature = "profiling")]
+pub(super) fn ended_pending_frames(session: &ProfilingSession) -> Vec<FrameId>
+{
+    session.frames.iter().filter_map(|(&id, frame)| frame.outcome.map(|_| id)).collect()
 }
 
 /// Reports collection progress. Hierarchy validation can mark the final CPU profile partial.
@@ -154,13 +178,17 @@ fn collect_loss(session: &mut ProfilingSession, report: &mut CollectionReport, f
 pub fn collect(session: &mut ProfilingSession) -> CollectionReport
 {
     let mut report = CollectionReport::default();
-    let inbox = drain_inbox(&session.inbox);
+    let inbox      = drain_inbox(&session.inbox);
     for batch in inbox.batches
     {
         for event in batch.events
         {
             let EventKind::CpuScope(cpu) = event.kind;
-            let collected = CollectedCpuEvent { collector: batch.collector, event: cpu };
+            let collected = CollectedCpuEvent
+            {
+                collector: batch.collector,
+                event:     cpu
+            };
             if let Some(frame_id) = event.context.frame()
             {
                 match pending_cpu_frame(session, frame_id)
@@ -171,7 +199,7 @@ pub fn collect(session: &mut ProfilingSession) -> CollectionReport
                         report.frame_events += 1;
                     }
                     Some(_) => collect_loss(session, &mut report, Some(frame_id), 1),
-                    None => report.late_events += 1,
+                    None    => report.late_events += 1,
                 }
             }
             else if session.outside_events.len() < MAX_OUTSIDE_EVENTS
@@ -203,12 +231,9 @@ pub fn take_outside_events(session: &mut ProfilingSession) -> Vec<CollectedCpuEv
 
 /// Call after ending the frame and confirming all its CPU producers have published.
 /// Drains the inbox and seals CPU collection for this frame.
-pub fn complete_cpu_collection(
-    session: &mut ProfilingSession,
-    frame: FrameId,
-) -> Result<CollectionReport, FrameError>
+pub fn complete_cpu_collection(session: &mut ProfilingSession, frame: FrameId,) -> Result<CollectionReport, FrameError>
 {
-    if session.frames.get(&frame).ok_or(FrameError::UnknownFrame)?.active
+    if session.frames.get(&frame).ok_or(FrameError::UnknownFrame)?.outcome.is_none()
     {
         return Err(FrameError::FrameActive);
     }
@@ -231,15 +256,18 @@ pub fn complete_cpu_collection(
 pub fn finalize_frame(session: &mut ProfilingSession, frame: FrameId) -> Result<FrameProfile, FrameError>
 {
     let pending = session.frames.get(&frame).ok_or(FrameError::UnknownFrame)?;
-    if pending.active
-    {
-        return Err(FrameError::FrameActive);
-    }
+    let outcome = pending.outcome.ok_or(FrameError::FrameActive)?;
     if pending.status == CollectionStatus::Pending
     {
         return Err(FrameError::CpuCollectionPending);
     }
     let pending = session.frames.remove(&frame).ok_or(FrameError::UnknownFrame)?;
-    let cpu = aggregate_cpu(pending.events, pending.dropped_events, pending.status);
-    Ok(FrameProfile { session: session.id, frame, cpu })
+    let cpu     = aggregate_cpu(pending.events, pending.dropped_events, pending.status);
+    Ok(FrameProfile
+        {
+            session: session.id,
+            frame,
+            outcome,
+            cpu
+        })
 }

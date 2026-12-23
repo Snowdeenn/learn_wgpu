@@ -11,6 +11,12 @@
 
 use std::sync::Arc;
 
+#[cfg(feature = "profiling")]
+use std::sync::Mutex;
+
+#[cfg(feature = "profiling")]
+use crate::profiling::{ContextProfiling, create_context_profiling};
+
 /// Connexion partageable au GPU, sans stockage de ressources.
 #[derive(Debug, Clone)]
 pub struct Context
@@ -24,6 +30,8 @@ pub struct ContextInner
 {
     pub device: wgpu::Device,
     pub queue:  wgpu::Queue,
+    #[cfg(feature = "profiling")]
+    pub(crate) profiling: Mutex<ContextProfiling>,
 }
 
 impl std::ops::Deref for Context
@@ -86,7 +94,11 @@ impl Context
             inner: Arc::new(ContextInner
                 {
                     device,
-                    queue
+                    queue,
+                    #[cfg(feature = "profiling")]
+                    profiling: Mutex::new(
+                        create_context_profiling(64)
+                    ),
                 })
         }
     }
@@ -159,8 +171,8 @@ impl std::fmt::Display for InitError
     {
         match self
         {
-            Self::Adapter(error)     => write!(f, "Adapter selection failed: {error}"),
-            Self::Device(error)      => write!(f, "Device creation failed: {error}"),
+            Self::Adapter(error) => write!(f, "Adapter selection failed: {error}"),
+            Self::Device(error)  => write!(f, "Device creation failed: {error}"),
         }
     }
 }
