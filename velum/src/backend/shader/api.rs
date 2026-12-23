@@ -5,16 +5,17 @@
 
 use std::{path::Path, sync::Arc};
 
-use crate::backend::{
+use crate::{backend::{
     context::Context,
     shader::source::{ShaderOrigin, ShaderSource},
-};
+}, profile_scope};
 
 use super::handle::{Shader, ShaderInner};
 use super::ShaderError;
 
 pub fn create(context: &Context, source: ShaderSource) -> Result<Shader, ShaderError>
 {
+    let _scope       = profile_scope!("shader.create");
     let capabilities = super::analysis::capabilities(context.device());
 
     let analysis = super::analysis::analyze(&source.code, capabilities)?;

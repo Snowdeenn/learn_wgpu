@@ -77,7 +77,14 @@ impl SceneManager
         let next = &mut self.slots[requested.index()];
         if !next.initialized
         {
-            next.scene.initialize(context, &mut next.resources, format, resolution)?;
+            let initialize = || next.scene.initialize(context, &mut next.resources, format, resolution);
+            #[cfg(feature = "profiling")]
+            crate::profiling::with_session(context, initialize)?;
+            #[cfg(not(feature = "profiling"))]
+            {
+                let mut initialize = initialize;
+                initialize()?;
+            }
             next.initialized = true;
         }
         if requested != self.active

@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use crate::backend::{texture, RenderError, RenderResult};
+use crate::profile_scope;
 use super::{BindingResource, BindingSet, BindingUse, ResolvedLayouts};
 use super::{builder::build_group, validation::{validate_resource, validate_set}};
 
@@ -31,7 +32,8 @@ pub(super) fn resolve_sets<'a>(
     sets: impl IntoIterator<Item = (&'a BindingSet, &'a [u32], bool)>
 ) -> RenderResult<Vec<ResolvedGroup>>
 {
-    let gpu = &layouts.context;
+    let _scope = profile_scope!("bindings.resolve");
+    let gpu    = &layouts.context;
 
     let mut merged: BTreeMap<(u32, u32), (BindingResource, u32)> = BTreeMap::new();
     for (set, dynamic_offsets, replace) in sets
@@ -147,7 +149,7 @@ fn resolve_target(resource: &BindingResource) -> RenderResult<BindingResource>
     let target = match resource
     {
         BindingResource::Target(target) => target.clone(),
-        _ => return Ok(resource.clone()),
+        _                               => return Ok(resource.clone()),
     };
     Ok(BindingResource::Texture(texture::view(&target.texture(), &Default::default())))
 }

@@ -4,7 +4,7 @@
 // See the LICENSE file for details.
 
 use super::{allocation::Allocation, AllocError, Buffer, BufferArena, BufferKind, BufferMemoryStats};
-use crate::backend::context::Context;
+use crate::{backend::context::Context, profile_scope};
 use new_collection::Id;
 use std::sync::{Arc, RwLock};
 
@@ -59,6 +59,7 @@ impl BufferAllocator
 
     pub(super) fn allocate<T: bytemuck::Pod, K: BufferKind>(&self, capacity: u64) -> Result<Buffer<T, K>, AllocError>
     {
+        let _scope = profile_scope!("buffer.allocate");
         let size = (std::mem::size_of::<T>() as u64)
             .checked_mul(capacity)
             .ok_or(AllocError::InvalidBufferSize

@@ -17,9 +17,9 @@ mod tests;
 mod validation;
 
 use super::scene::RenderData;
-use crate::backend::{
-    pass::{self, PassContext, PassError, PassList}, encoder::CommandEncoder, renderer::Frame,
-};
+use crate::{backend::{
+    encoder::CommandEncoder, pass::{self, PassContext, PassError, PassList}, renderer::Frame,
+}, profile_scope};
 use crate::effects::RenderEffect;
 pub use connections::EffectSource;
 use new_collection::{Arena, Id};
@@ -240,6 +240,8 @@ impl SceneRenderer
     {
         #[cfg(feature = "profiling")]
         let _profiling = crate::profiling::enter_encoder_context(encoder);
+        let _scope     = profile_scope!("renderer.execute");
+
         self
             .prepare_effects()
             .map_err(|error|

@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
+use crate::profile_scope;
+
 use super::*;
 
 pub fn storage<T: bytemuck::Pod>(
@@ -75,6 +77,7 @@ pub(in crate::backend) fn write_bytes<T, K: BufferKind>(
     bytes: &[u8],
 ) -> Result<u64, WriteError>
 {
+    let _scope       = profile_scope!("buffer.write_bytes");
     let (raw, range) = buffer.try_raw_region().map_err(WriteError::Binding)?;
     if offset
         .checked_add(bytes.len() as u64)

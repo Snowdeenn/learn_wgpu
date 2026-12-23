@@ -236,6 +236,7 @@ pub fn prepare<T: TextInstance>(
     view: &TextView<'_>,
 ) -> Result<(), TextError>
 {
+    let _scope = crate::profile_scope!("text.prepare");
     let mut context = batch.system.inner.lock().map_err(|_| TextError::Poisoned)?;
     let mut inner   = batch.inner.lock().map_err(|_| TextError::Poisoned)?;
     inner.state.begin()?;
@@ -324,6 +325,7 @@ pub fn prepare<T: TextInstance>(
 
 pub fn draw(batch: &TextBatch, pass: &mut crate::backend::pass::RenderPass<'_>) -> Result<(), TextError>
 {
+    let _scope = crate::profile_scope!("text.draw");
     let context   = batch.system.inner.lock().map_err(|_| TextError::Poisoned)?;
     let mut inner = batch.inner.lock().map_err(|_| TextError::Poisoned)?;
     inner.state.can_draw()?;

@@ -4,6 +4,7 @@ mod app;
 use velum::{api, backend, camera, core, effects, geometry, particle};
 pub use velum::{bind_group, pipeline_context, unique_resource};
 pub use velum::{create_marker, define_compute_operation, define_render_operation};
+pub use velum::{profile_scope, profiling, scope_definition};
 mod debug;
 mod scene;
 

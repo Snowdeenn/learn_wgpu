@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use crate::backend::{context::Context, RenderResult};
+use crate::{backend::{RenderResult, context::Context}, profile_scope};
 use super::BindingResource;
 
 pub(super) fn build_group(
@@ -13,6 +13,7 @@ pub(super) fn build_group(
     resources: &[BindingResource]
 ) -> RenderResult<wgpu::BindGroup>
 {
+    let _scope = profile_scope!("bindings.build_group");
     let texture_arrays: Vec<Vec<&wgpu::TextureView>> = resources
         .iter()
         .map(|r| match r

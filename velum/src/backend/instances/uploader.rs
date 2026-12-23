@@ -6,6 +6,7 @@ use crate::collections::{
     ScratchBuffer,
     memory::{CountQuantity, Element, ElementUnit, Requirement},
 };
+use crate::profile_scope;
 
 pub struct InstanceUploader<P, C>
 where
@@ -51,10 +52,7 @@ where
     }
 }
 
-pub fn upload_from<T, C>(
-    uploader: &mut InstanceUploader<T::Gpu, C>,
-    instances: &[T],
-) -> RenderResult<InstanceStream>
+pub fn upload_from<T, C>(uploader: &mut InstanceUploader<T::Gpu, C>, instances: &[T],) -> RenderResult<InstanceStream>
 where
     T: InstanceSource,
     C: CountQuantity<Unit = ElementUnit>,
@@ -62,10 +60,7 @@ where
     upload_iter(uploader, instances.iter())
 }
 
-pub fn upload_iter<T, C, I>(
-    uploader: &mut InstanceUploader<T::Gpu, C>,
-    instances: I,
-) -> RenderResult<InstanceStream>
+pub fn upload_iter<T, C, I>(uploader: &mut InstanceUploader<T::Gpu, C>, instances: I,) -> RenderResult<InstanceStream>
 where
     T: InstanceSource,
     C: CountQuantity<Unit = ElementUnit>,
@@ -85,22 +80,26 @@ where
 {
     let mut session =
         uploader.scratch.begin::<Requirement<Element<C::Magnitude>>>();
-
     {
         let mut workspace =
             session.bounded::<C::Magnitude>();
+        {
+            let _scope = profile_scope!("instances.pack");
+            for instance in instances
+            {
+                let instance = instance?;
 
-        for instance in instances {
-            let instance = instance?;
-
-            workspace
-                .try_push(instance.gpu_data())
-                .map_err(|error| {
-                    RenderError::new(
-                        "instances",
-                        error.to_string(),
-                    )
-                })?;
+                workspace
+                    .try_push(instance.gpu_data())
+                    .map_err(|error|
+                    {
+                        RenderError::new(
+                            "instances",
+                            error.to_string(),
+                        )
+                    }
+                )?;
+            }
         }
     }
 

@@ -10,6 +10,29 @@ use super::{
     session_context, take_outside_events, with_context,
 };
 
+#[test]
+fn outside_scope_stays_outside_with_an_active_scope_from_the_same_session() {
+    let mut session = create_session(ProfilingConfig::FULL);
+    let context = begin_frame(&mut session).unwrap();
+    let frame = context.frame().unwrap();
+    let outside = session_context(&session);
+    with_context(context, || {
+        let _frame_scope = crate::profile_scope!("frame");
+        record_scope(outside);
+    });
+    assert_eq!(publish_current().unwrap().published_events, 2);
+    end_frame(&mut session, frame).unwrap();
+    let collected = complete_cpu_collection(&mut session, frame).unwrap();
+    assert_eq!(collected.frame_events, 1);
+    assert_eq!(collected.outside_events, 1);
+    let outside = take_outside_events(&mut session);
+    assert_eq!(outside.len(), 1);
+    assert_eq!(outside[0].event.parent, None);
+    let profile = finalize_frame(&mut session, frame).unwrap();
+    assert_eq!(profile.cpu.threads[0].scopes.len(), 1);
+    assert_eq!(profile.cpu.threads[0].scopes[0].parent, None);
+}
+
 fn record_scope(context: ProfilingContext) {
     with_context(context, || drop(crate::profile_scope!("test scope")));
 }

@@ -6,6 +6,7 @@
 use super::{EffectId, EffectSource, SceneRenderer, ScheduleError, ScheduledPass};
 use crate::backend::{pass::PassContext};
 use crate::effects::EffectInputKind;
+use crate::profile_scope;
 
 impl SceneRenderer
 {
@@ -130,6 +131,7 @@ impl SceneRenderer
 
     pub fn prepare_effects(&mut self) -> Result<(), ScheduleError>
     {
+        let _scope = profile_scope!("renderer.prepare_effects");
         self.validate()?;
         for id in self.scheduled_effects()
         {
@@ -152,10 +154,10 @@ impl SceneRenderer
                     }
                     continue;
                 };
-                let target = self.resolve_source(source)?;
+                let target         = self.resolve_source(source)?;
                 let target_texture = target.texture();
-                let texture = target_texture.as_raw();
-                let is_depth = texture.format().is_depth_stencil_format();
+                let texture        = target_texture.as_raw();
+                let is_depth       = texture.format().is_depth_stencil_format();
                 if !texture
                     .usage()
                     .contains(wgpu::TextureUsages::TEXTURE_BINDING)

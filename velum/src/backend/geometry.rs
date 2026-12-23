@@ -15,7 +15,7 @@ use super::{
 use crate::{backend::{
     buffer::{self, BufferAllocator, BufferRegion},
     context::Context,
-}, geometry::VertexFormat};
+}, geometry::VertexFormat, profile_scope};
 use std::ops::Range;
 
 #[derive(Clone)]
@@ -53,6 +53,7 @@ impl Geometry
     }
     pub fn validate_for(&self, context: &Context) -> RenderResult<()>
     {
+        let _scope = profile_scope!("geometry.validate");
         let device = &context.device;
         if self.elements.start > self.elements.end
         {
@@ -126,6 +127,7 @@ pub fn from_mesh<V>(allocator: &BufferAllocator, mesh: &crate::geometry::Mesh<V>
 where
     V: bytemuck::Pod + bytemuck::Zeroable + Send + Sync + VertexFormat
 {
+    let _scope = profile_scope!("geometry.from_mesh");
     if mesh.vertices().is_empty()
         || mesh.indices().is_empty()
         || mesh

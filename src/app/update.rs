@@ -30,12 +30,26 @@ impl App
             };
         }
         let size = window.inner_size();
-        slot
-            .scene.update(
+        let update = || slot.scene.update(
             &slot.resources,
             frame_dt.min(0.1),
             [size.width.max(1), size.height.max(1)],
         );
+        #[cfg(feature = "profiling")]
+        if let Some(renderer) = self.renderer.as_ref()
+        {
+            crate::profiling::with_session(renderer.context(), update);
+        }
+        else
+        {
+            let mut update = update;
+            update();
+        }
+        #[cfg(not(feature = "profiling"))]
+        {
+            let mut update = update;
+            update();
+        }
         window.request_redraw();
     }
 }

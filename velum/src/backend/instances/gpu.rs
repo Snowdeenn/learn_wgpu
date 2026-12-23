@@ -9,6 +9,7 @@ use crate::backend::{
 };
 use crate::backend::{buffer, instances::Instance};
 use crate::collections::memory::{CountQuantity, ElementUnit};
+use crate::profile_scope;
 
 /// GPU-transferable application data. `Pod` makes padding and byte-copy rules explicit.
 /// The associated binding is checked against the material's schema/layout at draw time.
@@ -316,6 +317,7 @@ pub fn upload<T: bytemuck::Pod + Send + Sync>(
     binding: InstanceBinding,
 ) -> RenderResult<InstanceStream>
 {
+    let _scope = profile_scope!("instances.upload");
     let count = u32::try_from(values.len())
         .map_err(|_| RenderError::new("instances", "too many instances"))?;
 

@@ -4,9 +4,9 @@
 // See the LICENSE file for details.
 
 use super::{io, interface, PipelineDescriptor, material::build_gpu_pipeline};
-use crate::backend::{
+use crate::{backend::{
     BindingSet, BindingUse, RenderError, RenderResult, bindings::{self, BindingSchema, ResolvedLayouts}, context::Context, pipeline::vertex
-};
+}, profile_scope};
 use std::sync::Arc;
 
 /// One immutable graphics program, its validated layouts and shared resources.
@@ -63,6 +63,7 @@ impl std::fmt::Debug for RenderPipeline
 
 pub fn create_render(context: &Context, description: PipelineDescriptor,) -> RenderResult<RenderPipeline>
 {
+    let _scope = profile_scope!("pipeline.create_render");
     let limits = context.device().limits();
     validate_description(context, &description)?;
     vertex::validate_vertex_layouts(&description.vertex, &description.vertex_layouts, &limits)?;
@@ -117,7 +118,11 @@ fn validate_description(context: &Context, description: &PipelineDescriptor,) ->
 /// Binds a render pipeline using the supplied binding contributions.
 /// All bindings declared in the pipeline schema must be satisfied.
 /// Geometry is bound separately by the caller.
-pub fn bind(pipeline: &RenderPipeline, bindings: &[BindingUse], pass: &mut crate::backend::pass::RenderPass<'_>,) -> RenderResult<()>
+pub fn bind(
+    pipeline: &RenderPipeline,
+    bindings: &[BindingUse],
+    pass: &mut crate::backend::pass::RenderPass<'_>,
+) -> RenderResult<()>
 {
     let groups = bindings::resolve(
         pipeline.layouts(),

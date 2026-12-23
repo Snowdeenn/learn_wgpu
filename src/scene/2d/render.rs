@@ -1,6 +1,5 @@
 use velum::standard;
 use super::resources::*;
-use crate::scene::resources::FrameTimings;
 use crate::{
     api::{SceneError, scene::Scene},
     backend::{self, RenderPhase, Sprite, text},
@@ -8,7 +7,6 @@ use crate::{
     core::Resources,
     particle,
 };
-use std::time::Instant;
 
 use crate::backend::{pass::PassError, renderer::Frame};
 
@@ -82,13 +80,16 @@ crate::define_render_operation! {
     execute(this, pass, frame) {
         let system = frame.require_mut(this.system)?;
         this.phase.clear();
-        let mut result = Ok(());
-        particle::for_each_prepared_effect(system, |output| {
-            if result.is_ok() {
-                result = output.submit(&mut this.phase);
-            }
-        });
-        result?;
+        {
+            let _scope = crate::profile_scope!("particles.submit");
+            let mut result = Ok(());
+            particle::for_each_prepared_effect(system, |output| {
+                if result.is_ok() {
+                    result = output.submit(&mut this.phase);
+                }
+            });
+            result?;
+        }
         this.phase.execute(pass)?;
         Ok(())
     }
@@ -127,19 +128,12 @@ pub fn prepare_text(encoder: &mut backend::encoder::CommandEncoder, resources: &
 
 pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneError>
 {
-    // Prepare before encoding so the two timings do not overlap.
-    let start = Instant::now();
     {
         let rendering = resources.read_resource::<SceneRendering>();
         let mut velum = resources.write_resource::<Velum>();
         let scene = velum.scene_mut(rendering.scene).unwrap();
         particle::prepare_effects(scene.data.get_mut(rendering.particles).unwrap());
     }
-    let elapsed = start.elapsed();
-    resources
-        .write_resource::<FrameTimings>()
-        .preparation
-        .record(elapsed);
 
     let mode               = *resources.read_resource::<ScenePipeline>();
     let rendering          = resources.read_resource::<SceneRendering>();
@@ -167,14 +161,5 @@ pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneE
         .set_source(output)
         .map_err(PassError::from)?;
 
-    let start   = Instant::now();
-    let result  = velum.render(frame);
-    let elapsed = start.elapsed();
-
-    resources
-        .write_resource::<FrameTimings>()
-        .render_encoding
-        .record(elapsed);
-
-    result
+    velum.render(frame)
 }

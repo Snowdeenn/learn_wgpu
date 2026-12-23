@@ -7,9 +7,10 @@ crate::unique_resource!(Fps, f32);
 pub struct FrameTimings
 {
     pub gpu:                     Option<backend::gpu_profiler::GpuFrameTiming>,
-    pub simulation:              CpuTiming,
-    pub preparation:             CpuTiming,
-    pub render_encoding:         CpuTiming,
+    #[cfg(feature = "profiling-cpu")]
+    pub cpu:                     Option<velum::profiling::FrameProfile>,
+    #[cfg(feature = "profiling-cpu")]
+    pub particle_update:         Option<std::time::Duration>,
     pub surface_acquire:         CpuTiming,
     pub gpu_wait:                CpuTiming,
     pub measure_gpu_wait:        bool,

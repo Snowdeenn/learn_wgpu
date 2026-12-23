@@ -1,3 +1,5 @@
+use crate::profile_scope;
+
 use super::analysis::ShaderAnalysis;
 use super::naga;
 
@@ -82,18 +84,18 @@ impl ShaderReflection
     }
 }
 
-pub(super) fn extract(
-    analysis: &ShaderAnalysis,
-) -> Result<ShaderReflection, naga::proc::LayoutError>
+pub(super) fn extract(analysis: &ShaderAnalysis,) -> Result<ShaderReflection, naga::proc::LayoutError>
 {
+    let _scope = profile_scope!("shader.extract");
     let module = &analysis.module;
-    let info = &analysis.info;
+    let info   = &analysis.info;
 
     let types = extract_types(module)?;
 
     let (bindings, usages) = extract_bindings(module, info);
 
-    let entry_points = module.entry_points
+    let entry_points = module
+        .entry_points
         .iter()
         .zip(usages)
         .enumerate()
@@ -116,9 +118,9 @@ pub(super) fn extract(
         .collect();
 
     Ok(ShaderReflection
-    {
-        types,
-        entry_points,
-        bindings,
-    })
+        {
+            types,
+            entry_points,
+            bindings,
+        })
 }

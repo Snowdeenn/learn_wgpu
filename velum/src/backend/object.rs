@@ -15,12 +15,12 @@ use super::{
     bindings::{self, BindingResource, ResolvedGroup},
     pipeline::RenderPipeline,
 };
-use crate::backend::{
+use crate::{backend::{
     DrawSortKey, SortPolicy,
     pass::{PassError, RenderOperation},
-};
+}, profile_scope};
 use crate::{RenderData, RenderDataId};
-use std::{ops::Range, sync::Arc, time::Instant};
+use std::{ops::Range, sync::Arc};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PhaseId(pub u32);
@@ -109,9 +109,7 @@ pub struct PreparedDraw
 }
 pub fn prepare(object: &RenderObject, common: &[BindingUse]) -> RenderResult<PreparedDraw>
 {
-    let start  = Instant::now();
     let result = prepare_inner(object, common);
-    crate::backend::report::record_preparation(start.elapsed());
     if let Err(error) = &result
     {
         crate::backend::report::diagnostic("draw preparation", error.to_string());
@@ -120,6 +118,8 @@ pub fn prepare(object: &RenderObject, common: &[BindingUse]) -> RenderResult<Pre
 }
 fn prepare_inner(object: &RenderObject, common: &[BindingUse]) -> RenderResult<PreparedDraw>
 {
+    let _scope   = profile_scope!("object.prepare_inner");
+
     let geometry = object.geometry.clone();
     let material = object.material.clone();
     let context  = material.pipeline().clone();
@@ -361,10 +361,12 @@ pub fn draw(
     pass: &mut crate::backend::pass::RenderPass<'_>,
 ) -> RenderResult<()>
 {
-    let draw   = prepare(object, common)?;
-    let start  = Instant::now();
-    let result = draw.encode(pass);
-    crate::backend::report::record_encoding(start.elapsed());
+    let draw = prepare(object, common)?;
+    let result =
+    {
+        let _scope = profile_scope!("object.encode");
+        draw.encode(pass)
+    };
     if let Err(error) = &result
     {
         crate::backend::report::diagnostic("draw encoding", error.to_string());
@@ -412,6 +414,7 @@ impl RenderPhase
     }
     fn prepare(&mut self) -> RenderResult<()>
     {
+        let _scope = profile_scope!("phase.prepare");
         for object in &self.objects
         {
             if object.phase != self.id
@@ -485,21 +488,15 @@ impl RenderPhase
             .prepare()
             .and_then(|_|
             {
-                let start = Instant::now();
-                let result = self
-                    .prepared
-                    .iter()
-                    .try_for_each(|draw|
+                let _scope = profile_scope!("phase.encode");
+                self.prepared.iter().try_for_each(|draw|
+                {
+                    if !draw.instances.is_empty() && !draw.geometry.elements.is_empty()
                     {
-                        if !draw.instances.is_empty()
-                            && !draw.geometry.elements.is_empty()
-                        {
-                            crate::backend::report::record_batch();
-                        }
-                        draw.encode(pass)
-                    });
-                crate::backend::report::record_encoding(start.elapsed());
-                result
+                        crate::backend::report::record_batch();
+                    }
+                    draw.encode(pass)
+                })
             });
         if let Err(error) = &result
         {

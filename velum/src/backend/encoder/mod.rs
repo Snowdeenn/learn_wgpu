@@ -4,6 +4,7 @@
 // See the LICENSE file for details.
 
 use super::{RenderError, RenderResult, context::Context, pass::{ComputePass, RenderPass}};
+use crate::profile_scope;
 #[cfg(feature = "profiling")]
 use crate::profiling::{
     EncoderId, EncoderProfiling, ProfilingContext, create_encoder_profiling,
@@ -112,9 +113,17 @@ impl CommandEncoder
 
     pub fn finish(self) -> EncodedCommands
     {
+        let commands =
+        {
+            #[cfg(feature = "profiling")]
+            let _context = crate::profiling::enter_encoder_context(&self);
+            let _scope = profile_scope!("encoder.finish");
+            self.encoder.finish()
+        };
+
         EncodedCommands
         {
-            commands:  self.encoder.finish(),
+            commands,
             retention: self.retention,
             context:   self.context,
         }
@@ -153,7 +162,12 @@ pub fn submit(encoded: EncodedCommands) -> wgpu::SubmissionIndex
         context,
     } = encoded;
 
-    let index = context.queue().submit([commands]);
+    let index =
+    {
+        let _scope = profile_scope!("queue.submit");
+        context.queue().submit([commands])
+    };
+
 
     drop(retention);
 
@@ -177,7 +191,11 @@ pub fn submit_all(
         retentions.push(encoded.retention);
     }
     // Keep every allocation alive until the whole batch has been submitted.
-    let index = context.queue().submit(commands);
+    let index =
+    {
+        let _scope = profile_scope!("queue.submit_all");
+        context.queue().submit(commands)
+    };
     drop(retentions);
     Ok(index)
 }

@@ -1,3 +1,5 @@
+use crate::profile_scope;
+
 use super::{naga, ShaderError};
 
 #[derive(Debug)]
@@ -9,6 +11,7 @@ pub struct ShaderAnalysis
 
 pub(super) fn analyze(source: &str, capabilities: naga::valid::Capabilities) -> Result<ShaderAnalysis, ShaderError>
 {
+    let _scope = profile_scope!("shader.analyze");
     let module = naga::front::wgsl::parse_str(source)?;
     let info   = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), capabilities).validate(&module)?;
 

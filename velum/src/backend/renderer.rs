@@ -448,6 +448,8 @@ impl OffscreenFrame
     }
     pub fn finish(mut self) -> super::report::FrameReport
     {
+        #[cfg(feature = "profiling-cpu")]
+        let _context = crate::profiling::enter_optional_context(self.profiling_context());
         super::gpu_profiler::resolve(&mut self.encoder);
         submit(self.encoder.finish());
         super::text::submitted();
@@ -542,6 +544,8 @@ impl<'a> Frame<'a>
 
     pub fn finish(mut self, measure_gpu_wait: bool,) -> Option<std::time::Duration>
     {
+        #[cfg(feature = "profiling-cpu")]
+        let _context = crate::profiling::enter_optional_context(self.profiling_context());
         super::gpu_profiler::resolve(&mut self.encoder);
 
         let commands   = self.encoder.finish();
@@ -571,7 +575,10 @@ impl<'a> Frame<'a>
 
         self.window.pre_present_notify();
 
-        self.context.queue().present(self.texture_surface);
+        {
+            let _scope = crate::profile_scope!("surface.present");
+            self.context.queue().present(self.texture_surface);
+        }
         #[cfg(feature = "profiling")]
         self._cleanup.close_profiling(super::report::FrameOutcome::Submitted);
 

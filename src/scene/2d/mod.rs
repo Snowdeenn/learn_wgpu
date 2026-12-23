@@ -3,7 +3,7 @@ pub mod render;
 pub mod resources;
 pub mod setup;
 
-use super::{AppScene, SceneResult, resources::FrameTimings};
+use super::{AppScene, SceneResult};
 use crate::{
     api::Velum,
     backend,
@@ -57,17 +57,12 @@ impl AppScene for Scene2D
             let scene     = velum.scene_mut(rendering.scene).unwrap();
             backend::sprite::run_animated(scene.data.get_mut(rendering.instances).unwrap(), dt);
         }
-        let start = std::time::Instant::now();
         {
             let rendering = resources.read_resource::<SceneRendering>();
             let mut velum = resources.write_resource::<Velum>();
             let scene = velum.scene_mut(rendering.scene).unwrap();
             particle::update_effects(scene.data.get_mut(rendering.particles).unwrap(), dt);
         }
-        resources
-            .write_resource::<FrameTimings>()
-            .simulation
-            .record(start.elapsed());
         self.controller.update(&mut resources.write_resource::<Camera2D>(), &self.input, dt);
         self.input.end_frame();
     }

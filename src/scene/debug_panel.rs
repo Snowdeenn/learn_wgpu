@@ -8,7 +8,7 @@ use crate::api::scene::Scene;
 use crate::core::Resources;
 use crate::debug::DebugManager;
 
-fn metrics_panel(dm: &DebugManager, rs: &Resources)
+pub(crate) fn metrics_panel(dm: &DebugManager, rs: &Resources)
 {
     dm
         .create_widget("Métriques")
@@ -20,16 +20,11 @@ fn metrics_panel(dm: &DebugManager, rs: &Resources)
             let mut timings = rs.write_resource::<FrameTimings>();
             w.metric("FPS lissés", &fps);
             w.ui.separator();
-            for (label, timing) in [
-                ("Simulation particules", &timings.simulation),
-                ("Préparation particules", &timings.preparation),
-                ("Encodage des passes", &timings.render_encoding),
-                ("Acquisition de l'image", &timings.surface_acquire),
-            ]
-            {
-                w.metric(label, format!("{:.3} ms", timing.average_ms));
-            }
-            w.ui.small("Temps CPU lissés (10 % de la nouvelle mesure).");
+            w.metric("Acquisition de l'image (lissée)", format!("{:.3} ms", timings.surface_acquire.average_ms));
+            #[cfg(feature = "profiling-cpu")]
+            cpu_metrics(w.ui, &timings);
+            #[cfg(not(feature = "profiling-cpu"))]
+            w.ui.small("Les scopes CPU sont disponibles avec la feature profiling-cpu.");
             if let Some(gpu) = &timings.gpu
             {
                 egui::CollapsingHeader::new(format!("Temps GPU — frame {}", gpu.frame_id))
@@ -69,10 +64,74 @@ fn metrics_panel(dm: &DebugManager, rs: &Resources)
         });
 }
 
+#[cfg(feature = "profiling-cpu")]
+fn cpu_metrics(ui: &mut egui::Ui, timings: &FrameTimings)
+{
+    use std::{collections::HashMap, time::Duration};
+    use crate::profiling::{CollectionStatus, scope_descriptor};
+
+    if let Some(duration) = timings.particle_update
+    {
+        ui.label(format!("Simulation particules (hors frame) · {:.3} ms", duration.as_secs_f64() * 1000.0));
+    }
+
+    let Some(profile) = &timings.cpu else
+    {
+        ui.small("Profil CPU en attente.");
+        return;
+    };
+
+    const SCOPES: [(&str, &str); 10] = [
+        ("particles.prepare", "Préparation particules"),
+        ("text.prepare", "Préparation texte"),
+        ("renderer.execute", "Préparation des effets et encodage"),
+        ("pass.execute", "Exécution des passes"),
+        ("pass.render", "Passes de rendu"),
+        ("pass.compute", "Passes de calcul"),
+        ("debug.flush_into", "Interface de debug"),
+        ("encoder.finish", "Finalisation de l’encodeur"),
+        ("queue.submit", "Soumission"),
+        ("surface.present", "Présentation"),
+    ];
+    let mut totals: [Option<Duration>; SCOPES.len()] = [None; SCOPES.len()];
+    let mut indices = HashMap::new();
+    for scope in profile.cpu.threads.iter().flat_map(|thread| &thread.scopes)
+    {
+        let index = indices.entry(scope.scope).or_insert_with(||
+            scope_descriptor(scope.scope).and_then(|descriptor| SCOPES.iter().position(|(name, _)| *name == descriptor.name))
+        );
+        if let Some(index) = *index
+        {
+            let total = &mut totals[index];
+            *total = Some(total.unwrap_or_default().saturating_add(scope.inclusive));
+        }
+    }
+
+    egui::CollapsingHeader::new("Scopes CPU · dernière frame")
+        .default_open(true)
+        .show(ui, |ui|
+        {
+            ui.small("Durées inclusives cumulées par scope. L’exécution des passes comprend le rendu et le calcul.");
+            for ((_, label), total) in SCOPES.into_iter().zip(totals)
+            {
+                if let Some(duration) = total
+                {
+                    ui.label(format!("{label} · {:.3} ms", duration.as_secs_f64() * 1000.0));
+                }
+            }
+            if profile.cpu.status == CollectionStatus::Partial
+            {
+                let missing_parents: usize = profile.cpu.threads.iter().map(|thread| thread.missing_parents).sum();
+                ui.small(format!(
+                    "Profil partiel · {} événements perdus · {missing_parents} parents manquants",
+                    profile.cpu.dropped_events
+                ));
+            }
+        });
+}
+
 pub fn run(dm: &DebugManager, rs: &Resources)
 {
-    metrics_panel(dm, rs);
-
     dm
         .create_widget("Contrôles")
         .window()

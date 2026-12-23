@@ -1,11 +1,11 @@
 use crate::backend::{context::Context, report::FrameOutcome};
 use crate::profiling::{
-    CollectionReport, CollectionStatus, FrameId, FrameProfile, collect, complete_cpu_collection,
+    CollectionReport, CollectionStatus, FrameId, collect, complete_cpu_collection,
     cpu_collection_status, finalize_frame, publish_current,
     session::{end_frame_with_outcome, ended_pending_frames},
 };
 
-use super::{context::{drain_completed, push_completed}, frame::{FrameProfiling, FrameProfilingError}};
+use super::{context::push_completed, frame::{FrameProfiling, FrameProfilingError}};
 
 pub(crate) fn end_profiled_frame(
     context: &Context,
@@ -59,11 +59,4 @@ pub fn complete_profiled_frame_cpu(
     let profile = finalize_frame(session, frame)?;
     push_completed(&mut state, profile);
     Ok(report)
-}
-
-/// Takes completed profiles in finalization order.
-pub fn take_completed_profiles(context: &Context) -> Result<Vec<FrameProfile>, FrameProfilingError>
-{
-    let mut state = context.profiling.lock().map_err(|_| FrameProfilingError::StatePoisoned)?;
-    Ok(drain_completed(&mut state))
 }

@@ -13,6 +13,49 @@ use winit::{
     window::{CursorGrabMode, WindowAttributes, WindowId},
 };
 
+#[cfg(feature = "profiling-cpu")]
+fn complete_cpu_profile(context: &crate::backend::context::Context, frame: Option<crate::profiling::FrameId>)
+{
+    if let Some(frame) = frame
+    {
+        if let Err(error) = crate::profiling::complete_profiled_frame_cpu(context, frame)
+        {
+            tracing::warn!(?error, ?frame, "CPU profile finalization failed");
+        }
+    }
+}
+
+#[cfg(feature = "profiling-cpu")]
+fn update_cpu_timings(context: &crate::backend::context::Context, timings: &mut FrameTimings)
+{
+    use crate::profiling::{scope_descriptor, take_completed_frames, take_session_events};
+    use std::time::Duration;
+
+    match take_completed_frames(context)
+    {
+        Ok(profiles) =>
+        {
+            if let Some(profile) = profiles.into_iter().last()
+            {
+                timings.cpu = Some(profile);
+            }
+        }
+        Err(error) => tracing::warn!(?error, "CPU profile retrieval failed"),
+    }
+
+    match take_session_events(context)
+    {
+        Ok(events) =>
+        {
+            timings.particle_update = events.into_iter()
+                .filter(|entry| scope_descriptor(entry.event.scope).is_some_and(|scope| scope.name == "particles.update"))
+                .map(|entry| Duration::from_nanos(entry.event.end.as_nanos().saturating_sub(entry.event.start.as_nanos())))
+                .reduce(Duration::saturating_add);
+        }
+        Err(error) => tracing::warn!(?error, "Session profiling event retrieval failed"),
+    }
+}
+
 impl ApplicationHandler for App
 {
     fn resumed(&mut self, event_loop: &ActiveEventLoop)
@@ -36,12 +79,22 @@ impl ApplicationHandler for App
                 return;
             }
         };
-        let debug = DebugManager::init(renderer.context(), &window, renderer.conf.format);
-        if let Err(error) = self
+        let context = renderer.context();
+        #[cfg(feature = "profiling-cpu")]
+        if let Err(error) = crate::profiling::configure(
+            context,
+            crate::profiling::ProfilingConfig { cpu: true, ..crate::profiling::ProfilingConfig::DISABLED },
+        )
+        {
+            tracing::warn!(?error, "CPU profiling configuration failed");
+        }
+        let debug   = DebugManager::init(context, &window, renderer.conf.format);
+        let result = self
             .scenes
             .select(
-            renderer.context(), SceneKind::D2, renderer.conf.format, [renderer.conf.width, renderer.conf.height],
-        )
+            context, SceneKind::D2, renderer.conf.format, [renderer.conf.width, renderer.conf.height],
+        );
+        if let Err(error) = result
         {
             tracing::error!("Scene initialization failed: {error}");
             event_loop.exit();
@@ -82,7 +135,7 @@ impl ApplicationHandler for App
                 {
                     return;
                 };
-                renderer.resize(size);
+                let _ = renderer.resize(size);
                 self.scenes.resize([size.width, size.height]);
             }
             WindowEvent::KeyboardInput { ref event, .. }
@@ -138,6 +191,8 @@ impl ApplicationHandler for App
                 {
                     Ok(Some(mut frame)) =>
                     {
+                        #[cfg(feature = "profiling-cpu")]
+                        let profile_id = frame.profiling_context().and_then(|context| context.frame());
                         debug.begin_frame(window);
                         let selected       = self.scenes.selector(debug);
                         let size_in_pixels = frame.size_in_pixels();
@@ -148,6 +203,11 @@ impl ApplicationHandler for App
                                 .select(renderer.context(), selected, renderer.conf.format, size_in_pixels)
                             {
                                 tracing::error!("Scene selection failed: {error}");
+                                #[cfg(feature = "profiling-cpu")]
+                                {
+                                    drop(frame);
+                                    complete_cpu_profile(renderer.context(), profile_id);
+                                }
                                 event_loop.exit();
                                 return;
                             }
@@ -156,22 +216,45 @@ impl ApplicationHandler for App
 
                         let slot = self.scenes.active_mut();
                         slot.resources.write_resource::<FrameTimings>().surface_acquire.record(acquire_elapsed);
+                        crate::scene::debug_panel::metrics_panel(debug, &slot.resources);
                         slot.scene.debug_panel(debug, &slot.resources);
                         // The host supplies a clean background even when a scene has no renderer yet.
                         clear_surface(&mut frame);
-                        if let Err(error) = slot.scene.render(&slot.resources, &mut frame, window.scale_factor() as f32)
+
+                        let scale_factor = window.scale_factor() as f32;
+                        let mut render = |frame: &mut crate::backend::renderer::Frame<'_>|
+                            slot.scene.render(&slot.resources, frame, scale_factor);
+                        #[cfg(feature = "profiling")]
+                        let result = crate::profiling::with_frame(&mut frame, &mut render);
+                        #[cfg(not(feature = "profiling"))]
+                        let result = render(&mut frame);
+                        if let Err(error) = result
                         {
                             tracing::error!("Scene rendering failed: {error}");
+                            #[cfg(feature = "profiling-cpu")]
+                            {
+                                drop(frame);
+                                complete_cpu_profile(renderer.context(), profile_id);
+                            }
                             event_loop.exit();
                             return;
                         }
 
-                        let (encoder, view) = frame.render_parts();
-                        debug.flush_into(window, encoder.encoder_mut(), view, size_in_pixels);
-                        let measure_wait      = slot.resources.read_resource::<FrameTimings>().measure_gpu_wait;
-                        let wait              = frame.finish(measure_wait);
-                        let mut timings       = slot.resources.write_resource::<FrameTimings>();
-                        let report = crate::backend::report::snapshot();
+
+                        {
+                            let (encoder, view) = frame.render_parts();
+                            #[cfg(feature = "profiling")]
+                            let _guard = crate::profiling::enter_encoder_context(encoder);
+                            debug.flush_into(window, encoder.encoder_mut(), view, size_in_pixels);
+                        }
+                        let measure_wait = slot.resources.read_resource::<FrameTimings>().measure_gpu_wait;
+                        let wait = frame.finish(measure_wait);
+                        #[cfg(feature = "profiling-cpu")]
+                        complete_cpu_profile(renderer.context(), profile_id);
+                        let mut timings  = slot.resources.write_resource::<FrameTimings>();
+                        #[cfg(feature = "profiling-cpu")]
+                        update_cpu_timings(renderer.context(), &mut timings);
+                        let report       = crate::backend::report::snapshot();
                         timings.statistics = report.statistics;
                         if let Some(gpu) = report
                             .completed_gpu_frames

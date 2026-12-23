@@ -10,9 +10,9 @@
 
 pub use super::descriptor::ComputePipelineDescriptor;
 use super::interface;
-use crate::backend::{
+use crate::{backend::{
     RenderError, RenderResult, bindings::{self, BindingSchema, BindingUse, ResolvedLayouts}, context::Context, pass::ComputePass,
-};
+}, profile_scope};
 use std::sync::Arc;
 
 pub trait ComputePipelineContext
@@ -143,6 +143,7 @@ impl ComputePipeline
 
 pub fn create_compute(context: &Context, description: ComputePipelineDescriptor,) -> RenderResult<ComputePipeline>
 {
+    let _scope = profile_scope!("pipeline.compute");
     if !context.same_device(description.shader.shader.context())
     {
         return Err(RenderError::new(

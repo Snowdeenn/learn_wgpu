@@ -234,11 +234,12 @@ Le client conserve le suivi, la secousse, le zoom et les entrées.
 | Uploads | Écritures non vides de buffers, écritures de textures par couche et uploads d'instances. Les octets déclarés sans catégorie sont séparés. |
 | Allocations | Nouvelles allocations utilisées par les uploads d'instances réussis pendant la frame. |
 | Buffers | Allocations actives, octets logiques et capacité des pages de l’allocateur explicitement interrogé. |
-| CPU | Préparation de chaque draw (hors tri/batching), encodage, appel complet d'exécution de passe (validation et activation comprises) ; ces périmètres peuvent se recouvrir. |
 | Texte | Invocations Glyphon réussies ; ses draws et uploads internes restent opaques. |
 | Diagnostics | Préparations, erreurs de dessins, de passes et d'effets instrumentées. |
 
 `snapshot_with_allocator(&allocator)` ajoute les statistiques de cet allocateur.
+Avec `profiling-cpu`, les profils de frame détaillent les scopes `pass.execute`,
+`phase.prepare`, `phase.encode`, `queue.submit` et `surface.present`.
 `snapshot` laisse `buffers` à `None`. Les compteurs se lisent dans
 `FrameReport::statistics`. `render.drawn_instances` compte les instances
 encodées par les draws, tandis que `uploads.uploaded_instances` compte celles

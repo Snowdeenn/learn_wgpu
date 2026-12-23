@@ -18,6 +18,7 @@ pub mod cpu;
 #[cfg(not(feature = "profiling-cpu"))]
 mod cpu;
 
+pub use crate::{profile_scope, scope_definition};
 pub use clock::Timestamp;
 pub use collector::{
     CollectorBatch, CollectorId, CpuScopeEvent, DroppedEvents, EventKind, ProfileEvent, ScopeId,
@@ -35,8 +36,9 @@ pub use identity::EncoderId;
 #[cfg(feature = "profiling")]
 pub use integration::{
     FrameProfilingError, ProfilingConfigError, collect_profiled, complete_profiled_frame_cpu,
-    configuration, configure, disable, enable, enter_encoder_context, pending_profiled_frames,
-    take_completed_profiles, with_frame, with_offscreen_frame, with_session,
+    configuration, configure, disable, dropped_profile_count, enable, enter_encoder_context,
+    pending_profiled_frames, pop_completed_frame, take_completed_frames, take_completed_profiles,
+    take_session_events, with_frame, with_offscreen_frame, with_session,
 };
 #[cfg(feature = "profiling")]
 pub(crate) use integration::{
@@ -45,6 +47,7 @@ pub(crate) use integration::{
     end_profiled_frame,
 };
 pub use publication::{PublicationReport, publish, publish_current};
+pub use registry::scope_descriptor;
 pub use statistics::{FrameStatistics, RenderStatistics, UploadStatistics};
 pub use session::{
     CollectionReport, FrameError, ProfilingSession, begin_frame, collect, complete_cpu_collection,

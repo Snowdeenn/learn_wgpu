@@ -5,7 +5,7 @@
 
 use new_collection::{Arena, Id};
 
-use crate::{api::scene::RenderData, backend::encoder::CommandEncoder};
+use crate::{api::scene::RenderData, backend::encoder::CommandEncoder, profile_scope};
 
 use super::{PassContext, PassError, PassTarget, RenderPassBuilder};
 
@@ -75,9 +75,8 @@ pub fn execute_one(
     frame: &mut RenderData,
 ) -> Result<(), PassError>
 {
-    let start  = std::time::Instant::now();
+    let _scope = profile_scope!("pass.execute");
     let result = encode_one(context, encoder, surface_view, frame);
-    crate::backend::report::record_pass(start.elapsed());
     if let Err(error) = &result
     {
         crate::backend::report::diagnostic("pass", error.to_string());
@@ -108,7 +107,7 @@ fn encode_one(
             {
                 return Ok(());
             }
-
+            let _scope = profile_scope!("pass.render");
             let view = match &*target
             {
                 PassTarget::Surface => surface_view.clone(),
@@ -189,6 +188,7 @@ fn encode_one(
             {
                 return Ok(());
             }
+            let _scope = profile_scope!("pass.compute");
 
             let timestamps = crate::backend::gpu_profiler::reserve(label.unwrap_or("Compute operation"));
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor

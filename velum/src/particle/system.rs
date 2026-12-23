@@ -87,11 +87,13 @@ fn for_each_effect(system: &mut ParticleSystem, mut visit: impl FnMut(&ParticleE
 
 pub fn update_effects(system: &mut ParticleSystem, dt: f32)
 {
+    let _scope = crate::profile_scope!("particles.update");
     for_each_effect(system, |effect| update_effect(effect, dt));
 }
 
 pub fn prepare_effects(system: &mut ParticleSystem)
 {
+    let _scope = crate::profile_scope!("particles.prepare");
     for_each_effect(system, prepare_effect);
 }
 

@@ -6,7 +6,7 @@
 //! CPU-thread frame accounting. Counts describe encoded commands, even on discard.
 //! Upload bytes cover typed buffer writes, instance uploads, texture loads and external declarations.
 //! Glyphon reports text draw invocations; its internal draws/uploads are opaque.
-use std::{cell::RefCell, time::Duration};
+use std::cell::RefCell;
 
 use crate::profiling::FrameStatistics;
 
@@ -38,13 +38,6 @@ pub struct FrameReport
     /// Logical allocations and current pages of an explicitly selected buffer allocator.
 
     pub buffers: Option<super::buffer::BufferMemoryStats>,
-    /// Measured draw preparation and CPU command encoding, not GPU execution.
-
-    pub preparation_cpu: Duration,
-    pub encoding_cpu:    Duration,
-    /// Complete operation duration, including preparation inside that operation.
-
-    pub pass_cpu: Duration,
     pub diagnostics: Vec<Diagnostic>,
 }
 thread_local! { static FRAME: RefCell<FrameReport> = RefCell::default(); }
@@ -173,18 +166,6 @@ pub fn record_instance_upload(instances: u64, bytes: u64)
 pub fn record_dispatch()
 {
     FRAME.with_borrow_mut(|r| r.statistics.render.dispatches += 1);
-}
-pub fn record_preparation(cpu: Duration)
-{
-    FRAME.with_borrow_mut(|r| r.preparation_cpu += cpu);
-}
-pub fn record_encoding(cpu: Duration)
-{
-    FRAME.with_borrow_mut(|r| r.encoding_cpu += cpu);
-}
-pub(crate) fn record_pass(cpu: Duration)
-{
-    FRAME.with_borrow_mut(|r| r.pass_cpu += cpu);
 }
 pub(crate) fn render_pass()
 {

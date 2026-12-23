@@ -100,8 +100,9 @@ impl DebugManager
         size_in_pixels: [u32; 2],
     )
     {
+        let _scope          = velum::profile_scope!("debug.flush_into");
         let mut full_output = self.end_frame();
-        let context = &self.context;
+        let context         = &self.context;
         self.state.handle_platform_output(window, full_output.platform_output);
 
         let paint_jobs = self.ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
@@ -111,7 +112,8 @@ impl DebugManager
             for delta in deltas
             {
                 self
-                    .renderer.update_texture(context.device(), context.queue(), *id, delta);
+                    .renderer
+                    .update_texture(context.device(), context.queue(), *id, delta);
             }
         }
 
@@ -123,7 +125,8 @@ impl DebugManager
         };
 
         self
-            .renderer.update_buffers(
+            .renderer
+            .update_buffers(
             context.device(),
             context.queue(),
             encoder,

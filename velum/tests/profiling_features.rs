@@ -15,8 +15,66 @@ fn profile_scope_returns_a_cpu_scope() {
 #[cfg(not(feature = "profiling-cpu"))]
 #[test]
 fn profile_scope_is_a_no_op_without_the_feature() {
+    let evaluations = std::cell::Cell::new(0);
+    let _argument = || {
+        evaluations.set(evaluations.get() + 1);
+        "unused"
+    };
     let _: () = velum::profile_scope!("disabled");
     let _: () = velum::profile_scope!(undefined_name(), undefined_category());
+    let _: () = velum::profile_scope!(_argument(), _argument());
+    assert_eq!(evaluations.get(), 0);
+    assert!(
+        velum::profiling::flush_current()
+            .unwrap()
+            .events()
+            .is_empty()
+    );
+}
+
+#[cfg(feature = "profiling-cpu")]
+#[test]
+fn early_returns_record_children_and_leave_no_active_scope() {
+    use velum::{
+        profile_scope,
+        profiling::{
+            EventKind, ProfilingConfig, create_session, flush_current, session_context,
+            with_context,
+        },
+    };
+
+    fn fail(explicit_return: bool) -> Result<(), &'static str> {
+        let _scope = profile_scope!("early return");
+        if explicit_return {
+            return Err("return");
+        }
+        Err("question mark")?;
+        Ok(())
+    }
+
+    let session = create_session(ProfilingConfig::FULL);
+    with_context(session_context(&session), || {
+        {
+            let _parent = profile_scope!("parent");
+            assert_eq!(fail(true), Err("return"));
+            assert_eq!(fail(false), Err("question mark"));
+        }
+        drop(profile_scope!("new root"));
+    });
+
+    let batch = flush_current().unwrap();
+    let [first, second, parent, next_root] = batch.events() else {
+        panic!("expected both early-return scopes, their parent and the next root");
+    };
+    let EventKind::CpuScope(first) = &first.kind;
+    let EventKind::CpuScope(second) = &second.kind;
+    let EventKind::CpuScope(parent) = &parent.kind;
+    let EventKind::CpuScope(next_root) = &next_root.kind;
+    assert_eq!(first.parent, Some(parent.instance));
+    assert_eq!(second.parent, Some(parent.instance));
+    assert_ne!(first.instance, second.instance);
+    assert_eq!(parent.parent, None);
+    assert_eq!(next_root.parent, None);
 }
 
 #[test]
@@ -340,6 +398,8 @@ fn window_frame_activates_and_restores_its_context() {
     assert_eq!(profiles.len(), 1);
     assert_eq!(profiles[0].frame, expected.frame().unwrap());
     assert_eq!(profiles[0].outcome, FrameOutcome::Submitted);
+    #[cfg(feature = "profiling-cpu")]
+    assert_eq!(profiles[0].cpu.threads[0].scopes.len(), 3); // Finish, submit and present.
 }
 
 #[cfg(feature = "profiling-cpu")]
@@ -372,7 +432,8 @@ fn submitted_and_abandoned_frames_keep_their_own_outcome_and_wait_for_cpu_produc
     assert_eq!(pending.len(), 2);
     assert!(pending.contains(&a_id) && pending.contains(&b_id));
     assert!(take_completed_profiles(&gpu).unwrap().is_empty());
-    assert_eq!(collect_profiled(&gpu).unwrap().frame_events, 2);
+    // Two application scopes plus encoder.finish and queue.submit.
+    assert_eq!(collect_profiled(&gpu).unwrap().frame_events, 4);
     assert_eq!(collect_profiled(&gpu).unwrap().frame_events, 0);
     assert!(take_completed_profiles(&gpu).unwrap().is_empty());
 
@@ -412,6 +473,52 @@ fn submitted_and_abandoned_frames_keep_their_own_outcome_and_wait_for_cpu_produc
     publish_current().unwrap();
     assert_eq!(collect_profiled(&gpu).unwrap().late_events, 1);
     assert!(pending_profiled_frames(&gpu).unwrap().is_empty());
+}
+
+#[cfg(feature = "profiling-cpu")]
+#[test]
+fn session_event_retrieval_collects_publications_and_preserves_pending_frame_events() {
+    use velum::{
+        backend::{context::Context, renderer::OffscreenFrame},
+        profiling::{
+            complete_profiled_frame_cpu, enable, flush_current, pending_profiled_frames, publish,
+            take_completed_frames, take_session_events, with_offscreen_frame, with_session,
+        },
+    };
+
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let context = Context::from_device(device, queue);
+    assert!(take_session_events(&context).unwrap().is_empty());
+    enable(&context).unwrap();
+    let mut frame = OffscreenFrame::new(&context, profiling_test_view(&context)).unwrap();
+    let frame_id = frame.profiling_context().unwrap().frame().unwrap();
+    with_offscreen_frame(&mut frame, |_| {
+        let _frame_scope = velum::profile_scope!("frame scope");
+        with_session(&context, || drop(velum::profile_scope!("session scope")));
+    });
+
+    let batch = flush_current().unwrap();
+    let collector = batch.collector();
+    assert_eq!(publish(batch).published_events, 2);
+    drop(frame);
+
+    let events = take_session_events(&context).unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].collector, collector);
+    assert_eq!(events[0].event.parent, None);
+    assert!(take_session_events(&context).unwrap().is_empty());
+    assert_eq!(pending_profiled_frames(&context).unwrap(), [frame_id]);
+    assert!(take_completed_frames(&context).unwrap().is_empty());
+
+    complete_profiled_frame_cpu(&context, frame_id).unwrap();
+    let profiles = take_completed_frames(&context).unwrap();
+    assert_eq!(profiles.len(), 1);
+    assert_eq!(profiles[0].cpu.threads[0].collector, collector);
+    assert_eq!(profiles[0].cpu.threads[0].scopes.len(), 1);
+    assert_ne!(
+        profiles[0].cpu.threads[0].scopes[0].instance,
+        events[0].event.instance
+    );
 }
 
 #[cfg(feature = "profiling-cpu")]
@@ -457,11 +564,14 @@ fn failed_render_keeps_closed_scopes_and_a_recoverable_abandoned_frame() {
         complete_profiled_frame_cpu(&gpu, pending[0])
             .unwrap()
             .frame_events,
-        1
+        5
     );
     let profiles = take_completed_profiles(&gpu).unwrap();
     assert_eq!(profiles[0].outcome, FrameOutcome::Abandoned);
-    assert_eq!(profiles[0].cpu.threads[0].scopes.len(), 1);
+    let scopes = &profiles[0].cpu.threads[0].scopes;
+    assert_eq!(scopes.len(), 5);
+    assert_eq!(scopes[3].parent, Some(scopes[2].instance));
+    assert_eq!(scopes[4].parent, Some(scopes[3].instance));
 }
 
 #[cfg(all(feature = "profiling", panic = "unwind"))]
