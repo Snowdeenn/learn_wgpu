@@ -14,17 +14,16 @@ error[E0277]: `Rc<u8>` cannot be sent between threads safely
    = help: within `{closure@$DIR/tests/scratch_ui/fail/non_send_partition.rs:13:21: 13:28}`, the trait `Send` is not implemented for `Rc<u8>`
    = note: required because it appears within the type `[Rc<u8>]`
    = note: required because it appears within the type `&mut [Rc<u8>]`
-note: required because `slice` is used within this closure
-  --> tests/scratch_ui/fail/non_send_partition.rs:14:13
+note: required because it's used within this closure
+  --> tests/scratch_ui/fail/non_send_partition.rs:13:21
    |
-14 |             slice[0] = Rc::new(2);
-   |             ^^^^^
+13 |         scope.spawn(move || {
+   |                     ^^^^^^^
 note: required by a bound in `Scope::<'scope, 'env>::spawn`
   --> $RUST/std/src/thread/scoped.rs
    |
-   | impl<'scope, 'env> Scope<'scope, 'env> {
-...
    |     pub fn spawn<F, T>(&'scope self, f: F) -> ScopedJoinHandle<'scope, T>
+   |            ----- required by a bound in this associated function
    |     where
    |         F: FnOnce() -> T + Send + 'scope,
    |                            ^^^^ required by this bound in `Scope::<'scope, 'env>::spawn`

@@ -6,6 +6,7 @@ use crate::backend::context::Context;
 pub enum ProfilingConfigError
 {
     Busy,
+    InvalidGpuConfig,
     StatePoisoned,
 }
 
@@ -14,6 +15,10 @@ pub(crate) fn apply_configuration(
     config: ProfilingConfig,
 ) -> Result<(), ProfilingConfigError>
 {
+    if !crate::profiling::gpu::valid_config(config.gpu)
+    {
+        return Err(ProfilingConfigError::InvalidGpuConfig);
+    }
     let current = state
         .session
         .as_ref()
@@ -25,12 +30,9 @@ pub(crate) fn apply_configuration(
         return Ok(());
     }
 
-    if let Some(session) = state.session.as_ref()
+    if state.session.as_ref().is_some_and(|session| session.has_pending_frames())
     {
-        if session.has_pending_frames()
-        {
-            return Err(ProfilingConfigError::Busy);
-        }
+        return Err(ProfilingConfigError::Busy);
     }
 
     state.session = if config.is_disabled()
@@ -51,7 +53,10 @@ pub fn configure(context: &Context, config: ProfilingConfig,) -> Result<(), Prof
         .lock()
         .map_err(|_| ProfilingConfigError::StatePoisoned)?;
 
-    apply_configuration(&mut state, config)
+    apply_configuration(&mut state, config)?;
+    #[cfg(feature = "profiling-gpu")]
+    crate::profiling::gpu::resize_pool(context, config.gpu.max_query_blocks);
+    Ok(())
 }
 pub fn enable(context: &Context,) -> Result<(), ProfilingConfigError>
 {

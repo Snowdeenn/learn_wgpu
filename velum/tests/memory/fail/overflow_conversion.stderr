@@ -7,19 +7,17 @@ error[E0080]: evaluation panicked: Static mul overflow
 note: erroneous constant encountered
  --> tests/memory/fail/../../../src/collections/memory/unit.rs
   |
-  | macro_rules! quantity {
-...
   |                     let _ = N::VALUE;
   |                             ^^^^^^^^
 ...
   | quantity!(Bytes, ByteUnit);
   | -------------------------- in this macro invocation
+  |
+  = note: this note originates in the macro `quantity` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 note: erroneous constant encountered
  --> tests/memory/fail/../../../src/collections/memory/unit.rs
   |
-  |   macro_rules! quantity {
-...
   | /                 const {
   | |                     let _ = N::VALUE;
   | |                 }
@@ -27,6 +25,8 @@ note: erroneous constant encountered
 ...
   |   quantity!(Bytes, ByteUnit);
   |   -------------------------- in this macro invocation
+  |
+  = note: this note originates in the macro `quantity` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 note: the above error was encountered while instantiating `fn unit::Bytes::<expr::Mul<nat::Const<usize::MAX>, unit::SizeOf<u32>>>::new`
  --> tests/memory/fail/../../../src/collections/memory/conversion.rs

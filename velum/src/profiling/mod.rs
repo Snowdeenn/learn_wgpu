@@ -1,3 +1,4 @@
+pub mod gpu;
 mod identity;
 mod context;
 mod session;

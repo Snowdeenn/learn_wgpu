@@ -36,7 +36,9 @@ impl ParticleData
 
     pub(super) fn push_spawn_row(&mut self)
     {
-        self.data.push((
+        self
+            .data
+            .push((
             Position([0.0; 2]),
             Scale([1.0; 2]),
             Velocity([0.0; 2]),
@@ -48,6 +50,16 @@ impl ParticleData
             AngularVelocity(0.0),
             Trail(Default::default()),
         ));
+    }
+
+    /// Mutable velocities of live particles for external update modules.
+
+    pub fn velocities_mut(&mut self) -> impl Iterator<Item = &mut [f32; 2]>
+    {
+        crate::collections::Query::<&mut Velocity>::new()
+            .fetch(&mut self.data)
+            .iter_mut()
+            .map(|velocity| &mut velocity.0)
     }
 
     pub fn len(&self) -> usize

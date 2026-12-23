@@ -190,13 +190,10 @@ fn encode_one(
             }
             let _scope = profile_scope!("pass.compute");
 
-            let timestamps = crate::backend::gpu_profiler::reserve(label.unwrap_or("Compute operation"));
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor
                 {
-                    label: *label,
-                    timestamp_writes: timestamps
-                        .as_ref()
-                        .map(|pair| pair.compute_writes()),
+                    label:            *label,
+                    timestamp_writes: None,
                 });
             crate::backend::report::compute_pass();
             operation.execute(&mut pass, frame)?;

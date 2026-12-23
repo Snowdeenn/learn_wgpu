@@ -6,6 +6,8 @@ use super::{context::drain_completed, frame::FrameProfilingError};
 /// Takes completed profiles in finalization order.
 pub fn take_completed_frames(context: &Context) -> Result<Vec<FrameProfile>, FrameProfilingError>
 {
+    #[cfg(feature = "profiling-gpu")]
+    crate::profiling::gpu::poll(context);
     let mut state = context
         .profiling
         .lock()
@@ -15,6 +17,8 @@ pub fn take_completed_frames(context: &Context) -> Result<Vec<FrameProfile>, Fra
 }
 pub fn pop_completed_frame(context: &Context) -> Result<Option<FrameProfile>, FrameProfilingError>
 {
+    #[cfg(feature = "profiling-gpu")]
+    crate::profiling::gpu::poll(context);
     let mut state = context
         .profiling
         .lock()

@@ -1,4 +1,3 @@
-use crate::effects::blur::BlurEffect;
 use super::d2::resources::{
     CircleGeometry, ParticleControls, RectGeometry, ScenePipeline, SceneRendering, TriangleGeometry,
 };
@@ -7,6 +6,7 @@ use crate::api::Velum;
 use crate::api::scene::Scene;
 use crate::core::Resources;
 use crate::debug::DebugManager;
+use crate::effects::blur::BlurEffect;
 
 pub(crate) fn metrics_panel(dm: &DebugManager, rs: &Resources)
 {
@@ -20,44 +20,80 @@ pub(crate) fn metrics_panel(dm: &DebugManager, rs: &Resources)
             let mut timings = rs.write_resource::<FrameTimings>();
             w.metric("FPS lissés", &fps);
             w.ui.separator();
-            w.metric("Acquisition de l'image (lissée)", format!("{:.3} ms", timings.surface_acquire.average_ms));
+            w.metric(
+                "Acquisition de l'image (lissée)",
+                format!("{:.3} ms", timings.surface_acquire.average_ms),
+            );
             #[cfg(feature = "profiling-cpu")]
             cpu_metrics(w.ui, &timings);
             #[cfg(not(feature = "profiling-cpu"))]
             w.ui.small("Les scopes CPU sont disponibles avec la feature profiling-cpu.");
-            if let Some(gpu) = &timings.gpu
+            #[cfg(feature = "profiling-gpu")]
+            if let Some(profile) = &timings.profile
             {
-                egui::CollapsingHeader::new(format!("Temps GPU — frame {}", gpu.frame_id))
-                    .id_salt("gpu_timings")
-                    .show(w.ui, |ui|
-                    {
-                        for (index, pass) in gpu.passes.iter().enumerate()
+                let gpu = &profile.gpu;
+                w
+                    .ui
+                    .label(format!(
+                "GPU · {:?} · {:?} · {} pertes · {} abandons",
+                profile.frame, gpu.status, gpu.lost, gpu.abandoned
+            ));
+                if gpu.status == crate::profiling::gpu::GpuFrameStatus::Unsupported
+                {
+                    w.ui.small("Timestamps indisponibles sur ce device.");
+                }
+                for (index, encoder) in gpu.encoders.iter().enumerate()
+                {
+                    egui::CollapsingHeader::new(format!("{:?} · {:?}", encoder.encoder, encoder.submission))
+                        .id_salt(("gpu", index))
+                        .default_open(true)
+                        .show(w.ui, |ui|
                         {
-                            ui.label(format!("{} · {} : {:.3} ms", index + 1, pass.label,
-                            pass.duration.as_secs_f64() * 1000.0));
-                        }
-                    });
-                w.ui.small("Derniers timestamps reçus, sans attente CPU du GPU.");
+                            for scope in &encoder.scopes
+                            {
+                                let time = scope
+                                    .duration
+                                    .map_or_else(
+                                    || "invalide".to_string(),
+                                    |d| format!("{:.3} ms", d.as_secs_f64() * 1000.),
+                                );
+                                ui.label(format!("{:?} · {} · {}", scope.kind, scope.name, time));
+                            }
+                        });
+                }
             }
             else
             {
-                w.ui.small("Temps GPU : en attente ou indisponibles (debug uniquement).");
+                w.ui.small("Profil GPU en attente.");
             }
+            #[cfg(not(feature = "profiling-gpu"))]
+            w.ui.small("Profil GPU désactivé à la compilation.");
             w.ui.checkbox(&mut timings.measure_gpu_wait, "Mesurer l'attente de fin GPU");
             if timings.measure_gpu_wait
             {
-                w.metric("Attente CPU de fin GPU", format!("{:.3} ms", timings.gpu_wait.average_ms));
+                w.metric(
+                    "Attente CPU de fin GPU",
+                    format!("{:.3} ms", timings.gpu_wait.average_ms),
+                );
             }
             w
                 .ui
-                .small("Cette mesure synchronise CPU/GPU et peut réduire les FPS. Ce n'est pas la durée GPU par timestamps.");
+                .small(
+                "Cette mesure synchronise CPU/GPU et peut réduire les FPS. Ce n'est pas la durée GPU par timestamps.",
+            );
             w.ui.separator();
             const MIB: f64 = 1024.0 * 1024.0;
             let statistics = timings.statistics;
             w.metric("Instances envoyées / frame", statistics.uploads.uploaded_instances);
             w.metric("Instances dessinées / frame", statistics.render.drawn_instances);
-            w.metric("Uploads instances / frame", format!("{:.3} Mio", statistics.uploads.instance_bytes as f64 / MIB));
-            w.metric("Allocations d’instances / frame", statistics.uploads.instance_allocations);
+            w.metric(
+                "Uploads instances / frame",
+                format!("{:.3} Mio", statistics.uploads.instance_bytes as f64 / MIB),
+            );
+            w.metric(
+                "Allocations d’instances / frame",
+                statistics.uploads.instance_allocations,
+            );
             w.metric("Batches avant découpage / frame", statistics.render.batches);
             w.metric("Draw calls / frame", statistics.render.draw_calls);
             w.ui.small("Compteurs de la frame précédente. Draw calls : géométrie et effets, hors texte et egui.");
@@ -67,15 +103,18 @@ pub(crate) fn metrics_panel(dm: &DebugManager, rs: &Resources)
 #[cfg(feature = "profiling-cpu")]
 fn cpu_metrics(ui: &mut egui::Ui, timings: &FrameTimings)
 {
-    use std::{collections::HashMap, time::Duration};
     use crate::profiling::{CollectionStatus, scope_descriptor};
+    use std::{collections::HashMap, time::Duration};
 
     if let Some(duration) = timings.particle_update
     {
-        ui.label(format!("Simulation particules (hors frame) · {:.3} ms", duration.as_secs_f64() * 1000.0));
+        ui.label(format!(
+            "Simulation particules (hors frame) · {:.3} ms",
+            duration.as_secs_f64() * 1000.0
+        ));
     }
 
-    let Some(profile) = &timings.cpu else
+    let Some(profile) = &timings.profile else
     {
         ui.small("Profil CPU en attente.");
         return;
@@ -97,9 +136,13 @@ fn cpu_metrics(ui: &mut egui::Ui, timings: &FrameTimings)
     let mut indices = HashMap::new();
     for scope in profile.cpu.threads.iter().flat_map(|thread| &thread.scopes)
     {
-        let index = indices.entry(scope.scope).or_insert_with(||
-            scope_descriptor(scope.scope).and_then(|descriptor| SCOPES.iter().position(|(name, _)| *name == descriptor.name))
-        );
+        let index = indices
+            .entry(scope.scope)
+            .or_insert_with(||
+            {
+                scope_descriptor(scope.scope)
+                    .and_then(|descriptor| SCOPES.iter().position(|(name, _)| *name == descriptor.name))
+            });
         if let Some(index) = *index
         {
             let total = &mut totals[index];
@@ -111,6 +154,7 @@ fn cpu_metrics(ui: &mut egui::Ui, timings: &FrameTimings)
         .default_open(true)
         .show(ui, |ui|
         {
+            ui.small(format!("CPU · {:?} · {:?}", profile.frame, profile.cpu.status));
             ui.small("Durées inclusives cumulées par scope. L’exécution des passes comprend le rendu et le calcul.");
             for ((_, label), total) in SCOPES.into_iter().zip(totals)
             {
@@ -176,10 +220,10 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                             });
                         if let Some(mesh) = chosen
                         {
-                            let mut velum        = rs.write_resource::<Velum>();
-                            let rend             = rs.read_resource::<SceneRendering>();
-                            let Scene {data, ..} = &mut *velum.scene_mut(rend.scene).unwrap();
-                            let instances        = data.get_mut(rend.instances).unwrap();
+                            let mut velum          = rs.write_resource::<Velum>();
+                            let rend               = rs.read_resource::<SceneRendering>();
+                            let Scene { data, .. } = &mut *velum.scene_mut(rend.scene).unwrap();
+                            let instances          = data.get_mut(rend.instances).unwrap();
 
                             for instance in instances.iter_mut()
                             {
@@ -195,7 +239,7 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                 .show(|w|
                 {
                     let controls = rs.read_resource::<ParticleControls>();
-                    let paused = !crate::particle::effect_state(&controls.effect).active;
+                    let paused   = !crate::particle::effect_state(&controls.effect).active;
                     w.metric("État", if paused
                         {
                             "En pause"
@@ -236,17 +280,21 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                     let blur      = scene.renderer.effect_mut::<BlurEffect>(rendering.blur).unwrap();
                     let settings  = &mut blur.settings;
 
-                    w
-                        .ui
-                        .add(egui::Slider::new(&mut settings.spacing, 0.0..=4.0)
-                            .text("Espacement (pixels)"));
+                    w.ui.add(egui::Slider::new(&mut settings.spacing, 0.0..=4.0).text("Espacement (pixels)"));
 
                     w
                         .ui
-                        .add(egui::Slider::new(&mut settings.radius, 0..=crate::effects::blur::MAX_BLUR_RADIUS as u32)
-                            .text("Rayon (voisins par côté)"));
+                        .add(
+                        egui::Slider::new(&mut settings.radius, 0..=crate::effects::blur::MAX_BLUR_RADIUS as u32)
+                            .text("Rayon (voisins par côté)"),
+                    );
 
-                    w.ui.label(format!("{} échantillons par pixel et par passe", 2 * settings.radius + 1));
+                    w
+                        .ui
+                        .label(format!(
+                "{} échantillons par pixel et par passe",
+                2 * settings.radius + 1
+            ));
 
                     w.ui.checkbox(&mut settings.manual, "Poids manuels");
 
@@ -254,9 +302,11 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                         .ui
                         .add_enabled_ui(!settings.manual, |ui|
                         {
-                            ui.add(egui::Slider::new(&mut settings.sigma, 0.05..=16.0)
-                                .logarithmic(true)
-                                .text("Sigma (étalement gaussien)"));
+                            ui.add(
+                                egui::Slider::new(&mut settings.sigma, 0.05..=16.0)
+                                    .logarithmic(true)
+                                    .text("Sigma (étalement gaussien)"),
+                            );
                         });
 
                     w.ui.checkbox(&mut settings.normalize, "Normaliser les poids");
@@ -295,9 +345,11 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                                             });
                                         if settings.manual
                                         {
-                                            ui.add(egui::DragValue::new(&mut settings.weights[distance])
-                                                .speed(0.005)
-                                                .range(0.0..=10.0));
+                                            ui.add(
+                                                egui::DragValue::new(&mut settings.weights[distance])
+                                                    .speed(0.005)
+                                                    .range(0.0..=10.0),
+                                            );
                                         }
                                         ui.label(format!("Poids appliqué : {:.5}", effective.weights[distance][0]));
                                     });
@@ -315,10 +367,10 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                 .header(true)
                 .show(|w|
                 {
-                    let mut velum        = rs.write_resource::<Velum>();
-                    let rend             = rs.read_resource::<SceneRendering>();
-                    let Scene {data, ..} = &mut *velum.scene_mut(rend.scene).unwrap();
-                    let instances        = data.get_mut(rend.instances).unwrap();
+                    let mut velum          = rs.write_resource::<Velum>();
+                    let rend               = rs.read_resource::<SceneRendering>();
+                    let Scene { data, .. } = &mut *velum.scene_mut(rend.scene).unwrap();
+                    let instances          = data.get_mut(rend.instances).unwrap();
 
                     egui::ScrollArea::vertical()
                         .max_height(280.0)

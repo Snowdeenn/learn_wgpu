@@ -60,6 +60,8 @@ pub struct FrameProfile
     pub frame:   FrameId,
     pub outcome: crate::backend::report::FrameOutcome,
     pub cpu:     CpuFrameProfile,
+    #[cfg(feature = "profiling-gpu")]
+    pub gpu:     super::gpu::GpuFrameProfile,
 }
 
 pub(super) fn aggregate_cpu(

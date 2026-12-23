@@ -7,9 +7,8 @@ error[E0271]: type mismatch resolving `<Bytes<AlignUp<SizeOf<u32>, Const<64>>> a
 note: required by a bound in `ScratchBuffer::<T, C>::try_new_for`
  --> src/collections/scratch/mod.rs
   |
-  | impl<T, C: CountQuantity<Unit = ElementUnit>> ScratchBuffer<T, C> {
-...
   |     pub fn try_new_for<P: MemoryPlan>() -> Result<Self, TryReserveError>
+  |            ----------- required by a bound in this associated function
   |     where
   |         P::Quantity: Quantity<Unit = ElementUnit>,
   |                               ^^^^^^^^^^^^^^^^^^ required by this bound in `ScratchBuffer::<T, C>::try_new_for`

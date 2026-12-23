@@ -74,14 +74,6 @@ pub struct Renderer
     window_targets: Vec<WeakRenderTarget>,
 }
 
-impl Drop for Renderer
-{
-    fn drop(&mut self)
-    {
-        super::gpu_profiler::clear();
-    }
-}
-
 pub fn select_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat>
 {
     formats
@@ -316,7 +308,6 @@ impl Renderer
             });
 
         super::report::begin();
-        super::report::begin_gpu(&self.context);
 
         let cleanup = FrameCleanup::new(
             #[cfg(feature = "profiling")]
@@ -395,7 +386,6 @@ impl Drop for FrameCleanup
         super::report::abandon_if_recording();
         #[cfg(feature = "profiling")]
         self.close_profiling(super::report::FrameOutcome::Abandoned);
-        super::gpu_profiler::abandon();
         super::text::reset_frame();
         //super::discard();
     }
@@ -415,7 +405,6 @@ impl OffscreenFrame
     pub fn new(context: &Context, view: wgpu::TextureView,) -> Result<Self, super::RenderError>
     {
         super::report::begin();
-        super::report::begin_gpu(context);
         let cleanup = FrameCleanup::new(
             #[cfg(feature = "profiling")]
             context,
@@ -450,7 +439,6 @@ impl OffscreenFrame
     {
         #[cfg(feature = "profiling-cpu")]
         let _context = crate::profiling::enter_optional_context(self.profiling_context());
-        super::gpu_profiler::resolve(&mut self.encoder);
         submit(self.encoder.finish());
         super::text::submitted();
         super::report::submitted();
@@ -546,7 +534,6 @@ impl<'a> Frame<'a>
     {
         #[cfg(feature = "profiling-cpu")]
         let _context = crate::profiling::enter_optional_context(self.profiling_context());
-        super::gpu_profiler::resolve(&mut self.encoder);
 
         let commands   = self.encoder.finish();
         let submission = submit(commands);

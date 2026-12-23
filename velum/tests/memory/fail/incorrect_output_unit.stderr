@@ -4,10 +4,6 @@ error[E0271]: type mismatch resolving `<Bytes<Mul<Const<4>, SizeOf<u32>>> as Qua
 11 |     require_elements::<<Elements<Const<4>> as ToBytes<u32>>::Output>();
    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ type mismatch resolving `<Bytes<Mul<Const<4>, SizeOf<u32>>> as Quantity>::Unit == ElementUnit`
    |
-  ::: tests/memory/fail/../../../src/collections/memory/unit.rs
-   |
-   | macro_rules! quantity {
-   |
 note: expected this to be `unit::ElementUnit`
   --> tests/memory/fail/../../../src/collections/memory/unit.rs
    |
@@ -21,3 +17,4 @@ note: required by a bound in `require_elements`
    |
  8 | fn require_elements<Q: Quantity<Unit = ElementUnit>>() {}
    |                                 ^^^^^^^^^^^^^^^^^^ required by this bound in `require_elements`
+   = note: this error originates in the macro `quantity` (in Nightly builds, run with -Z macro-backtrace for more info)

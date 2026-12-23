@@ -28,8 +28,10 @@ pub struct Context
 #[derive(Debug)]
 pub struct ContextInner
 {
-    pub device: wgpu::Device,
-    pub queue:  wgpu::Queue,
+    #[cfg(feature = "profiling-gpu")]
+    pub(crate) gpu: crate::profiling::gpu::GpuProfilingState,
+    pub device:     wgpu::Device,
+    pub queue:      wgpu::Queue,
     #[cfg(feature = "profiling")]
     pub(crate) profiling: Mutex<ContextProfiling>,
 }
@@ -62,6 +64,16 @@ pub async fn create(
     descriptor: &wgpu::DeviceDescriptor<'_>,
 ) -> Result<Context, wgpu::RequestDeviceError>
 {
+    #[cfg(feature = "profiling-gpu")]
+    let descriptor = &wgpu::DeviceDescriptor
+    {
+        required_features: crate::profiling::gpu::device_features(
+            descriptor.required_features,
+            adapter.features(),
+            crate::profiling::gpu::GpuProfilingLevel::Detailed,
+        ),
+        ..descriptor.clone()
+    };
     let (device, queue) = adapter.request_device(descriptor).await?;
     Ok(from_raw(device, queue))
 }
@@ -93,13 +105,13 @@ impl Context
         {
             inner: Arc::new(ContextInner
                 {
+                    #[cfg(feature = "profiling-gpu")]
+                    gpu: crate::profiling::gpu::state(&device, &queue),
                     device,
                     queue,
                     #[cfg(feature = "profiling")]
-                    profiling: Mutex::new(
-                        create_context_profiling(64)
-                    ),
-                })
+                    profiling: Mutex::new(create_context_profiling(64)),
+                }),
         }
     }
 
@@ -117,7 +129,12 @@ impl Context
             {
                 return same;
             }
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "android", target_os = "freebsd"))]
+            #[cfg(any(
+                target_os = "linux",
+                target_os = "windows",
+                target_os = "android",
+                target_os = "freebsd"
+            ))]
             if let Some(same) = same_hal_device::<wgpu::hal::api::Vulkan>(&self.device, &other.device)
             {
                 return same;

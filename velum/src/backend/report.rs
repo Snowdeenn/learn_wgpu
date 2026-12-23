@@ -29,11 +29,6 @@ pub struct FrameReport
 {
     pub outcome:  FrameOutcome,
     pub frame_id: u64,
-    /// Completed GPU measurements, each tagged with its original frame ID.
-
-    /// These may describe older frames; an empty vector does not mean zero GPU time.
-
-    pub completed_gpu_frames: Vec<super::gpu_profiler::GpuFrameTiming>,
     pub statistics:           FrameStatistics,
     /// Logical allocations and current pages of an explicitly selected buffer allocator.
 
@@ -52,12 +47,6 @@ pub fn begin()
     static NEXT_FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT_FRAME.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     FRAME.with_borrow_mut(|r| r.frame_id = id);
-}
-pub(crate) fn begin_gpu(context: &super::context::Context)
-{
-    let id        = FRAME.with_borrow(|r| r.frame_id);
-    let completed = super::gpu_profiler::begin(context, id);
-    FRAME.with_borrow_mut(|r| r.completed_gpu_frames = completed);
 }
 pub fn snapshot() -> FrameReport
 {

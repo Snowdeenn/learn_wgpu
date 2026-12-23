@@ -12,6 +12,10 @@ edition = "2024"
 profiling = ["velum/profiling"]
 profiling-cpu = ["profiling", "velum/profiling-cpu"]
 
+profiling-gpu = ["profiling", "velum/profiling-gpu"]
+profiling-metrics = ["profiling", "velum/profiling-metrics"]
+profiling-full = ["profiling-cpu", "profiling-gpu", "profiling-metrics"]
+
 [dependencies]
 velum = { path = "velum", features = ["standard"] }
 env_logger = { workspace = true }

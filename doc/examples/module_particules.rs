@@ -1,5 +1,5 @@
 //! Module de simulation implémenté depuis une crate externe.
-use velum::particle::{Access, ParticleView};
+use velum::particle::ParticleData;
 use velum::particle::modules::{ParticleMask, UpdateModule};
 
 pub struct Wind
@@ -18,13 +18,9 @@ impl UpdateModule for Wind
         ParticleMask::VELOCITY
     }
 
-    fn update(&self, view: ParticleView<'_>, dt: f32)
+    fn update(&self, data: &mut ParticleData, dt: f32)
     {
-        let Some(Access::Write(velocities)) = view.velocity else
-        {
-            unreachable!("Le masque doit demander velocity en écriture");
-        };
-        for velocity in velocities
+        for velocity in data.velocities_mut()
         {
             velocity[0] += self.acceleration[0] * dt;
             velocity[1] += self.acceleration[1] * dt;

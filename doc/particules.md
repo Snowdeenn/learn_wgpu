@@ -245,12 +245,10 @@ effets autonomes et les systèmes.
 ## Ajouter un module personnalisé
 
 Les traits `InitModule`, `UpdateModule` et `RenderModule` sont publics.
-`Access` et `ParticleView` sont réexportés par `velum::particle` : une
-application externe peut donc implémenter ses propres modules d’initialisation
-et de simulation sans modifier Velum. Exemple de force personnalisée :
+Le module de vent ci-dessous modifie les vitesses via `ParticleData::velocities_mut()`.
 
 ```rust
-use velum::particle::{Access, ParticleView};
+use velum::particle::ParticleData;
 use velum::particle::modules::{ParticleMask, UpdateModule};
 
 pub struct Wind {
@@ -261,11 +259,8 @@ impl UpdateModule for Wind {
     fn read_mask(&self) -> u32 { 0 }
     fn write_mask(&self) -> u32 { ParticleMask::VELOCITY }
 
-    fn update(&self, view: ParticleView<'_>, dt: f32) {
-        let Some(Access::Write(velocities)) = view.velocity else {
-            unreachable!("Le masque doit demander velocity en écriture");
-        };
-        for velocity in velocities {
+    fn update(&self, data: &mut ParticleData, dt: f32) {
+        for velocity in data.velocities_mut() {
             velocity[0] += self.acceleration[0] * dt;
             velocity[1] += self.acceleration[1] * dt;
         }
@@ -280,9 +275,7 @@ n’est nécessaire. Un exemple compilé figure dans
 
 Les masques sont combinables avec `|` : `POSITION`, `SCALE`, `VELOCITY`, `ACCEL`,
 `LIFETIME`, `CURR_LIFETIME`, `COLOR`, `ROTATION`, `ANGULAR_VELOCITY`, `TRAIL`.
-Un canal absent des masques vaut `None` dans la vue. Un canal en écriture fournit
-`Access::Write`, qui permet aussi de lire sa valeur ; il n'est pas nécessaire de
-le déclarer en lecture. Si les deux masques le mentionnent, l'écriture prime.
+Les masques décrivent les accès du module. La simulation reçoit les données vivantes et un module d’initialisation reçoit aussi la plage des naissances. Si les deux masques le mentionnent, l'écriture prime.
 Les slices couvrent seulement les naissances pour un module init, et toutes les
 particules vivantes pour les updates et le rendu.
 

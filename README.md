@@ -21,6 +21,7 @@ Cargo depuis la racine permet de les trouver.
 
 ## Documentation
 
+- [Profiling GPU et collecte CPU/GPU](doc/profiling-gpu.md)
 - [Guide de maintenance](doc/maintenance.md) : installation, carte du code,
   cycle d'exécution, invariants, procédures de modification, tests, diagnostic
   et préparation d'une livraison.

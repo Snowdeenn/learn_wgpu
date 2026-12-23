@@ -16,3 +16,6 @@ pub use frame::{FrameProfilingError, with_frame, with_offscreen_frame};
 pub(crate) use frame::{FrameProfiling, begin_profiled_frame};
 pub use retrieval::{dropped_profile_count, pop_completed_frame, take_completed_frames, take_session_events};
 pub use retrieval::take_completed_frames as take_completed_profiles;
+
+#[cfg(feature = "profiling-gpu")]
+pub(crate) use completion::finish_ready;

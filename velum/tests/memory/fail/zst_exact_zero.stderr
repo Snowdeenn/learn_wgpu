@@ -13,19 +13,17 @@ note: erroneous constant encountered
 note: erroneous constant encountered
  --> tests/memory/fail/../../../src/collections/memory/unit.rs
   |
-  | macro_rules! quantity {
-...
   |                     let _ = N::VALUE;
   |                             ^^^^^^^^
 ...
   | quantity!(Element, ElementUnit);
   | ------------------------------- in this macro invocation
+  |
+  = note: this note originates in the macro `quantity` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 note: erroneous constant encountered
  --> tests/memory/fail/../../../src/collections/memory/unit.rs
   |
-  |   macro_rules! quantity {
-...
   | /                 const {
   | |                     let _ = N::VALUE;
   | |                 }
@@ -33,6 +31,8 @@ note: erroneous constant encountered
 ...
   |   quantity!(Element, ElementUnit);
   |   ------------------------------- in this macro invocation
+  |
+  = note: this note originates in the macro `quantity` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 note: the above error was encountered while instantiating `fn unit::Element::<ExactDiv<nat::Const<0>, unit::SizeOf<()>>>::new`
  --> tests/memory/fail/../../../src/collections/memory/conversion.rs

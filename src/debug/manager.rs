@@ -95,7 +95,7 @@ impl DebugManager
     pub fn flush_into(
         &mut self,
         window: &winit::window::Window,
-        encoder: &mut wgpu::CommandEncoder,
+        encoder: &mut crate::backend::encoder::CommandEncoder,
         surface_view: &wgpu::TextureView,
         size_in_pixels: [u32; 2],
     )
@@ -129,14 +129,13 @@ impl DebugManager
             .update_buffers(
             context.device(),
             context.queue(),
-            encoder,
+            encoder.encoder_mut(),
             &paint_jobs,
             &screen_descriptor,
         );
 
         let renderer = &mut self.renderer;
         {
-            let timestamps = crate::backend::gpu_profiler::reserve("Debug RenderPass");
             let debug_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor
                 {
                     label: Some("Debug RenderPass"),
@@ -152,12 +151,12 @@ impl DebugManager
                             },
                         })],
                     depth_stencil_attachment: None,
-                    timestamp_writes:         timestamps.as_ref().map(|pair| pair.render_writes()),
+                    timestamp_writes:         None,
                     occlusion_query_set:      None,
                     multiview_mask:           None,
                 });
 
-            let mut debug_pass = debug_pass.forget_lifetime();
+            let mut debug_pass = debug_pass.into_raw().forget_lifetime();
             renderer.render(&mut debug_pass, &paint_jobs, &screen_descriptor);
             drop(debug_pass);
         }

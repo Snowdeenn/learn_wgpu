@@ -1,12 +1,12 @@
-use super::identity::{FrameId, SessionId};
-use super::config::ProfilingConfig;
 use super::collector::EventKind;
+use super::config::ProfilingConfig;
 use super::context::{ProfilingContext, frame_context};
 use super::frame::{CollectedCpuEvent, CollectionStatus, FrameProfile, aggregate_cpu};
+use super::identity::{FrameId, SessionId};
 use super::publication::{SessionInbox, close_inbox, create_inbox, drain_inbox, register_session, unregister_session};
+use crate::backend::report::FrameOutcome;
 use std::collections::HashMap;
 use std::sync::Arc;
-use crate::backend::report::FrameOutcome;
 
 const MAX_INBOX_BATCHES:  usize = 64;
 const MAX_PENDING_FRAMES: usize = 64;
@@ -24,6 +24,8 @@ pub struct ProfilingSession
 
 struct PendingFrameProfile
 {
+    #[cfg(feature = "profiling-gpu")]
+    gpu:            super::gpu::PendingGpuFrame,
     outcome:        Option<FrameOutcome>,
     status:         CollectionStatus,
     events:         Vec<CollectedCpuEvent>,
@@ -37,6 +39,8 @@ pub enum FrameError
     UnknownFrame,
     FrameActive,
     CpuCollectionPending,
+    #[cfg(feature = "profiling-gpu")]
+    GpuCollectionPending,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -111,15 +115,18 @@ pub fn begin_frame(session: &mut ProfilingSession) -> Result<ProfilingContext, F
     {
         CollectionStatus::Disabled
     };
-    session
-        .frames
-        .insert(context.frame().expect("frame context has an id"), PendingFrameProfile
+    session.frames.insert(
+        context.frame().expect("frame context has an id"),
+        PendingFrameProfile
         {
+            #[cfg(feature = "profiling-gpu")]
+            gpu: Default::default(),
             outcome: None,
             status,
             events:         Vec::new(),
             dropped_events: 0,
-        });
+        },
+    );
     Ok(context)
 }
 
@@ -135,14 +142,21 @@ pub(super) fn end_frame_with_outcome(
     outcome: FrameOutcome,
 ) -> Result<(), FrameError>
 {
-    session.frames.get_mut(&frame).ok_or(FrameError::UnknownFrame)?.outcome.get_or_insert(outcome);
+    let f = session.frames.get_mut(&frame).ok_or(FrameError::UnknownFrame)?;
+    f.outcome.get_or_insert(outcome);
+    #[cfg(feature = "profiling-gpu")]
+    f.gpu.closed.get_or_insert_with(std::time::Instant::now);
     Ok(())
 }
 
 #[cfg(feature = "profiling")]
 pub(super) fn ended_pending_frames(session: &ProfilingSession) -> Vec<FrameId>
 {
-    session.frames.iter().filter_map(|(&id, frame)| frame.outcome.map(|_| id)).collect()
+    session
+        .frames
+        .iter()
+        .filter_map(|(&id, frame)| frame.outcome.map(|_| id))
+        .collect()
 }
 
 /// Reports collection progress. Hierarchy validation can mark the final CPU profile partial.
@@ -153,7 +167,10 @@ pub fn cpu_collection_status(session: &ProfilingSession, frame: FrameId) -> Resu
 
 fn pending_cpu_frame(session: &mut ProfilingSession, frame: FrameId) -> Option<&mut PendingFrameProfile>
 {
-    session.frames.get_mut(&frame).filter(|frame| frame.status == CollectionStatus::Pending)
+    session
+        .frames
+        .get_mut(&frame)
+        .filter(|frame| frame.status == CollectionStatus::Pending)
 }
 
 fn collect_loss(session: &mut ProfilingSession, report: &mut CollectionReport, frame: Option<FrameId>, count: u64)
@@ -187,7 +204,7 @@ pub fn collect(session: &mut ProfilingSession) -> CollectionReport
             let collected = CollectedCpuEvent
             {
                 collector: batch.collector,
-                event:     cpu
+                event:     cpu,
             };
             if let Some(frame_id) = event.context.frame()
             {
@@ -231,9 +248,14 @@ pub fn take_outside_events(session: &mut ProfilingSession) -> Vec<CollectedCpuEv
 
 /// Call after ending the frame and confirming all its CPU producers have published.
 /// Drains the inbox and seals CPU collection for this frame.
-pub fn complete_cpu_collection(session: &mut ProfilingSession, frame: FrameId,) -> Result<CollectionReport, FrameError>
+pub fn complete_cpu_collection(session: &mut ProfilingSession, frame: FrameId) -> Result<CollectionReport, FrameError>
 {
-    if session.frames.get(&frame).ok_or(FrameError::UnknownFrame)?.outcome.is_none()
+    if session
+        .frames
+        .get(&frame)
+        .ok_or(FrameError::UnknownFrame)?
+        .outcome
+        .is_none()
     {
         return Err(FrameError::FrameActive);
     }
@@ -252,7 +274,7 @@ pub fn complete_cpu_collection(session: &mut ProfilingSession, frame: FrameId,) 
     Ok(report)
 }
 
-/// Takes the ended frame and builds its owned profile once CPU collection is settled.
+/// Takes the ended frame and builds its owned profile once CPU and GPU collection have settled.
 pub fn finalize_frame(session: &mut ProfilingSession, frame: FrameId) -> Result<FrameProfile, FrameError>
 {
     let pending = session.frames.get(&frame).ok_or(FrameError::UnknownFrame)?;
@@ -261,6 +283,11 @@ pub fn finalize_frame(session: &mut ProfilingSession, frame: FrameId) -> Result<
     {
         return Err(FrameError::CpuCollectionPending);
     }
+    #[cfg(feature = "profiling-gpu")]
+    if !super::gpu::ready(&pending.gpu)
+    {
+        return Err(FrameError::GpuCollectionPending);
+    }
     let pending = session.frames.remove(&frame).ok_or(FrameError::UnknownFrame)?;
     let cpu     = aggregate_cpu(pending.events, pending.dropped_events, pending.status);
     Ok(FrameProfile
@@ -268,6 +295,45 @@ pub fn finalize_frame(session: &mut ProfilingSession, frame: FrameId) -> Result<
             session: session.id,
             frame,
             outcome,
-            cpu
+            cpu,
+            #[cfg(feature = "profiling-gpu")]
+            gpu: super::gpu::finish_frame(pending.gpu),
         })
+}
+
+#[cfg(feature = "profiling-gpu")]
+pub(super) fn ticket(session: &ProfilingSession, id: FrameId) -> Option<super::gpu::Ticket>
+{
+    session
+        .frames
+        .get(&id)
+        .filter(|f| f.outcome.is_none())?
+        .gpu
+        .ticket
+        .clone()
+}
+#[cfg(feature = "profiling-gpu")]
+pub(super) fn start_gpu(session: &mut ProfilingSession, id: FrameId, c: super::gpu::GpuProfilingCapabilities)
+{
+    use super::gpu::*;
+    let p     = &mut session.frames.get_mut(&id).unwrap().gpu;
+    let level = session.config.gpu.level;
+    if level != GpuProfilingLevel::Disabled
+    {
+        if effective_level(level, c) == GpuProfilingLevel::Disabled
+        {
+            p.status = GpuFrameStatus::Unsupported;
+        }
+        else
+        {
+            p.status = GpuFrameStatus::Pending;
+            p.ticket = Some(Default::default());
+        }
+    }
+}
+
+#[cfg(feature = "profiling-gpu")]
+pub(super) fn gpu_status(session: &ProfilingSession, id: FrameId) -> Option<super::gpu::GpuFrameStatus>
+{
+    session.frames.get(&id).map(|p| p.gpu.status)
 }

@@ -29,6 +29,8 @@ impl FrameProfiling
 
 pub(crate) fn begin_profiled_frame(context: &Context,) -> Result<Option<FrameProfiling>, FrameProfilingError>
 {
+    #[cfg(feature = "profiling-gpu")]
+    crate::profiling::gpu::poll(context);
     let mut state = context
         .profiling
         .lock()
@@ -39,11 +41,13 @@ pub(crate) fn begin_profiled_frame(context: &Context,) -> Result<Option<FramePro
         return Ok(None);
     };
 
-    let context = begin_frame(session).map_err(FrameProfilingError::Frame)?;
+    let frame_context = begin_frame(session).map_err(FrameProfilingError::Frame)?;
 
+    #[cfg(feature = "profiling-gpu")]
+    crate::profiling::session::start_gpu(session, frame_context.frame().unwrap(), context.gpu.enabled);
     Ok(Some(FrameProfiling
             {
-                context
+                context: frame_context
             }))
 }
 #[inline]

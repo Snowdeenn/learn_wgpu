@@ -33,12 +33,18 @@ use crate::backend::{target::RenderTarget, text::TextError};
 
 pub struct RenderPass<'a>
 {
+    #[cfg(feature = "profiling-gpu")]
+    pub(crate) profiling: crate::profiling::gpu::PassRecording<'a>,
     pub(crate) raw:       wgpu::RenderPass<'a>,
     pub(crate) retention: &'a mut FrameRetention,
 }
 
 impl<'a> RenderPass<'a>
 {
+    pub fn into_raw(self) -> wgpu::RenderPass<'a>
+    {
+        self.raw
+    }
     pub fn retain<T: Send + Sync + 'static>(&mut self, resource: T)
     {
         self.retention.retain(resource);
@@ -70,6 +76,8 @@ impl DerefMut for RenderPass<'_>
 
 pub struct ComputePass<'a>
 {
+    #[cfg(feature = "profiling-gpu")]
+    pub(crate) profiling: crate::profiling::gpu::PassRecording<'a>,
     pub(crate) raw:       wgpu::ComputePass<'a>,
     pub(crate) retention: &'a mut FrameRetention,
 }
@@ -212,12 +220,12 @@ impl std::error::Error for PassError
     {
         match self
         {
-            Self::Schedule(error)  => Some(error),
-            Self::Effect(error)    => Some(error),
-            Self::Draw(error)      => Some(error),
-            Self::Data(error)      => Some(error),
-            Self::Text(error)      => Some(error),
-            _                      => None,
+            Self::Schedule(error) => Some(error),
+            Self::Effect(error)   => Some(error),
+            Self::Draw(error)     => Some(error),
+            Self::Data(error)     => Some(error),
+            Self::Text(error)     => Some(error),
+            _                     => None,
         }
     }
 }

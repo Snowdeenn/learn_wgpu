@@ -390,11 +390,22 @@ fn window_frame_activates_and_restores_its_context() {
         assert_eq!(current_context().unwrap().frame(), None);
     });
     assert!(current_context().is_none());
+    #[cfg(feature = "profiling-gpu")]
+    frame.render(|_| {});
     frame.finish(false);
     if cfg!(feature = "profiling-cpu") {
         complete_profiled_frame_cpu(renderer.context(), expected.frame().unwrap()).unwrap();
     }
+    #[cfg(feature = "profiling-gpu")]
+    renderer.context().device().poll(wgpu::PollType::Wait {
+        submission_index: None,
+        timeout: Some(std::time::Duration::from_secs(10)),
+    }).unwrap();
     let profiles = take_completed_profiles(renderer.context()).unwrap();
+    #[cfg(feature = "profiling-gpu")]
+    if velum::profiling::gpu::device_capabilities(renderer.context()).timestamp_queries {
+        assert_eq!(profiles[0].gpu.encoders[0].scopes.len(), 1);
+    }
     assert_eq!(profiles.len(), 1);
     assert_eq!(profiles[0].frame, expected.frame().unwrap());
     assert_eq!(profiles[0].outcome, FrameOutcome::Submitted);

@@ -3,12 +3,17 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use super::{RenderError, RenderResult, context::Context, pass::{ComputePass, RenderPass}};
+use super::{
+    RenderError, RenderResult,
+    context::Context,
+    pass::{ComputePass, RenderPass},
+};
 use crate::profile_scope;
+#[cfg(feature = "profiling-gpu")]
+use crate::profiling::gpu;
 #[cfg(feature = "profiling")]
 use crate::profiling::{
-    EncoderId, EncoderProfiling, ProfilingContext, create_encoder_profiling,
-    create_standalone_encoder_profiling,
+    EncoderId, EncoderProfiling, ProfilingContext, create_encoder_profiling, create_standalone_encoder_profiling,
 };
 pub mod retention;
 use retention::FrameRetention;
@@ -67,7 +72,13 @@ impl CommandEncoder
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor
             {
-                label,
+                label
+            });
+        #[cfg(feature = "profiling-gpu")]
+        let profiling = profiling.map(|mut e|
+            {
+                gpu::attach(context, &mut e);
+                e
             });
         Self
         {
@@ -78,6 +89,13 @@ impl CommandEncoder
             profiling,
         }
     }
+    #[cfg(feature = "profiling-gpu")]
+    /// Create a sibling while the source frame is open. It may be submitted after frame closure.
+    pub fn for_frame(source: &Self, label: Option<&'static str>) -> Self
+    {
+        Self::new_for_frame(&source.context, label, source.profiling_context())
+    }
+
     pub fn context(&self) -> &Context
     {
         &self.context
@@ -91,19 +109,13 @@ impl CommandEncoder
     #[cfg(feature = "profiling")]
     pub fn profiling_context(&self) -> Option<ProfilingContext>
     {
-        self
-            .profiling
-            .as_ref()
-            .map(EncoderProfiling::context)
+        self.profiling.as_ref().map(EncoderProfiling::context)
     }
 
     #[cfg(feature = "profiling")]
     pub fn profiling_id(&self) -> Option<EncoderId>
     {
-        self
-            .profiling
-            .as_ref()
-            .map(EncoderProfiling::id)
+        self.profiling.as_ref().map(EncoderProfiling::id)
     }
 
     pub fn retention_mut(&mut self) -> &mut FrameRetention
@@ -117,8 +129,19 @@ impl CommandEncoder
         {
             #[cfg(feature = "profiling")]
             let _context = crate::profiling::enter_encoder_context(&self);
-            let _scope = profile_scope!("encoder.finish");
-            self.encoder.finish()
+            let _scope   = profile_scope!("encoder.finish");
+            let encoder  = self.encoder;
+            #[cfg(feature = "profiling-gpu")]
+            let encoder =
+            {
+                let mut encoder = encoder;
+                if let Some(r) = self.profiling.as_ref().and_then(|e| e.gpu.as_ref())
+                {
+                    gpu::resolve(r, &mut encoder);
+                }
+                encoder
+            };
+            encoder.finish()
         };
 
         EncodedCommands
@@ -126,21 +149,105 @@ impl CommandEncoder
             commands,
             retention: self.retention,
             context:   self.context,
+            #[cfg(feature = "profiling-gpu")]
+            profiling: self.profiling,
         }
     }
-    pub fn begin_render_pass<'a>(&'a mut self, descriptor: &wgpu::RenderPassDescriptor<'_>,) -> RenderPass<'a>
+    pub fn begin_render_pass<'a>(&'a mut self, descriptor: &wgpu::RenderPassDescriptor<'_>) -> RenderPass<'a>
     {
+        #[cfg(feature = "profiling-gpu")]
+        let mut recording = self.profiling.as_mut().and_then(|e| e.gpu.as_mut());
+        #[cfg(feature = "profiling-gpu")]
+        let (raw, parent) =
+        {
+            let writes = gpu::pass_writes(
+                recording.as_deref_mut(),
+                self.context.device(),
+                descriptor.timestamp_writes.is_some(),
+                descriptor.label,
+                gpu::GpuScopeKind::RenderPass,
+            );
+            if let Some(w) = writes
+            {
+                let desc = wgpu::RenderPassDescriptor
+                {
+                    timestamp_writes: Some(wgpu::RenderPassTimestampWrites
+                        {
+                            query_set:                     w.set,
+                            beginning_of_pass_write_index: Some(w.pair.start),
+                            end_of_pass_write_index:       Some(w.pair.end),
+                        }),
+                    ..descriptor.clone()
+                };
+                (self.encoder.begin_render_pass(&desc), Some(w.id))
+            }
+            else
+            {
+                (self.encoder.begin_render_pass(descriptor), None)
+            }
+        };
         RenderPass
         {
-            raw:       self.encoder.begin_render_pass(descriptor),
+            #[cfg(not(feature = "profiling-gpu"))]
+            raw: self.encoder.begin_render_pass(descriptor),
+            #[cfg(feature = "profiling-gpu")]
+            raw,
+            #[cfg(feature = "profiling-gpu")]
+            profiling: gpu::PassRecording
+            {
+                recording,
+                device: self.context.device(),
+                parent,
+            },
             retention: &mut self.retention,
         }
     }
     pub fn begin_compute_pass<'a>(&'a mut self, desc: &wgpu::ComputePassDescriptor<'_>) -> ComputePass<'a>
     {
+        #[cfg(feature = "profiling-gpu")]
+        let mut recording = self.profiling.as_mut().and_then(|e| e.gpu.as_mut());
+        #[cfg(feature = "profiling-gpu")]
+        let (raw, parent) =
+        {
+            let writes = gpu::pass_writes(
+                recording.as_deref_mut(),
+                self.context.device(),
+                desc.timestamp_writes.is_some(),
+                desc.label,
+                gpu::GpuScopeKind::ComputePass,
+            );
+            if let Some(w) = writes
+            {
+                let desc = wgpu::ComputePassDescriptor
+                {
+                    timestamp_writes: Some(wgpu::ComputePassTimestampWrites
+                        {
+                            query_set:                     w.set,
+                            beginning_of_pass_write_index: Some(w.pair.start),
+                            end_of_pass_write_index:       Some(w.pair.end),
+                        }),
+                    ..desc.clone()
+                };
+                (self.encoder.begin_compute_pass(&desc), Some(w.id))
+            }
+            else
+            {
+                (self.encoder.begin_compute_pass(desc), None)
+            }
+        };
         ComputePass
         {
-            raw:       self.encoder.begin_compute_pass(desc),
+            #[cfg(not(feature = "profiling-gpu"))]
+            raw: self.encoder.begin_compute_pass(desc),
+            #[cfg(feature = "profiling-gpu")]
+            raw,
+            #[cfg(feature = "profiling-gpu")]
+            profiling: gpu::PassRecording
+            {
+                recording,
+                device: self.context.device(),
+                parent,
+            },
             retention: &mut self.retention,
         }
     }
@@ -148,6 +255,8 @@ impl CommandEncoder
 
 pub struct EncodedCommands
 {
+    #[cfg(feature = "profiling-gpu")]
+    profiling: Option<EncoderProfiling>,
     commands:  wgpu::CommandBuffer,
     retention: FrameRetention,
     context:   Context,
@@ -155,21 +264,17 @@ pub struct EncodedCommands
 
 pub fn submit(encoded: EncodedCommands) -> wgpu::SubmissionIndex
 {
-    let EncodedCommands
-    {
-        commands,
-        retention,
-        context,
-    } = encoded;
+    let context = encoded.context;
 
     let index =
     {
         let _scope = profile_scope!("queue.submit");
-        context.queue().submit([commands])
+        context.queue().submit([encoded.commands])
     };
 
-
-    drop(retention);
+    #[cfg(feature = "profiling-gpu")]
+    gpu::submitted(&context, encoded.profiling);
+    drop(encoded.retention);
 
     index
 }
@@ -178,15 +283,25 @@ pub fn submit_all(
     encoded: impl IntoIterator<Item = CommandEncoder>,
 ) -> RenderResult<wgpu::SubmissionIndex>
 {
+    #[cfg(feature = "profiling-gpu")]
+    let mut profiles   = Vec::new();
     let mut commands   = Vec::new();
     let mut retentions = Vec::new();
     for (index, encoder) in encoded.into_iter().enumerate()
     {
         if !encoder.context.same_device(context)
         {
-            return Err(RenderError::new("command submitting", format!("Command at index {index} GPU is not compatible with {context:?}")));
+            return Err(RenderError::new(
+                    "command submitting",
+                    format!("Command at index {index} GPU is not compatible with {context:?}"),
+                ));
         }
         let encoded = encoder.finish();
+        #[cfg(feature = "profiling-gpu")]
+        if let Some(e) = encoded.profiling.filter(|e| e.gpu.is_some())
+        {
+            profiles.push((encoded.context, e));
+        }
         commands.push(encoded.commands);
         retentions.push(encoded.retention);
     }
@@ -196,6 +311,33 @@ pub fn submit_all(
         let _scope = profile_scope!("queue.submit_all");
         context.queue().submit(commands)
     };
+    #[cfg(feature = "profiling-gpu")]
+    gpu::submitted_batch(profiles);
     drop(retentions);
     Ok(index)
+}
+
+#[cfg(feature = "profiling-gpu")]
+pub(crate) fn scoped<R>(
+    encoder: &mut CommandEncoder,
+    name: &'static str,
+    f: impl FnOnce(&mut wgpu::CommandEncoder) -> R,
+) -> R
+{
+    let writes = encoder
+        .profiling
+        .as_mut()
+        .and_then(|e| e.gpu.as_mut())
+        .filter(|r| r.level >= gpu::GpuProfilingLevel::Encoders)
+        .and_then(|r|
+        {
+            gpu::reserve(
+                r,
+                encoder.context.device(),
+                || name.into(),
+                gpu::GpuScopeKind::EncoderOperation,
+                None,
+            )
+        });
+    gpu::measure(writes, &mut encoder.encoder, |e, q, i| e.write_timestamp(q, i), f)
 }
