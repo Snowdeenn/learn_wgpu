@@ -15,13 +15,13 @@ struct VertexOuput {
 var<uniform> view: mat4x4<f32>;
 
 @group(0) @binding(1)
-var<uniform> model: mat4x4<f32>;
+var<storage, read> models: array<mat4x4<f32>>;
 
 @vertex
-fn vs_main(vertex: Vertex) -> VertexOuput {
+fn vs_main(vertex: Vertex, @builtin(instance_index) instance_index: u32) -> VertexOuput {
     var ouput: VertexOuput;
 
-    ouput.pos = view * model * vec4f(vertex.pos, 1);
+    ouput.pos = view * models[instance_index] * vec4f(vertex.pos, 1);
     ouput.color = vertex.color;
 
     return ouput;

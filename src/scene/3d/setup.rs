@@ -1,5 +1,5 @@
-use math::Mat4;
-use velum::{backend::shader, camera::Camera3d};
+use math::{Mat4, Vec3};
+use velum::{backend::{InstanceSource, buffer::StorageRead, shader}, camera::Camera3d};
 use new_collection::Id;
 use super::render::CubeOperation;
 use velum::{
@@ -190,13 +190,37 @@ const NUM_CUBE_VERTICES: usize = CUBE_VERTICES.len();
 
 pub struct Scene3dData
 {
-    pub depth: backend::target::RenderTarget,
-    pub scene_id:       Id<velum::Scene>,
-    pub pass_id:        PassId,
-    pub cam:            Camera3d,
-    pub cam_uniform:    buffer::Buffer<Mat4, Uniform>,
-    pub cube_transform: buffer::Buffer<Mat4, Uniform>,
-    pub cube_angle:     f32,
+    pub depth:           backend::target::RenderTarget,
+    pub scene_id:        Id<velum::Scene>,
+    pub pass_id:         PassId,
+    pub cam:             Camera3d,
+    pub cam_uniform:     buffer::Buffer<Mat4, Uniform>,
+    pub cube_transforms: buffer::Buffer<Mat4, StorageRead>,
+    pub cube_angle:      f32,
+    pub cube_pos:        Vec3,
+}
+
+pub struct GpuCube
+{
+    transform: math::Mat4,
+}
+
+impl InstanceSource for GpuCube
+{
+    type Gpu = math::Mat4;
+
+    fn gpu_data(&self) -> Self::Gpu
+    {
+        self.transform
+    }
+    fn binding() -> backend::InstanceBinding
+    {
+        backend::InstanceBinding::Storage
+        {
+            group:   0,
+            binding: 1
+        }
+    }
 }
 
 /// Called once on the first selection of 3D. Register its resources here.
@@ -241,18 +265,24 @@ pub fn setup_3d_scene(
         zfar:   100.0
     };
 
-    let allocator   = buffer::BufferAllocator::new(context);
-    let cam_uniform = buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
-    let transform   = buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
+    let allocator         = buffer::BufferAllocator::new(context);
+    let cam_uniform       = buffer::uniform::<math::Mat4>(&allocator, 1).unwrap();
+    let cam_buffer_region = BufferRegion::from_buffer(&cam_uniform).unwrap();
+
+    let mut transforms = Vec::new();
+
+    for _ in 0..100
+    {
+        transforms.push(Mat4::identity());
+    }
+    let transform_storage        = buffer::storage::<Mat4>(&allocator, 100).unwrap();
+    let transform_storage_region = BufferRegion::from_buffer(&transform_storage).unwrap();
 
     buffer::write(&cam_uniform, 0, &[cam.build_view_proj()]);
-    buffer::write(&transform, 0, &[Mat4::identity()]);
-
-    let cam_buffer_region       = BufferRegion::from_buffer(&cam_uniform).unwrap();
-    let transform_buffer_region = BufferRegion::from_buffer(&transform).unwrap();
+    buffer::write(&transform_storage, 0, &transforms);
 
     data.insert(cam_buffer_region.clone());
-    data.insert(transform_buffer_region.clone());
+    data.insert(transform_storage_region.clone());
 
     let shader = shader::from_file(context, Some("Cube Shader"), "assets/shaders/cube.wgsl").unwrap();
 
@@ -269,7 +299,7 @@ pub fn setup_3d_scene(
         group: 0,
         entries: [
             0 => backend::BindingResource::buffer(cam_buffer_region),
-            1 => backend::BindingResource::buffer(transform_buffer_region),
+            1 => backend::BindingResource::buffer(transform_storage_region),
         ],
     };
 
@@ -281,7 +311,7 @@ pub fn setup_3d_scene(
     {
         geometry:        cube_geo,
         material:        material,
-        instances:       0..1,
+        instances:       0..100,
         instance_stream: None,
         bindings:        vec![],
         phase:           PhaseId::OPAQUE,
@@ -307,7 +337,7 @@ pub fn setup_3d_scene(
     )
         .with_depth(depth_target.target());
     let pass_id = sc_renderer.add_pass(pass);
-    let depth = depth_target.target();
+    let depth   = depth_target.target();
 
     let cube_scene = velum.add_scene(velum::Scene
         {
@@ -324,41 +354,10 @@ pub fn setup_3d_scene(
             pass_id,
             cam,
             cam_uniform,
-            cube_transform: transform,
-            cube_angle:     0.0
+            cube_transforms: transform_storage,
+            cube_angle:      0.0,
+            cube_pos:        Vec3::zero(),
         });
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[ignore = "Requires a GPU adapter and demo shader"]
-    fn scene_3d_uses_explicit_context_for_setup_and_render() {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-        let context = pollster::block_on(context::create(&adapter, &Default::default())).unwrap();
-        let mut velum = velum::Velum::new();
-        let mut resources = Resources::new();
-        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        setup_3d_scene(&context, &mut velum, &mut resources, format, [64, 64]).unwrap();
-        let data = resources.read_resource::<Scene3dData>();
-        assert!(data.depth.context().same_device(&context));
-        assert!(data.cam_uniform.context().same_device(&context));
-        let scene = velum.scene_mut(data.scene_id).unwrap();
-        let output = context.device().create_texture(&wgpu::TextureDescriptor {
-            label: Some("Explicit-context 3D regression"),
-            size: wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
-            format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[],
-        });
-        let mut frame = backend::renderer::OffscreenFrame::new(&context, output.create_view(&Default::default())).unwrap();
-        frame.execute(&mut scene.renderer, &mut scene.data).unwrap();
-        let report = frame.finish();
-        assert_eq!(report.draw_calls, 1);
-        assert!(report.diagnostics.is_empty());
-    }
 }

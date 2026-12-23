@@ -3,8 +3,12 @@
 pub mod setup;
 pub mod render;
 
+use math::{Mat4, Vec3};
 use velum::{backend::buffer, camera::Camera3dController, core::Input};
-use winit::{event::{DeviceEvent, MouseButton, MouseScrollDelta, WindowEvent}, keyboard::PhysicalKey};
+use winit::{
+    event::{DeviceEvent, MouseButton, MouseScrollDelta, WindowEvent},
+    keyboard::PhysicalKey,
+};
 
 use super::{AppScene, SceneResult};
 use crate::{backend::renderer::Frame, core::Resources, scene::d3::setup::Scene3dData};
@@ -13,14 +17,18 @@ use crate::{backend::renderer::Frame, core::Resources, scene::d3::setup::Scene3d
 pub struct Scene3D
 {
     controller: Camera3dController,
-    input: Input,
+    input:      Input,
 }
 
 impl Default for Scene3D
 {
     fn default() -> Self
     {
-        Self { controller: Camera3dController::new(5.0), input: Input::new() }
+        Self
+        {
+            controller: Camera3dController::new(5.0),
+            input:      Input::new(),
+        }
     }
 }
 
@@ -47,9 +55,19 @@ impl AppScene for Scene3D
         self.input.end_frame();
         buffer::write(&scene_data.cam_uniform, 0, &[scene_data.cam.build_view_proj()]);
         scene_data.cube_angle += dt * 0.5;
-        let rota = math::Mat4::rotation_y(scene_data.cube_angle);
+        let mut data = Vec::new();
+        let rota     = math::Mat4::rotation_y(scene_data.cube_angle);
+        let mut translation: Mat4;
 
-        buffer::write(&scene_data.cube_transform, 0, &[rota]);
+        for i in 0..100_u32
+        {
+            scene_data.cube_pos = Vec3::new(i as f32, 0.0, i as f32);
+            translation = math::Mat4::translation(scene_data.cube_pos.x, scene_data.cube_pos.y, scene_data.cube_pos.z);
+            translation = translation.multiply(rota);
+            data.push(translation);
+        }
+
+        buffer::write(&scene_data.cube_transforms, 0, &data);
     }
 
     fn window_event(&mut self, _resources: &Resources, event: &WindowEvent)
@@ -60,25 +78,40 @@ impl AppScene for Scene3D
             {
                 if let PhysicalKey::Code(key) = event.physical_key
                 {
-                    if event.state.is_pressed() { self.input.pressed(key); }
-                    else { self.input.released(key); }
+                    if event.state.is_pressed()
+                    {
+                        self.input.pressed(key);
+                    }
+                    else
+                    {
+                        self.input.released(key);
+                    }
                 }
             }
             WindowEvent::MouseInput { state, button, .. } =>
             {
-                if state.is_pressed() { self.input.mouse_pressed(*button); }
-                else { self.input.mouse_release(*button); }
+                if state.is_pressed()
+                {
+                    self.input.mouse_pressed(*button);
+                }
+                else
+                {
+                    self.input.mouse_release(*button);
+                }
             }
             WindowEvent::MouseWheel { delta, .. } =>
             {
-                let lines = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => *y,
+                let lines = match delta
+                {
+                    MouseScrollDelta::LineDelta(_, y)      => *y,
                     MouseScrollDelta::PixelDelta(position) => position.y as f32 / 40.0,
                 };
                 self.input.add_scroll_delta(lines);
             }
             WindowEvent::Focused(false) => self.input = Input::new(),
-            _ => {}
+            _ =>
+            {
+            }
         }
     }
 
@@ -105,11 +138,16 @@ impl AppScene for Scene3D
 
     fn resize(&mut self, resources: &Resources, resolution: [u32; 2])
     {
-        if resolution[0] > 0 && resolution[1] > 0
+        if resolution[0]     > 0
+            && resolution[1] > 0
         {
-            crate::backend::target::resize(&resources.read_resource::<Scene3dData>().depth, resolution[0], resolution[1]).expect("Unable to resize scene depth");
-            resources.write_resource::<Scene3dData>().cam.aspect =
-                resolution[0] as f32 / resolution[1] as f32;
+            crate::backend::target::resize(
+                &resources.read_resource::<Scene3dData>().depth,
+                resolution[0],
+                resolution[1],
+            )
+                .expect("Unable to resize scene depth");
+            resources.write_resource::<Scene3dData>().cam.aspect = resolution[0] as f32 / resolution[1] as f32;
         }
     }
 
