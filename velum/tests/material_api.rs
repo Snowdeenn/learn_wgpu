@@ -115,6 +115,7 @@ fn report_has_explicit_scope_and_frame_outcomes()
 {
     use velum::backend::report::{self, ExternalCounters, FrameOutcome};
     report::begin();
+    let frame_id = report::snapshot().frame_id;
     report::record_external(ExternalCounters
         {
             draw_calls:     3,
@@ -123,19 +124,30 @@ fn report_has_explicit_scope_and_frame_outcomes()
             render_passes:  2,
             ..Default::default()
         });
+    report::record_buffer_write(16);
+    report::record_texture_write(64);
+    report::record_instance_upload(2, 32);
     report::diagnostic("custom operation", "missing application resource");
     report::abandoned();
-    velum::backend::metrics::reset();
-    // The historical metrics API cannot erase a new report.
     let r = report::snapshot();
+    let stats = r.statistics;
     assert_eq!(
-        (r.draw_calls, r.instances, r.uploaded_bytes, r.render_passes),
-        (3, 7, 128, 2)
+        (stats.render.draw_calls, stats.render.drawn_instances, stats.render.render_passes),
+        (3, 7, 2)
     );
+    assert_eq!(stats.uploads.external_bytes, 128);
+    assert_eq!((stats.uploads.buffer_writes, stats.uploads.buffer_bytes), (1, 16));
+    assert_eq!((stats.uploads.texture_writes, stats.uploads.texture_bytes), (1, 64));
+    assert_eq!((stats.uploads.instance_writes, stats.uploads.uploaded_instances, stats.uploads.instance_bytes), (1, 2, 32));
+    assert_eq!(stats.uploads.total_bytes(), 240);
+    assert_eq!(r.frame_id, frame_id);
     assert_eq!(r.outcome, FrameOutcome::Abandoned);
     assert_eq!(r.diagnostics[0].context, "custom operation");
     assert!(r.buffers.is_none());
     report::begin();
-    assert_eq!(report::snapshot().draw_calls, 0);
-    assert!(report::snapshot().diagnostics.is_empty());
+    let next = report::snapshot();
+    assert_ne!(next.frame_id, frame_id);
+    assert_eq!(next.outcome, FrameOutcome::Recording);
+    assert_eq!(next.statistics, Default::default());
+    assert!(next.diagnostics.is_empty());
 }

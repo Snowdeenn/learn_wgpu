@@ -79,7 +79,9 @@ dans les guides.
   ComputePipeline, ComputePipelineDescriptor, create_compute, dispatch, bind}` et macros compute associées.
 - `phase::{PhaseId, PhaseOperation, RenderPhase}` et
   `sort::{DrawSortKey, SortPolicy}`, également réexportés dans backend.
-- `metrics::{RenderMetrics, reset, snapshot}`.
+- `report::{FrameReport, FrameOutcome, begin, snapshot, snapshot_with_allocator, record_external}`.
+  Les compteurs de `FrameReport::statistics` utilisent les types
+  `profiling::statistics::{FrameStatistics, RenderStatistics, UploadStatistics}`.
 - `create_marker!` déclare des types marqueurs sans état.
 
 ## Effets et utilitaires de rendu

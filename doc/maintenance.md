@@ -162,7 +162,7 @@ Les chemins suivants sont relatifs à [velum/src/backend/](../velum/src/backend/
 - `backend/sprite/` : résolution et préparation génériques des sprites.
 - `texture/`, `sampler.rs` : images, arrays, atlas et échantillonnage.
 - `text/` : ressources et cycle de préparation/dessin Glyphon.
-- `metrics.rs`, `report.rs` : compteurs et rapports CPU de frame.
+- `report.rs` : rapport de frame et comptabilisation via les types de `profiling::statistics`.
 
 Deux chemins de dessin coexistent : les helpers de formes/sprites et le modèle
 décrit `Geometry` → `Material` → `RenderObject` → `RenderPhase`. Certaines
@@ -625,10 +625,11 @@ acquisition. `CpuTiming` conserve la dernière valeur et une moyenne exponentiel
 La mesure de préparation de l'application vise les particules ; celle d'encodage
 entoure `velum.render` et inclut donc la préparation des effets effectuée dedans.
 
-`backend::metrics` expose les batches, draw calls, allocations et octets transférés
-sur le thread. `backend::report` ajoute les passes render/compute, dispatchs,
-instances, diagnostics et états `Recording`, `Submitted`, `Abandoned`. Un rapport
-d'encodeur abandonné peut compter des commandes qui n'ont jamais été soumises.
+`backend::report` expose les compteurs de rendu et d'upload dans
+`FrameReport::statistics`, ainsi que les diagnostics et les états `Recording`,
+`Submitted`, `Abandoned`. Les uploads d'instances ont leurs propres compteurs,
+distincts des écritures de buffers ordinaires et des instances dessinées. Un
+rapport abandonné conserve les compteurs des commandes encodées.
 
 Les statistiques de buffers sont propres à chaque allocateur et ne représentent
 pas la VRAM totale. Les textures, copies CPU et allocations internes de dépendances

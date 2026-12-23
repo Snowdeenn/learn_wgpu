@@ -231,19 +231,27 @@ Le client conserve le suivi, la secousse, le zoom et les entrées.
 | Passes | Passes réellement ouvertes par les builders/listes Velum, activation respectée. |
 | Draws, batches, instances | Formes, sprites, objets de rendu et fullscreen intégrés. |
 | Dispatchs | `pipeline::dispatch`. |
-| Uploads | Écritures typées de buffers, chargements de textures Velum et déclarations externes. |
-| Allocations | Nouvelles allocations d'instances pendant l'image, capacité conservée du cache historique. |
+| Uploads | Écritures non vides de buffers, écritures de textures par couche et uploads d'instances. Les octets déclarés sans catégorie sont séparés. |
+| Allocations | Nouvelles allocations utilisées par les uploads d'instances réussis pendant la frame. |
 | Buffers | Allocations actives, octets logiques et capacité des pages de l’allocateur explicitement interrogé. |
 | CPU | Préparation de chaque draw (hors tri/batching), encodage, appel complet d'exécution de passe (validation et activation comprises) ; ces périmètres peuvent se recouvrir. |
 | Texte | Invocations Glyphon réussies ; ses draws et uploads internes restent opaques. |
 | Diagnostics | Préparations, erreurs de dessins, de passes et d'effets instrumentées. |
 
 `snapshot_with_allocator(&allocator)` ajoute les statistiques de cet allocateur.
-`snapshot` et `snapshot_in` laissent `buffers` à `None`.
+`snapshot` laisse `buffers` à `None`. Les compteurs se lisent dans
+`FrameReport::statistics`. `render.drawn_instances` compte les instances
+encodées par les draws, tandis que `uploads.uploaded_instances` compte celles
+transférées. `uploads.total_bytes()` additionne les catégories, avec les octets
+d'instances comptés uniquement dans `instance_bytes`.
 Les compteurs de commandes appartiennent au thread de rendu. Les mesures de
 capacité ne désignent jamais la mémoire physique GPU. Les commandes encodées
 d'une image abandonnée restent comptées ; `FrameOutcome` distingue cet abandon.
-Les opérations personnalisées contribuent avec `report::record_external`.
+Les opérations personnalisées contribuent avec `report::record_external` ou,
+pour déclarer des transferts classés, `report::record_buffer_write`,
+`report::record_texture_write` et `report::record_instance_upload`.
+Déclarer uniquement les opérations effectuées hors des helpers Velum.
+Ces compteurs sont actifs dans toutes les configurations de features.
 
 Les constructeurs GPU utilisent un `&Context` explicite. Les pipelines et bindings
 conservent leurs ressources et leur connexion GPU. Les imports GPU bruts doivent

@@ -4,9 +4,11 @@
 // See the LICENSE file for details.
 
 //! CPU-thread frame accounting. Counts describe encoded commands, even on discard.
-//! Upload bytes cover typed Velum buffer writes and explicit external declarations.
+//! Upload bytes cover typed buffer writes, instance uploads, texture loads and external declarations.
 //! Glyphon reports text draw invocations; its internal draws/uploads are opaque.
 use std::{cell::RefCell, time::Duration};
+
+use crate::profiling::FrameStatistics;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FrameOutcome
@@ -32,14 +34,7 @@ pub struct FrameReport
     /// These may describe older frames; an empty vector does not mean zero GPU time.
 
     pub completed_gpu_frames: Vec<super::gpu_profiler::GpuFrameTiming>,
-    pub render_passes:        u64,
-    pub compute_passes:       u64,
-    pub draw_calls:           u64,
-    pub dispatches:           u64,
-    pub batches:              u64,
-    pub instances:            u64,
-    pub uploaded_bytes:       u64,
-    pub instance_allocations: u64,
+    pub statistics:           FrameStatistics,
     /// Logical allocations and current pages of an explicitly selected buffer allocator.
 
     pub buffers: Option<super::buffer::BufferMemoryStats>,
@@ -50,9 +45,6 @@ pub struct FrameReport
     /// Complete operation duration, including preparation inside that operation.
 
     pub pass_cpu: Duration,
-    /// Successful Glyphon render invocations; internal command counts are unavailable.
-
-    pub text_draws:  u64,
     pub diagnostics: Vec<Diagnostic>,
 }
 thread_local! { static FRAME: RefCell<FrameReport> = RefCell::default(); }
@@ -112,27 +104,64 @@ pub fn diagnostic(context: impl Into<String>, message: impl Into<String>)
 }
 pub fn record_instances(instances: u64)
 {
-    FRAME.with_borrow_mut(|r| r.instances += instances);
+    FRAME.with_borrow_mut(|r| r.statistics.render.drawn_instances += instances);
 }
-pub(crate) fn record_draw()
+pub(crate) fn record_draw(instances: u64)
 {
-    FRAME.with_borrow_mut(|r| r.draw_calls += 1);
+    FRAME.with_borrow_mut(|r|
+    {
+        r.statistics.render.draw_calls += 1;
+        r.statistics.render.drawn_instances += instances;
+    });
 }
 pub(crate) fn record_batch()
 {
-    FRAME.with_borrow_mut(|r| r.batches += 1);
+    FRAME.with_borrow_mut(|r| r.statistics.render.batches += 1);
 }
 pub(crate) fn record_allocation()
 {
-    FRAME.with_borrow_mut(|r| r.instance_allocations += 1);
+    FRAME.with_borrow_mut(|r| r.statistics.uploads.instance_allocations += 1);
 }
-pub(crate) fn record_upload(bytes: u64)
+/// Declares one successful buffer write outside the instrumented Velum helpers.
+pub fn record_buffer_write(bytes: u64)
 {
-    FRAME.with_borrow_mut(|r| r.uploaded_bytes += bytes);
+    if bytes != 0
+    {
+        FRAME.with_borrow_mut(|r|
+        {
+            r.statistics.uploads.buffer_writes += 1;
+            r.statistics.uploads.buffer_bytes += bytes;
+        });
+    }
+}
+/// Declares one successful texture write outside the instrumented Velum helpers.
+pub fn record_texture_write(bytes: u64)
+{
+    if bytes != 0
+    {
+        FRAME.with_borrow_mut(|r|
+        {
+            r.statistics.uploads.texture_writes += 1;
+            r.statistics.uploads.texture_bytes += bytes;
+        });
+    }
+}
+/// Declares one successful instance upload. Its bytes belong to the instance category.
+pub fn record_instance_upload(instances: u64, bytes: u64)
+{
+    if bytes != 0
+    {
+        FRAME.with_borrow_mut(|r|
+        {
+            r.statistics.uploads.instance_writes += 1;
+            r.statistics.uploads.uploaded_instances += instances;
+            r.statistics.uploads.instance_bytes += bytes;
+        });
+    }
 }
 pub fn record_dispatch()
 {
-    FRAME.with_borrow_mut(|r| r.dispatches += 1);
+    FRAME.with_borrow_mut(|r| r.statistics.render.dispatches += 1);
 }
 pub fn record_preparation(cpu: Duration)
 {
@@ -148,15 +177,15 @@ pub(crate) fn record_pass(cpu: Duration)
 }
 pub(crate) fn render_pass()
 {
-    FRAME.with_borrow_mut(|r| r.render_passes += 1);
+    FRAME.with_borrow_mut(|r| r.statistics.render.render_passes += 1);
 }
 pub(crate) fn compute_pass()
 {
-    FRAME.with_borrow_mut(|r| r.compute_passes += 1);
+    FRAME.with_borrow_mut(|r| r.statistics.render.compute_passes += 1);
 }
 pub(crate) fn text_draw()
 {
-    FRAME.with_borrow_mut(|r| r.text_draws += 1);
+    FRAME.with_borrow_mut(|r| r.statistics.render.text_draws += 1);
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -164,6 +193,7 @@ pub struct ExternalCounters
 {
     pub draw_calls:     u64,
     pub instances:      u64,
+    /// Untyped upload bytes. Use the typed recording functions for classified writes.
     pub uploaded_bytes: u64,
     pub render_passes:  u64,
     pub compute_passes: u64,
@@ -174,11 +204,12 @@ pub fn record_external(counters: ExternalCounters)
 {
     FRAME.with_borrow_mut(|r|
         {
-            r.draw_calls     += counters.draw_calls;
-            r.instances      += counters.instances;
-            r.uploaded_bytes += counters.uploaded_bytes;
-            r.render_passes  += counters.render_passes;
-            r.compute_passes += counters.compute_passes;
-            r.batches        += counters.batches;
+            r.statistics.uploads.external_bytes += counters.uploaded_bytes;
+            let render = &mut r.statistics.render;
+            render.draw_calls      += counters.draw_calls;
+            render.drawn_instances += counters.instances;
+            render.render_passes   += counters.render_passes;
+            render.compute_passes  += counters.compute_passes;
+            render.batches         += counters.batches;
         });
 }

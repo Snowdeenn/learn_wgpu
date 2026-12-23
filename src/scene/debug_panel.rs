@@ -58,12 +58,13 @@ fn metrics_panel(dm: &DebugManager, rs: &Resources)
                 .small("Cette mesure synchronise CPU/GPU et peut réduire les FPS. Ce n'est pas la durée GPU par timestamps.");
             w.ui.separator();
             const MIB: f64 = 1024.0 * 1024.0;
-            w.metric("Instances envoyées / frame", timings.render.uploaded_bytes
-                                                   / size_of::<velum::standard::mesh::MeshInstance>() as u64);
-            w.metric("Uploads instances / frame", format!("{:.3} Mio", timings.render.uploaded_bytes as f64 / MIB));
-            w.metric("Allocations créées / frame", timings.render.instance_allocations);
-            w.metric("Batches avant découpage / frame", timings.render.batches);
-            w.metric("Draw calls / frame", timings.render.draw_calls);
+            let statistics = timings.statistics;
+            w.metric("Instances envoyées / frame", statistics.uploads.uploaded_instances);
+            w.metric("Instances dessinées / frame", statistics.render.drawn_instances);
+            w.metric("Uploads instances / frame", format!("{:.3} Mio", statistics.uploads.instance_bytes as f64 / MIB));
+            w.metric("Allocations d’instances / frame", statistics.uploads.instance_allocations);
+            w.metric("Batches avant découpage / frame", statistics.render.batches);
+            w.metric("Draw calls / frame", statistics.render.draw_calls);
             w.ui.small("Compteurs de la frame précédente. Draw calls : géométrie et effets, hors texte et egui.");
         });
 }

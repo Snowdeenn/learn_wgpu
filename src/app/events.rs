@@ -138,7 +138,6 @@ impl ApplicationHandler for App
                 {
                     Ok(Some(mut frame)) =>
                     {
-                        crate::backend::metrics::reset();
                         debug.begin_frame(window);
                         let selected       = self.scenes.selector(debug);
                         let size_in_pixels = frame.size_in_pixels();
@@ -172,8 +171,9 @@ impl ApplicationHandler for App
                         let measure_wait      = slot.resources.read_resource::<FrameTimings>().measure_gpu_wait;
                         let wait              = frame.finish(measure_wait);
                         let mut timings       = slot.resources.write_resource::<FrameTimings>();
-                        timings.render = crate::backend::metrics::snapshot();
-                        if let Some(gpu) = crate::backend::report::snapshot()
+                        let report = crate::backend::report::snapshot();
+                        timings.statistics = report.statistics;
+                        if let Some(gpu) = report
                             .completed_gpu_frames
                             .into_iter()
                             .max_by_key(|frame| frame.frame_id)

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-//! GPU regression suite. Run with `cargo test --test material_gpu -- --ignored`.
+//! GPU regression suite. Run with `cargo test --test material_gpu -- --include-ignored`.
 #[cfg(feature = "standard")]
 use velum::standard;
 use velum::backend::encoder;
@@ -147,6 +147,63 @@ fn render(gpu: &context::Context, texture: &wgpu::Texture, phase: RenderPhase) -
 }
 
 #[test]
+fn frame_statistics_count_encoded_draws_and_successful_uploads_on_abandon()
+{
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let gpu = &context::from_raw(device, queue);
+    let texture = output(gpu, 4, 4);
+    let template = template(gpu);
+    let allocator = buffer::BufferAllocator::new(gpu);
+    let mut frame = OffscreenFrame::new(gpu, texture.create_view(&Default::default())).unwrap();
+    let frame_id = report::snapshot().frame_id;
+    let uniform = buffer::uniform::<f32>(&allocator, 4).unwrap();
+    assert!(buffer::try_write(&uniform, 4, &[1.0; 4]).is_err());
+    assert!(buffer::try_write(&uniform, 1, &[1.0]).is_err());
+    buffer::try_write(&uniform, 0, &[]).unwrap();
+    buffer::try_write(&uniform, 0, &[1.0; 4]).unwrap();
+    let multiplier = velum::try_binding_set! {
+        context: gpu, group: 0, entries: [5 => BindingResource::buffer(uniform.region().unwrap())]
+    }.unwrap();
+    let material = material::create(template, vec![multiplier]).unwrap();
+    let values = [Tint([1.0; 4]); 2];
+    assert!(instances::upload::<Tint>(&allocator, &[], Tint::binding()).is_err());
+    let stream = instances::upload(&allocator, &values, Tint::binding()).unwrap();
+    let geometry = std::sync::Arc::new(Geometry::generated(0..3));
+    let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
+    phase.push(RenderObject::new(geometry, material).with_instances(stream, 1..2));
+    let (encoder, view) = frame.render_parts();
+    {
+        let mut pass = pass::RenderPassBuilder::new()
+            .with_color_attachment(view, |attachment| attachment.with_load_op(wgpu::LoadOp::Clear(wgpu::Color::BLACK)))
+            .begin(encoder);
+        phase.execute(&mut pass).unwrap();
+    }
+    drop(frame);
+
+    let report = report::snapshot();
+    assert_eq!(report.frame_id, frame_id);
+    assert_eq!(report.outcome, report::FrameOutcome::Abandoned);
+    let statistics = report.statistics;
+    assert_eq!(statistics.render.render_passes, 1);
+    assert_eq!(statistics.render.batches, 1);
+    assert_eq!(statistics.render.draw_calls, 1);
+    assert_eq!(statistics.render.drawn_instances, 1);
+    assert_eq!(statistics.uploads.buffer_writes, 1);
+    assert_eq!(statistics.uploads.buffer_bytes, 16);
+    assert_eq!(statistics.uploads.instance_allocations, 1);
+    assert_eq!(statistics.uploads.instance_writes, 1);
+    assert_eq!(statistics.uploads.uploaded_instances, 2);
+    assert_eq!(statistics.uploads.instance_bytes, 32);
+    assert_eq!(statistics.uploads.total_bytes(), 48);
+
+    let next = OffscreenFrame::new(gpu, texture.create_view(&Default::default())).unwrap();
+    let report = next.finish();
+    assert_ne!(report.frame_id, frame_id);
+    assert_eq!(report.outcome, report::FrameOutcome::Submitted);
+    assert_eq!(report.statistics, Default::default());
+}
+
+#[test]
 #[ignore = "Requires a GPU adapter"]
 fn described_rendering_resources_ranges_phases_resize_compute_and_reporting() {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
@@ -231,7 +288,7 @@ fn unified_context_defaults_materials_and_direct_drawing(gpu: &context::Context)
     let expected  = [64, 128, 255, 255];
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     phase.push(object.clone());
-    assert_eq!(render(gpu, &output, phase).draw_calls, 1);
+    assert_eq!(render(gpu, &output, phase).statistics.render.draw_calls, 1);
     assert_eq!(pixel(gpu, &output), expected);
 
     let stream_binding = velum::try_binding_set! {
@@ -300,7 +357,7 @@ fn unified_context_defaults_materials_and_direct_drawing(gpu: &context::Context)
         overridden.bindings.push(BindingUse::overriding(replacement.clone()));
         object::draw(&overridden, &[], &mut pass).unwrap();
     }
-    assert_eq!(frame.finish().draw_calls, 1);
+    assert_eq!(frame.finish().statistics.render.draw_calls, 1);
     assert_eq!(pixel(gpu, &output), [255, 0, 0, 255]);
     drop(material);
     drop(context);
@@ -328,10 +385,10 @@ fn custom_instances_and_ownership(gpu: &context::Context)
     assert_eq!(pixel(gpu, &texture), [0, 255, 0, 255]);
     assert_eq!(
         (
-            report.render_passes,
-            report.draw_calls,
-            report.instances,
-            report.batches
+            report.statistics.render.render_passes,
+            report.statistics.render.draw_calls,
+            report.statistics.render.drawn_instances,
+            report.statistics.render.batches
         ),
         (1, 1, 1, 1)
     );
@@ -668,7 +725,7 @@ fn stable_blending(gpu: &context::Context) {
                 .all(|(&a, b)| (a as i32 - b as i32).abs() <= 1),
             "{policy:?}: {actual:?}"
         );
-        assert_eq!(report.draw_calls, draws);
+        assert_eq!(report.statistics.render.draw_calls, draws);
     }
 }
 
@@ -721,7 +778,7 @@ fn frame_leases_and_contexts(gpu: &context::Context)
     }
     let report = frame.finish();
     assert_eq!(
-        (report.draw_calls, report.instances, report.uploaded_bytes),
+        (report.statistics.render.draw_calls, report.statistics.render.drawn_instances, report.statistics.uploads.total_bytes()),
         (2, 2, 32)
     );
     let actual = pixel(gpu, &output);
@@ -946,7 +1003,7 @@ fn graphics_dynamic_offsets(gpu: &context::Context)
     let mut phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     phase.push(object);
     let texture = output(gpu, 4, 4);
-    assert_eq!(render(gpu, &texture, phase).draw_calls, 1);
+    assert_eq!(render(gpu, &texture, phase).statistics.render.draw_calls, 1);
     assert_eq!(pixel(gpu, &texture), [0, 255, 0, 255]);
 }
 
@@ -1168,9 +1225,9 @@ fn compute_and_abandon(gpu: &context::Context)
     }
     drop(frame);
     assert_eq!(report::snapshot().outcome, report::FrameOutcome::Abandoned);
-    assert_eq!(report::snapshot().dispatches, 1);
+    assert_eq!(report::snapshot().statistics.render.dispatches, 1);
     let frame = OffscreenFrame::new(gpu, texture.create_view(&Default::default())).unwrap();
-    assert_eq!(report::snapshot().dispatches, 0);
+    assert_eq!(report::snapshot().statistics.render.dispatches, 0);
     drop(frame);
 }
 
@@ -1225,9 +1282,9 @@ fn compute_storage_texture_and_text_cleanup(gpu: &context::Context)
     let report = frame.finish();
     assert_eq!(
         (
-            report.compute_passes,
-            report.dispatches,
-            report.render_passes
+            report.statistics.render.compute_passes,
+            report.statistics.render.dispatches,
+            report.statistics.render.render_passes
         ),
         (1, 1, 0)
     );
@@ -1319,7 +1376,7 @@ fn compute_storage_texture_and_text_cleanup(gpu: &context::Context)
     }
     drop(second_batch);
     // Pending batch remains alive through submission.
-    assert_eq!(next.finish().text_draws, 2);
+    assert_eq!(next.finish().statistics.render.text_draws, 2);
     let mut retry = encoder::CommandEncoder::new(gpu, None);
     text::prepare(
         retry.retention_mut(),

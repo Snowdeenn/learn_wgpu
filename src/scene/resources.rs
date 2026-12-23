@@ -13,7 +13,7 @@ pub struct FrameTimings
     pub surface_acquire:         CpuTiming,
     pub gpu_wait:                CpuTiming,
     pub measure_gpu_wait:        bool,
-    pub render:                  backend::metrics::RenderMetrics,
+    pub statistics:              velum::profiling::FrameStatistics,
 }
 
 #[derive(Default)]

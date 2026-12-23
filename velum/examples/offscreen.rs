@@ -206,13 +206,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         )?;
         frame.execute(&mut renderer, &mut data)?;
         let report = frame.finish();
+        let statistics = report.statistics;
         println!(
             "image {index}: {} passes, {} dessins, {} instances, {} octets transférés, {} appel texte",
-            report.render_passes,
-            report.draw_calls,
-            report.instances,
-            report.uploaded_bytes,
-            report.text_draws
+            statistics.render.render_passes,
+            statistics.render.draw_calls,
+            statistics.render.drawn_instances,
+            statistics.uploads.total_bytes(),
+            statistics.render.text_draws
         );
         assert!(report.diagnostics.is_empty());
         final_texture = Some(output);

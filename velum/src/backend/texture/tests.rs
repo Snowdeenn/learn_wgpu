@@ -108,11 +108,18 @@ fn arrays_atlases_and_load_options_are_owned_and_checked()
         mipmaps: Mipmaps::FullChain,
         ..Default::default()
     };
+    crate::backend::report::begin();
     assert!(matches!(load_with(&gpu, &path, options()), Err(TextureError::UnsupportedMipmaps { .. })));
     assert!(matches!(load_array_with(&gpu, &[&path], options()), Err(TextureError::UnsupportedMipmaps { .. })));
-    let loaded = load_array(&gpu, &[&path]).unwrap();
+    assert_eq!(crate::backend::report::snapshot().statistics.uploads, Default::default());
+    load(&gpu, &path).unwrap();
+    let loaded = load_array(&gpu, &[&path, &path]).unwrap();
     assert_eq!(loaded.texture().as_raw().mip_level_count(), 1);
     assert!(sprite_array(loaded).is_ok());
+    let uploads = crate::backend::report::snapshot().statistics.uploads;
+    assert_eq!(uploads.texture_writes, 3);
+    assert_eq!(uploads.texture_bytes, 48);
+    assert_eq!(uploads.total_bytes(), 48);
     std::fs::remove_file(path).unwrap();
 }
 

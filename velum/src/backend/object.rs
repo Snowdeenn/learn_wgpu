@@ -349,8 +349,7 @@ impl PreparedDraw
         {
             pass.draw(self.geometry.elements.clone(), self.instances.clone());
         }
-        crate::backend::metrics::draw();
-        crate::backend::report::record_instances(
+        crate::backend::report::record_draw(
             (self.instances.end - self.instances.start) as u64,
         );
         Ok(())
@@ -495,7 +494,7 @@ impl RenderPhase
                         if !draw.instances.is_empty()
                             && !draw.geometry.elements.is_empty()
                         {
-                            crate::backend::metrics::batch();
+                            crate::backend::report::record_batch();
                         }
                         draw.encode(pass)
                     });

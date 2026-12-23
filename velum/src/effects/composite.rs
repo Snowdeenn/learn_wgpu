@@ -93,8 +93,7 @@ crate::define_render_operation! {
 
         pipeline::bind(&this.pipeline, &[this.source.clone().into()], pass)?;
         // Binder ici les paramètres de direction verticale.
-        crate::backend::metrics::draw();
-        crate::backend::report::record_instances(1);
+        crate::backend::report::record_draw(1);
         pass.draw(0..3, 0..1);
         Ok(())
     }

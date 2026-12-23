@@ -326,12 +326,14 @@ pub fn upload<T: bytemuck::Pod + Send + Sync>(
     let owner = buffer::allocate_in::<T, buffer::StorageVertex>(&allocator, count as u64)
         .map_err(|e| RenderError::new("instances", e.to_string()))?;
 
-    buffer::try_write(&owner, 0, values)
+    let stream = InstanceStream::from_region(BufferRegion::from_buffer(&owner)?, count, stride, binding)?;
+    let bytes = buffer::write_bytes(&owner, 0, bytemuck::cast_slice(values))
         .map_err(|e| RenderError::new("instances", e.to_string()))?;
 
-    crate::backend::metrics::allocation();
+    crate::backend::report::record_allocation();
+    crate::backend::report::record_instance_upload(u64::from(count), bytes);
 
-    InstanceStream::from_region(BufferRegion::from_buffer(&owner)?, count, stride, binding)
+    Ok(stream)
 }
 fn validate_layout(count: u32, stride: u64, binding: &InstanceBinding) -> RenderResult<u64>
 {

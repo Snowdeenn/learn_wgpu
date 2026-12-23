@@ -150,11 +150,11 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
             true,
         ));
     frame.execute(&mut renderer, &mut data)?;
-    let report = frame.finish();
-    assert_eq!((report.draw_calls, report.instances), (1, 2));
+    let statistics = frame.finish().statistics;
+    assert_eq!((statistics.render.draw_calls, statistics.render.drawn_instances), (1, 2));
     println!(
         "{} draw, {} instances applicatives, {} octets transférés",
-        report.draw_calls, report.instances, report.uploaded_bytes
+        statistics.render.draw_calls, statistics.render.drawn_instances, statistics.uploads.total_bytes()
     );
     Ok(())
 }

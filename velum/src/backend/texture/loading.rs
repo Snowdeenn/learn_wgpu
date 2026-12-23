@@ -69,6 +69,6 @@ pub fn load_with(context: &Context, path: impl AsRef<Path>, options: LoadOptions
             depth_or_array_layers: 1,
         },
     );
-    crate::backend::report::record_upload(image_byte.len() as u64);
+    crate::backend::report::record_texture_write(image_byte.len() as u64);
     Ok(Texture::from_raw(context, dst_tex))
 }

@@ -198,7 +198,7 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
                 usage:              wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                 mapped_at_creation: false,
             });
-        crate::backend::metrics::reset();
+        crate::backend::report::begin();
         let mut encoder = CommandEncoder::new(gpu,None);
         renderer
             .execute_into(
@@ -240,7 +240,7 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
         );
         staging.unmap();
         assert_eq!(
-            crate::backend::metrics::snapshot().draw_calls,
+            crate::backend::report::snapshot().statistics.render.draw_calls,
             expected_draws
         );
     };
@@ -250,7 +250,7 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
     renderer.set_effect_active(second, false).unwrap();
     assert!(renderer.resolve_source(EffectSource::Output(second)).unwrap().same_target(&blue));
     // No effect work remains when both blocks are disabled.
-    crate::backend::metrics::reset();
+    crate::backend::report::begin();
     let mut encoder = CommandEncoder::new(gpu,None);
     renderer
         .execute_into(
@@ -259,7 +259,7 @@ pub(crate) fn gpu_regression(gpu: &context::Context)
         &mut RenderData::new(),
     )
         .unwrap();
-    assert_eq!(crate::backend::metrics::snapshot().draw_calls, 0);
+    assert_eq!(crate::backend::report::snapshot().statistics.render.draw_calls, 0);
     drop(encoder);
     drop(blue);
     // Connected effects own their inputs even after the caller drops its handle.

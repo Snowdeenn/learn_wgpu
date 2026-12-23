@@ -32,17 +32,20 @@ doivent tolérer d'être rappelées la frame suivante.
 
 ## Compteurs disponibles
 
-`backend::metrics::reset()` remet les compteurs du thread à zéro. `snapshot()`
-retourne batches, draw calls, allocations d'instances et octets uploadés.
+Le début d'une frame remet les compteurs du thread à zéro. Avec un encodeur brut,
+`backend::report::begin()` démarre cette comptabilisation. Pendant ou après une
+frame, `report::snapshot().statistics` retourne les compteurs de rendu et les
+uploads classés par usage.
 
 ```rust
-velum::backend::metrics::reset();
 renderer.execute(&mut frame, &mut data)?;
-let metrics = velum::backend::metrics::snapshot();
-println!("{} draws, {} octets", metrics.draw_calls, metrics.uploaded_bytes);
+let stats = velum::backend::report::snapshot().statistics;
+println!("{} draws, {} octets", stats.render.draw_calls, stats.uploads.total_bytes());
 ```
 
-Ces compteurs n'incluent pas nécessairement les appels externes, le texte ou egui.
+Les intégrations wgpu peuvent déclarer leurs opérations avec `report::record_external`
+et les fonctions d'enregistrement d'uploads typés. Glyphon expose le nombre
+d'invocations réussies, et les opérations internes d'egui restent opaques.
 La mémoire du cache n'est pas la totalité de la VRAM, ni l'ensemble des pages,
 textures ou copies CPU. Mesurer également les temps CPU de simulation, préparation,
 encodage et acquisition. Le CPU autour d'un draw ne mesure pas le temps GPU.

@@ -123,7 +123,7 @@ pub fn load_array_with(
                 // Une couche par écriture.
             },
         );
-        crate::backend::report::record_upload(image.as_raw().len() as u64);
+        crate::backend::report::record_texture_write(image.as_raw().len() as u64);
     }
 
     Ok(TextureArray

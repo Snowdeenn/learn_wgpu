@@ -64,8 +64,18 @@ pub fn try_write<T: bytemuck::Pod, K: BufferKind>(
     values: &[T],
 ) -> Result<(), WriteError>
 {
+    let bytes = write_bytes(buffer, offset, bytemuck::cast_slice(values))?;
+    crate::backend::report::record_buffer_write(bytes);
+    Ok(())
+}
+
+pub(in crate::backend) fn write_bytes<T, K: BufferKind>(
+    buffer: &Buffer<T, K>,
+    offset: u64,
+    bytes: &[u8],
+) -> Result<u64, WriteError>
+{
     let (raw, range) = buffer.try_raw_region().map_err(WriteError::Binding)?;
-    let bytes        = bytemuck::cast_slice(values);
     if offset
         .checked_add(bytes.len() as u64)
         .is_none_or(|end| end > range.end - range.start)
@@ -78,8 +88,7 @@ pub fn try_write<T: bytemuck::Pod, K: BufferKind>(
         return Err(WriteError::UnalignedTransfer);
     }
     buffer.context().queue.write_buffer(&raw, range.start + offset, bytes);
-    crate::backend::report::record_upload(bytes.len() as u64);
-    Ok(())
+    Ok(bytes.len() as u64)
 }
 
 pub fn memory_stats(allocator: &BufferAllocator) -> BufferMemoryStats

@@ -31,6 +31,17 @@ wgpu = { workspace = true, features = ["noop"] }
 default = []
 standard = []
 scratch-metrics = []
+profiling = []
+
+profiling-cpu = ["profiling"]
+profiling-gpu = ["profiling"]
+profiling-metrics = ["profiling"]
+
+profiling-full = [
+    "profiling-cpu",
+    "profiling-gpu",
+    "profiling-metrics",
+]
 
 [[bench]]
 name = "scratch"
