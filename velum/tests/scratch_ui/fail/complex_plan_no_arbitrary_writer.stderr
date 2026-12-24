@@ -1,7 +1,7 @@
-error[E0599]: no method named `bounded` found for struct `Session<'_, u8, velum::memory::Element<velum::validation::Const<8>>, velum::memory::Sequential<velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>, velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>>, Writing>` in the current scope
+error[E0599]: no method named `bounded` found for struct `velum::collections::scratch::Session<'_, u8, velum::memory::Element<velum::validation::Const<8>>, velum::memory::Sequential<velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>, velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>>, Writing>` in the current scope
   --> tests/scratch_ui/fail/complex_plan_no_arbitrary_writer.rs:10:15
    |
 10 |     let _ = s.bounded::<Const<2>>();
-   |               ^^^^^^^ method not found in `Session<'_, u8, velum::memory::Element<velum::validation::Const<8>>, velum::memory::Sequential<velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>, velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>>, Writing>`
+   |               ^^^^^^^ method not found in `velum::collections::scratch::Session<'_, u8, velum::memory::Element<velum::validation::Const<8>>, velum::memory::Sequential<velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>, velum::memory::Requirement<velum::memory::Element<velum::validation::Const<2>>>>, Writing>`
    |
-   = note: the method was found for `Session<'_, T, C, velum::memory::Requirement<velum::memory::Element<Limit>>, Writing>`
+   = note: the method was found for `velum::collections::scratch::Session<'_, T, C, velum::memory::Requirement<velum::memory::Element<Limit>>, Writing>`

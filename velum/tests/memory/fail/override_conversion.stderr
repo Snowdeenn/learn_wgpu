@@ -6,5 +6,5 @@ error[E0119]: conflicting implementations of trait `conversion::ToElementsExact<
    |
   ::: tests/memory/fail/../../../src/collections/memory/conversion.rs
    |
-   | impl<N: Nat, T> ToElementsExact<T> for Bytes<N> {
+   | impl<N: Nat, T> ToElementsExact<T> for Bytes<N>
    | ----------------------------------------------- first implementation here

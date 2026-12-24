@@ -22,4 +22,4 @@ error[E0599]: the associated function or constant `try_new` exists for struct `S
   | ------------------- doesn't satisfy `<_ as Quantity>::Unit = ElementUnit`
   |
   = note: the following trait bounds were not satisfied:
-          `<velum::memory::Bytes<velum::validation::Const<16>> as Quantity>::Unit = ElementUnit`
+          `<velum::memory::Bytes<velum::validation::Const<16>> as velum::memory::Quantity>::Unit = ElementUnit`
