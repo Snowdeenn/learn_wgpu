@@ -4,14 +4,18 @@ crate::unique_resource!(Fps, f32);
 #[derive(Default)]
 pub struct FrameTimings
 {
-    #[cfg(any(feature = "profiling-cpu", feature = "profiling-gpu"))]
+    #[cfg(any(feature = "profiling-cpu", feature = "profiling-gpu", feature="profiling-metrics"))]
     pub profile: Option<velum::profiling::FrameProfile>,
     #[cfg(feature = "profiling-cpu")]
     pub particle_update:  Option<std::time::Duration>,
     pub surface_acquire:  CpuTiming,
     pub gpu_wait:         CpuTiming,
     pub measure_gpu_wait: bool,
-    pub statistics:       velum::profiling::FrameStatistics,
+    #[cfg(feature="profiling-metrics")]
+    pub previous_metrics: Option<velum::profiling::metrics::MetricSnapshot>,
+    #[cfg(feature="profiling-metrics")]
+    pub period:     Option<velum::profiling::metrics::MetricSnapshot>,
+    pub statistics: velum::profiling::FrameStatistics,
 }
 
 #[derive(Default)]
