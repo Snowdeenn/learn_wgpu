@@ -331,6 +331,7 @@ fn clips_overlapping_children_and_detects_missing_parents_per_collector() {
         (second, vec![event(2, Some(1), 50, 80)]),
     ] {
         let report = publish(CollectorBatch {
+            metrics:Vec::new(),
             collector,
             events,
             dropped_events: Vec::new(),

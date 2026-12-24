@@ -28,6 +28,8 @@
 
 mod allocation;
 mod allocator;
+#[cfg(feature="profiling-metrics")]
+pub(crate) use allocator::aggregate;
 mod arena;
 mod binding;
 #[allow(dead_code, reason = "Constructeur interne conserve pour les buffers wgpu dedies.")]

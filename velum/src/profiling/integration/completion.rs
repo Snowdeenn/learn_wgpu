@@ -33,6 +33,10 @@ pub(crate) fn end_profiled_frame(
     // Even without CPU producers, GPU tickets can keep the frame open.
     if cpu_collection_status(session, frame)? == CollectionStatus::Disabled
     {
+        if crate::profiling::metrics::enabled(session)
+        {
+            complete_cpu_collection(session,frame)?;
+        }
         try_finish(&mut state, frame)?;
     }
     Ok(())

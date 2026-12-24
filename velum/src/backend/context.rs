@@ -21,13 +21,15 @@ use crate::profiling::{ContextProfiling, create_context_profiling};
 #[derive(Debug, Clone)]
 pub struct Context
 {
-    inner: Arc<ContextInner>,
+    pub(crate) inner: Arc<ContextInner>,
 }
 
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct ContextInner
 {
+    #[cfg(feature="profiling-metrics")]
+    pub(super) allocators:Mutex<Vec<std::sync::Weak<std::sync::RwLock<super::buffer::BufferArena>>>>,
     #[cfg(feature = "profiling-gpu")]
     pub(crate) gpu: crate::profiling::gpu::GpuProfilingState,
     pub device:     wgpu::Device,
@@ -107,6 +109,8 @@ impl Context
                 {
                     #[cfg(feature = "profiling-gpu")]
                     gpu: crate::profiling::gpu::state(&device, &queue),
+                    #[cfg(feature="profiling-metrics")]
+                    allocators:Default::default(),
                     device,
                     queue,
                     #[cfg(feature = "profiling")]
