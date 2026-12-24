@@ -341,14 +341,18 @@ struct FrameCleanup
 }
 impl FrameCleanup
 {
-    fn new(#[cfg(feature = "profiling")] context: &Context) -> Self
+    fn new(
+        #[cfg(feature = "profiling")]
+        context: &Context
+    ) -> Self
     {
         #[cfg(feature = "profiling")]
-        let profiling = begin_profiled_frame(context).unwrap_or_else(|error|
-        {
-            super::report::diagnostic("profiling", format!("Frame profiling could not start: {error:?}"));
-            None
-        });
+        let profiling = begin_profiled_frame(context)
+            .unwrap_or_else(|error|
+            {
+                super::report::diagnostic("profiling", format!("Frame profiling could not start: {error:?}"));
+                None
+            });
 
         Self
         {
@@ -437,7 +441,7 @@ impl OffscreenFrame
     }
     pub fn finish(mut self) -> super::report::FrameReport
     {
-        #[cfg(feature = "profiling-cpu")]
+        #[cfg(any(feature = "profiling-cpu",feature="profiling-metrics"))]
         let _context = crate::profiling::enter_optional_context(self.profiling_context());
         submit(self.encoder.finish());
         super::text::submitted();
@@ -532,7 +536,7 @@ impl<'a> Frame<'a>
 
     pub fn finish(mut self, measure_gpu_wait: bool,) -> Option<std::time::Duration>
     {
-        #[cfg(feature = "profiling-cpu")]
+        #[cfg(any(feature = "profiling-cpu",feature="profiling-metrics"))]
         let _context = crate::profiling::enter_optional_context(self.profiling_context());
 
         let commands   = self.encoder.finish();
@@ -561,7 +565,6 @@ impl<'a> Frame<'a>
         super::report::submitted();
 
         self.window.pre_present_notify();
-
         {
             let _scope = crate::profile_scope!("surface.present");
             self.context.queue().present(self.texture_surface);

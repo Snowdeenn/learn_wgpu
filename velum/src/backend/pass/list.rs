@@ -75,6 +75,8 @@ pub fn execute_one(
     frame: &mut RenderData,
 ) -> Result<(), PassError>
 {
+    #[cfg(feature="profiling-metrics")]
+    let _guard =crate::profiling::enter_encoder_context(encoder);
     let _scope = profile_scope!("pass.execute");
     let result = encode_one(context, encoder, surface_view, frame);
     if let Err(error) = &result
@@ -195,7 +197,6 @@ fn encode_one(
                     label:            *label,
                     timestamp_writes: None,
                 });
-            crate::backend::report::compute_pass();
             operation.execute(&mut pass, frame)?;
         }
     }

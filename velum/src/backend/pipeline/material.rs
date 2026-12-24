@@ -73,8 +73,10 @@ pub(super) fn build_gpu_pipeline(
     layouts: &ResolvedLayouts,
 ) -> RenderResult<wgpu::RenderPipeline>
 {
-    let context = layouts.context();
-    let device  = context.device();
+    #[cfg(feature="profiling-metrics")]
+    let _metrics =crate::profiling::mask_foreign(layouts.context());
+    let context  = layouts.context();
+    let device   = context.device();
 
     let buffers: Vec<_> = description
         .vertex_layouts
@@ -111,6 +113,8 @@ pub(super) fn build_gpu_pipeline(
         .unwrap_or_default();
     let vertex_module   = description.vertex.shader.module();
     let fragment_module = description.fragment.as_ref().map(|fragment| fragment.shader.module());
+    #[cfg(feature="profiling-metrics")]
+    let metric_start=crate::profiling::metrics::builtin::start();
     let pipeline = crate::backend::checked(&device, &description.label, ||
         {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor
@@ -149,5 +153,8 @@ pub(super) fn build_gpu_pipeline(
                     cache:          None,
                 })
         })?;
+    #[cfg(feature="profiling-metrics")]
+    crate::profiling::metrics::builtin::elapsed(metric_start, |b| b.render_creation);
+    crate::velum_operation!(render_pipelines);
     Ok(pipeline)
 }

@@ -349,9 +349,7 @@ impl PreparedDraw
         {
             pass.draw(self.geometry.elements.clone(), self.instances.clone());
         }
-        crate::backend::report::record_draw(
-            (self.instances.end - self.instances.start) as u64,
-        );
+
         Ok(())
     }
 }
@@ -484,19 +482,30 @@ impl RenderPhase
     }
     pub fn execute(&mut self, pass: &mut crate::backend::pass::RenderPass<'_>) -> RenderResult<()>
     {
+        #[cfg(feature="profiling-metrics")]
+        let _guard=crate::profiling::enter_optional_context(pass.metric_context);
         let result = self
             .prepare()
             .and_then(|_|
             {
                 let _scope = profile_scope!("phase.encode");
-                self.prepared.iter().try_for_each(|draw|
-                {
-                    if !draw.instances.is_empty() && !draw.geometry.elements.is_empty()
+                self
+                    .prepared
+                    .iter()
+                    .try_for_each(|draw|
                     {
-                        crate::backend::report::record_batch();
-                    }
-                    draw.encode(pass)
-                })
+                        draw.encode(pass)?;
+                        if !draw.instances.is_empty()
+                            && !draw.geometry.elements.is_empty()
+                        {
+                            crate::backend::report::record_batch();
+                            crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+                            use crate::profiling::metrics::{histogram, elements};
+                            histogram::observe(b.batch_sizes, elements(draw.instances.len() as u64));
+                        }));
+                        }
+                        Ok(())
+                    })
             });
         if let Err(error) = &result
         {

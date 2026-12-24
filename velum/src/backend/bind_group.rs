@@ -375,7 +375,11 @@ impl<'a> BindGroupBuilder<'a>
             layout,
             entries: &entries,
         };
-        device.create_bind_group(&descriptor)
+        #[cfg(feature="profiling-metrics")]
+        let _metrics =crate::profiling::mask_foreign(context);
+        let group    =device.create_bind_group(&descriptor);
+        crate::velum_operation!(bind_groups);
+        group
     }
 }
 
@@ -465,6 +469,7 @@ macro_rules! try_bind_group {
                 entries: &entries,
             });
 
+        $crate::velum_operation!(bind_groups);
         Ok((layout, group))
     })() }};
 }

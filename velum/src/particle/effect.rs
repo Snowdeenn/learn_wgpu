@@ -129,6 +129,11 @@ impl EffectInstance
         let start     = particles.len();
         let end       = start + requested.min(particles.count.saturating_sub(start));
 
+        crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter, elements};
+            counter::increment(b.spawn_requested, elements(requested as u64));
+            counter::increment(b.rejected, elements((requested - (end - start)) as u64));
+        }));
         if start == end
         {
             return;
@@ -156,6 +161,10 @@ impl EffectInstance
             }
         }
         self.alive_count = end;
+        crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter, elements};
+            counter::increment(b.spawned, elements((end - start) as u64));
+        }));
     }
 
     fn kill_expired_particles(&mut self)
@@ -179,6 +188,12 @@ impl EffectInstance
                 index += 1;
             }
         }
+        crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter, elements, histogram};
+            counter::increment(b.expired, elements(self.alive_count.saturating_sub(storage.len()) as u64));
+            histogram::observe(b.particle_alive, elements(storage.len() as u64));
+            histogram::observe(b.particle_capacity, elements(self.particles.count as u64));
+        }));
         self.alive_count = storage.len();
     }
 

@@ -499,7 +499,6 @@ crate::define_render_operation! {
     execute(this, pass, _frame) {
 
         pipeline::bind(&this.pipeline, &[this.source.clone().into(), this.direction.clone().into()], pass)?;
-        crate::backend::report::record_draw(1);
         pass.draw(0..3, 0..1);
 
         Ok(())
@@ -516,7 +515,6 @@ crate::define_render_operation! {
     execute(this, pass, _frame) {
 
         pipeline::bind(&this.pipeline, &[this.source.clone().into(), this.direction.clone().into()], pass)?;
-        crate::backend::report::record_draw(1);
         pass.draw(0..3, 0..1);
 
         Ok(())

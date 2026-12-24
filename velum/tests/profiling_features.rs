@@ -397,10 +397,14 @@ fn window_frame_activates_and_restores_its_context() {
         complete_profiled_frame_cpu(renderer.context(), expected.frame().unwrap()).unwrap();
     }
     #[cfg(feature = "profiling-gpu")]
-    renderer.context().device().poll(wgpu::PollType::Wait {
-        submission_index: None,
-        timeout: Some(std::time::Duration::from_secs(10)),
-    }).unwrap();
+    renderer
+        .context()
+        .device()
+        .poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: Some(std::time::Duration::from_secs(10)),
+        })
+        .unwrap();
     let profiles = take_completed_profiles(renderer.context()).unwrap();
     #[cfg(feature = "profiling-gpu")]
     if velum::profiling::gpu::device_capabilities(renderer.context()).timestamp_queries {
@@ -620,4 +624,107 @@ fn drop_during_unwind_finalizes_cpu_disabled_frames_once() {
     assert_eq!(profiles[0].cpu.status, CollectionStatus::Disabled);
     assert_eq!(profiles[0].outcome, FrameOutcome::Abandoned);
     assert!(pending_profiled_frames(&gpu).unwrap().is_empty());
+}
+#[cfg(feature = "profiling-metrics")]
+#[test]
+fn native_metrics_follow_updates_contexts_and_abandonment() {
+    use velum::{
+        backend::{
+            buffer::{self, BufferAllocator},
+            context::Context,
+            encoder::CommandEncoder,
+            renderer::OffscreenFrame,
+            report,
+        },
+        profiling::{metrics::*, *},
+    };
+    let make = || {
+        let (d, q) = wgpu::Device::noop(&Default::default());
+        Context::from_device(d, q)
+    };
+    let a = make();
+    let b = make();
+    let first = BufferAllocator::new(&a);
+    let second = BufferAllocator::new(&a);
+    let x = buffer::storage::<u32>(&first, 4).unwrap();
+    let y = buffer::storage::<u32>(&second, 8).unwrap();
+    let config = ProfilingConfig {
+        metrics: true,
+        ..ProfilingConfig::DISABLED
+    };
+    configure(&a, config).unwrap();
+    configure(&b, config).unwrap();
+    let m = builtin::catalog().unwrap();
+    with_session(&b, || buffer::try_write(&x, 0, &[42u32]).unwrap());
+    publish_current();
+    collect_profiled(&b).unwrap();
+    assert_eq!(
+        context_snapshot(&b).unwrap().exact_counter(m.buffer_bytes),
+        Some(bytes(0))
+    );
+    let start = context_snapshot(&a).unwrap();
+    assert_eq!(
+        start.gauge(m.active_allocations).value().unwrap().value(),
+        2
+    );
+    assert_eq!(start.gauge(m.logical_bytes).value().unwrap().value(), 48);
+    assert_eq!(start.counter(m.allocations).value().value(), 0);
+    assert_eq!(
+        context_snapshot(&b)
+            .unwrap()
+            .gauge(m.active_allocations)
+            .value()
+            .unwrap()
+            .value(),
+        0
+    );
+    for _ in 0..2 {
+        with_session(&a, || buffer::try_write(&x, 0, &[1u32, 2]).unwrap())
+    }
+    let mut frame = OffscreenFrame::new(&a, profiling_test_view(&a)).unwrap();
+    let sibling = CommandEncoder::for_frame(frame.render_parts().0, None);
+    {
+        let _guard = enter_encoder_context(&sibling);
+        report::record_instance_upload(2, 32);
+    }
+    drop(sibling);
+    with_offscreen_frame(&mut frame, |_| report::record_dispatch());
+    frame.finish();
+    let profile = pop_completed_frame(&a).unwrap().unwrap().metrics.unwrap();
+    let now = context_snapshot(&a).unwrap();
+    let period = delta(&start, &now).unwrap();
+    assert_eq!(profile.counter(m.buffer_bytes).value().value(), 0);
+    assert_eq!(period.counter(m.buffer_bytes).value().value(), 16);
+    assert_eq!(period.counter(m.instance_bytes).value().value(), 32);
+    assert_eq!(profile.counter(m.instance_bytes).value().value(), 32);
+    assert_eq!(profile.counter(m.dispatches).value().value(), 1);
+    assert_eq!(period.histogram(m.buffer_sizes).unwrap().count, 2);
+    drop(y);
+    drop(OffscreenFrame::new(&a, profiling_test_view(&a)).unwrap());
+    let abandoned = pop_completed_frame(&a).unwrap().unwrap();
+    assert_eq!(abandoned.outcome, report::FrameOutcome::Abandoned);
+    assert_eq!(
+        abandoned
+            .metrics
+            .unwrap()
+            .counter(m.buffer_writes)
+            .value()
+            .value(),
+        0
+    );
+    assert_eq!(
+        context_snapshot(&a)
+            .unwrap()
+            .gauge(m.active_allocations)
+            .value()
+            .unwrap()
+            .value(),
+        1
+    );
+    disable(&a).unwrap();
+    assert!(context_snapshot(&a).is_none());
+    configure(&a, config).unwrap();
+    let fresh = context_snapshot(&a).unwrap();
+    assert_ne!(fresh.session(), start.session());
+    assert_eq!(fresh.counter(m.buffer_bytes).value().value(), 0);
 }

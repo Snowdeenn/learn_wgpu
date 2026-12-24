@@ -27,12 +27,12 @@ pub struct Diagnostic
 #[derive(Clone, Debug, Default)]
 pub struct FrameReport
 {
-    pub outcome:  FrameOutcome,
-    pub frame_id: u64,
-    pub statistics:           FrameStatistics,
+    pub outcome:    FrameOutcome,
+    pub frame_id:   u64,
+    pub statistics: FrameStatistics,
     /// Logical allocations and current pages of an explicitly selected buffer allocator.
 
-    pub buffers: Option<super::buffer::BufferMemoryStats>,
+    pub buffers:     Option<super::buffer::BufferMemoryStats>,
     pub diagnostics: Vec<Diagnostic>,
 }
 thread_local! { static FRAME: RefCell<FrameReport> = RefCell::default(); }
@@ -74,45 +74,66 @@ pub fn abandoned()
 pub(crate) fn abandon_if_recording()
 {
     let _ = FRAME.try_with(|frame|
-    {
-        if let Ok(mut report) = frame.try_borrow_mut()
         {
-            if report.outcome == FrameOutcome::Recording
+            if let Ok(mut report) = frame.try_borrow_mut()
             {
-                report.outcome = FrameOutcome::Abandoned;
+                if report.outcome == FrameOutcome::Recording
+                {
+                    report.outcome = FrameOutcome::Abandoned;
+                }
             }
-        }
-    });
+        });
 }
 pub fn diagnostic(context: impl Into<String>, message: impl Into<String>)
 {
-    let diagnostic = Diagnostic { context: context.into(), message: message.into() };
-    let _ = FRAME.try_with(|frame|
+    let diagnostic = Diagnostic
     {
-        if let Ok(mut report) = frame.try_borrow_mut()
+        context: context.into(),
+        message: message.into()
+    };
+    let _ = FRAME.try_with(|frame|
         {
-            report.diagnostics.push(diagnostic);
-        }
-    });
+            if let Ok(mut report) = frame.try_borrow_mut()
+            {
+                report.diagnostics.push(diagnostic);
+            }
+        });
 }
 pub fn record_instances(instances: u64)
 {
+    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.drawn_instances,Quantity::new(instances));
+        }));
     FRAME.with_borrow_mut(|r| r.statistics.render.drawn_instances += instances);
 }
 pub(crate) fn record_draw(instances: u64)
 {
+    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.draw_calls,Quantity::new(1));
+            counter::increment(b.drawn_instances,Quantity::new(instances));
+        }));
     FRAME.with_borrow_mut(|r|
-    {
-        r.statistics.render.draw_calls += 1;
-        r.statistics.render.drawn_instances += instances;
-    });
+        {
+            r.statistics.render.draw_calls      += 1;
+            r.statistics.render.drawn_instances += instances;
+        });
 }
 pub(crate) fn record_batch()
 {
+    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.batches,Quantity::new(1));
+        }));
     FRAME.with_borrow_mut(|r| r.statistics.render.batches += 1);
 }
 pub(crate) fn record_allocation()
 {
+    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.instance_allocations,Quantity::new(1));
+        }));
     FRAME.with_borrow_mut(|r| r.statistics.uploads.instance_allocations += 1);
 }
 /// Declares one successful buffer write outside the instrumented Velum helpers.
@@ -120,11 +141,17 @@ pub fn record_buffer_write(bytes: u64)
 {
     if bytes != 0
     {
+        crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.buffer_writes,Quantity::new(1));
+            counter::increment(b.buffer_bytes,Quantity::new(bytes));
+            crate::profiling::metrics::histogram::observe(b.buffer_sizes,Quantity::new(bytes));
+        }));
         FRAME.with_borrow_mut(|r|
-        {
-            r.statistics.uploads.buffer_writes += 1;
-            r.statistics.uploads.buffer_bytes += bytes;
-        });
+            {
+                r.statistics.uploads.buffer_writes += 1;
+                r.statistics.uploads.buffer_bytes  += bytes;
+            });
     }
 }
 /// Declares one successful texture write outside the instrumented Velum helpers.
@@ -132,11 +159,17 @@ pub fn record_texture_write(bytes: u64)
 {
     if bytes != 0
     {
+        crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.texture_writes,Quantity::new(1));
+            counter::increment(b.texture_bytes,Quantity::new(bytes));
+            crate::profiling::metrics::histogram::observe(b.texture_sizes,Quantity::new(bytes));
+        }));
         FRAME.with_borrow_mut(|r|
-        {
-            r.statistics.uploads.texture_writes += 1;
-            r.statistics.uploads.texture_bytes += bytes;
-        });
+            {
+                r.statistics.uploads.texture_writes += 1;
+                r.statistics.uploads.texture_bytes  += bytes;
+            });
     }
 }
 /// Declares one successful instance upload. Its bytes belong to the instance category.
@@ -144,37 +177,61 @@ pub fn record_instance_upload(instances: u64, bytes: u64)
 {
     if bytes != 0
     {
+        crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.instance_writes,Quantity::new(1));
+            counter::increment(b.uploaded_instances,Quantity::new(instances));
+            counter::increment(b.instance_bytes,Quantity::new(bytes));
+            crate::profiling::metrics::histogram::observe(b.instance_sizes,Quantity::new(bytes));
+        }));
         FRAME.with_borrow_mut(|r|
-        {
-            r.statistics.uploads.instance_writes += 1;
-            r.statistics.uploads.uploaded_instances += instances;
-            r.statistics.uploads.instance_bytes += bytes;
-        });
+            {
+                r.statistics.uploads.instance_writes    += 1;
+                r.statistics.uploads.uploaded_instances += instances;
+                r.statistics.uploads.instance_bytes     += bytes;
+            });
     }
 }
 pub fn record_dispatch()
 {
+    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.dispatches,Quantity::new(1));
+        }));
     FRAME.with_borrow_mut(|r| r.statistics.render.dispatches += 1);
 }
 pub(crate) fn render_pass()
 {
+    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.render_passes,Quantity::new(1));
+        }));
     FRAME.with_borrow_mut(|r| r.statistics.render.render_passes += 1);
 }
 pub(crate) fn compute_pass()
 {
+    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.compute_passes,Quantity::new(1));
+        }));
     FRAME.with_borrow_mut(|r| r.statistics.render.compute_passes += 1);
 }
 pub(crate) fn text_draw()
 {
+    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.text_draws,Quantity::new(1));
+        }));
     FRAME.with_borrow_mut(|r| r.statistics.render.text_draws += 1);
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ExternalCounters
 {
-    pub draw_calls:     u64,
-    pub instances:      u64,
+    pub draw_calls: u64,
+    pub instances:  u64,
     /// Untyped upload bytes. Use the typed recording functions for classified writes.
+
     pub uploaded_bytes: u64,
     pub render_passes:  u64,
     pub compute_passes: u64,
@@ -183,6 +240,15 @@ pub struct ExternalCounters
 /// Custom operations can report commands not encoded through Velum helpers.
 pub fn record_external(counters: ExternalCounters)
 {
+    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+            use crate::profiling::metrics::{counter,Quantity};
+            counter::increment(b.draw_calls,Quantity::new(counters.draw_calls));
+            counter::increment(b.drawn_instances,Quantity::new(counters.instances));
+            counter::increment(b.external_bytes,Quantity::new(counters.uploaded_bytes));
+            counter::increment(b.render_passes,Quantity::new(counters.render_passes));
+            counter::increment(b.compute_passes,Quantity::new(counters.compute_passes));
+            counter::increment(b.batches,Quantity::new(counters.batches));
+        }));
     FRAME.with_borrow_mut(|r|
         {
             r.statistics.uploads.external_bytes += counters.uploaded_bytes;

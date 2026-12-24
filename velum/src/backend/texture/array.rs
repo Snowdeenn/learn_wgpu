@@ -69,6 +69,8 @@ pub fn load_array_with(
 
     options.validate(width, height, context.device().limits().max_texture_dimension_2d)?;
 
+    #[cfg(feature="profiling-metrics")]
+    let _metrics=crate::profiling::mask_foreign(context);
     let dst_tex = context
         .device()
         .create_texture(&wgpu::TextureDescriptor
@@ -91,6 +93,7 @@ pub fn load_array_with(
             usage:           wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats:    &[]
         });
+    crate::velum_operation!(texture_creations);
     for (layer, image) in images.iter().enumerate()
     {
         context

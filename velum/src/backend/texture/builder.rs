@@ -91,9 +91,12 @@ impl<'a> TextureBuilder<'a>
 
     pub fn build(self, context: &context::Context) -> wgpu::Texture
     {
-        context.device().create_texture(&self.desc)
+        #[cfg(feature="profiling-metrics")]
+        let _metrics =crate::profiling::mask_foreign(context);
+        let texture  =context.device().create_texture(&self.desc);
+        crate::velum_operation!(texture_creations);
+        texture
     }
-
 }
 
 impl<'a> Default for TextureBuilder<'a>

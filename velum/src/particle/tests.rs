@@ -259,3 +259,25 @@ fn visit_prunes_effect_when_callback_releases_last_application_owner()
     assert!(weak.upgrade().is_none());
     assert!(system.effects.is_empty());
 }
+#[cfg(feature="profiling-metrics")]
+#[test]
+fn particle_metrics_sample_each_effect()
+{
+    use crate::profiling::{self, metrics};
+    let mut session = profiling::create_session(profiling::ProfilingConfig::FULL);
+    let a = create_effect(description(), [0.0; 2]);
+    let b = create_effect(description(), [0.0; 2]);
+    profiling::with_context(profiling::session_context(&session), || {
+        update_effect(&a, 0.5);
+        update_effect(&b, 0.5);
+        update_effect(&a, 2.0);
+    });
+    profiling::publish_current();
+    profiling::collect(&mut session);
+    let m = metrics::builtin::catalog().unwrap();
+    let snapshot = metrics::snapshot(&session);
+    assert_eq!(snapshot.exact_counter(m.spawned), Some(metrics::elements(4)));
+    assert_eq!(snapshot.exact_counter(m.expired), Some(metrics::elements(2)));
+    let live = snapshot.histogram(m.particle_alive).unwrap();
+    assert_eq!((live.count,live.sum), (3,4));
+}

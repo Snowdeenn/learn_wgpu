@@ -22,6 +22,8 @@ pub fn load_with(context: &Context, path: impl AsRef<Path>, options: LoadOptions
 
     options.validate(width, height, context.device().limits().max_texture_dimension_2d)?;
 
+    #[cfg(feature="profiling-metrics")]
+    let _metrics=crate::profiling::mask_foreign(context);
     let dst_tex = context
         .device()
         .create_texture(&wgpu::TextureDescriptor
@@ -45,6 +47,7 @@ pub fn load_with(context: &Context, path: impl AsRef<Path>, options: LoadOptions
             view_formats:    &[],
         });
 
+    crate::velum_operation!(texture_creations);
     context
         .queue()
         .write_texture(

@@ -68,7 +68,11 @@ impl<'a> ComputePipelineBuilder<'a>
 
     pub fn build(self, context: &crate::backend::context::Context) -> wgpu::ComputePipeline
     {
-        context
+        #[cfg(feature="profiling-metrics")]
+        let _metrics=crate::profiling::mask_foreign(context);
+        #[cfg(feature="profiling-metrics")]
+        let metric_start=crate::profiling::metrics::builtin::start();
+        let pipeline=context
             .device()
             .create_compute_pipeline(&wgpu::ComputePipelineDescriptor
             {
@@ -78,7 +82,11 @@ impl<'a> ComputePipelineBuilder<'a>
                 entry_point:         Some(self.entry_point),
                 compilation_options: Default::default(),
                 cache:               None,
-            })
+            });
+        #[cfg(feature="profiling-metrics")]
+        crate::profiling::metrics::builtin::elapsed(metric_start, |b| b.compute_creation);
+        crate::velum_operation!(compute_pipelines);
+        pipeline
     }
 }
 
@@ -176,8 +184,10 @@ fn build_gpu_compute_pipeline(
     layouts: &ResolvedLayouts,
 ) -> RenderResult<wgpu::ComputePipeline>
 {
-    let device = layouts.context().device();
-    let shader = &description.shader;
+    #[cfg(feature="profiling-metrics")]
+    let _metrics =crate::profiling::mask_foreign(layouts.context());
+    let device   = layouts.context().device();
+    let shader   = &description.shader;
 
     let constants: Vec<_> = shader
         .constants
@@ -185,7 +195,9 @@ fn build_gpu_compute_pipeline(
         .map(|(name, value)| (name.as_str(), *value))
         .collect();
 
-    crate::backend::checked(device, "compute pipeline", ||
+    #[cfg(feature="profiling-metrics")]
+    let metric_start=crate::profiling::metrics::builtin::start();
+    let pipeline=crate::backend::checked(device, "compute pipeline", ||
         {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor
                 {
@@ -202,7 +214,11 @@ fn build_gpu_compute_pipeline(
 
                     cache: None,
                 })
-        })
+        })?;
+    #[cfg(feature="profiling-metrics")]
+    crate::profiling::metrics::builtin::elapsed(metric_start, |b| b.compute_creation);
+    crate::velum_operation!(compute_pipelines);
+    Ok(pipeline)
 }
 
 pub fn dispatch(
@@ -212,6 +228,8 @@ pub fn dispatch(
     pass: &mut ComputePass<'_>,
 ) -> RenderResult<()>
 {
+    #[cfg(feature="profiling-metrics")]
+    let _guard =crate::profiling::enter_optional_context(pass.metric_context);
     let limits = pipeline.context().device().limits();
 
     if workgroups
@@ -255,5 +273,4 @@ pub fn dispatch_resolved<'a>(
     }
 
     pass.dispatch_workgroups(workgroups[0], workgroups[1], workgroups[2]);
-    crate::backend::report::record_dispatch();
 }

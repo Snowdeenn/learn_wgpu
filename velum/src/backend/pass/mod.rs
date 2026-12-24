@@ -36,11 +36,32 @@ pub struct RenderPass<'a>
     #[cfg(feature = "profiling-gpu")]
     pub(crate) profiling: crate::profiling::gpu::PassRecording<'a>,
     pub(crate) raw:       wgpu::RenderPass<'a>,
+    #[cfg(feature="profiling-metrics")]
+    pub(crate) metric_context: Option<crate::profiling::ProfilingContext>,
     pub(crate) retention: &'a mut FrameRetention,
 }
 
 impl<'a> RenderPass<'a>
 {
+    /// Accounts direct commands here so objects and effects share the same producer.
+    pub fn draw(&mut self, vertices: std::ops::Range<u32>, instances: std::ops::Range<u32>)
+    {
+        let count = instances.len() as u64;
+        self.raw.draw(vertices, instances);
+        #[cfg(feature="profiling-metrics")]
+        let _guard = crate::profiling::enter_optional_context(self.metric_context);
+        super::report::record_draw(count);
+    }
+
+    pub fn draw_indexed(&mut self, indices: std::ops::Range<u32>, base_vertex: i32, instances: std::ops::Range<u32>)
+    {
+        let count = instances.len() as u64;
+        self.raw.draw_indexed(indices, base_vertex, instances);
+        #[cfg(feature="profiling-metrics")]
+        let _guard = crate::profiling::enter_optional_context(self.metric_context);
+        super::report::record_draw(count);
+    }
+
     pub fn into_raw(self) -> wgpu::RenderPass<'a>
     {
         self.raw
@@ -79,11 +100,20 @@ pub struct ComputePass<'a>
     #[cfg(feature = "profiling-gpu")]
     pub(crate) profiling: crate::profiling::gpu::PassRecording<'a>,
     pub(crate) raw:       wgpu::ComputePass<'a>,
+    #[cfg(feature="profiling-metrics")]
+    pub(crate) metric_context: Option<crate::profiling::ProfilingContext>,
     pub(crate) retention: &'a mut FrameRetention,
 }
 
 impl ComputePass<'_>
 {
+    pub fn dispatch_workgroups(&mut self, x: u32, y: u32, z: u32)
+    {
+        self.raw.dispatch_workgroups(x, y, z);
+        #[cfg(feature="profiling-metrics")]
+        let _guard = crate::profiling::enter_optional_context(self.metric_context);
+        super::report::record_dispatch();
+    }
     pub fn retain<T: Send + Sync + 'static>(&mut self, resource: T)
     {
         self.retention.retain(resource);

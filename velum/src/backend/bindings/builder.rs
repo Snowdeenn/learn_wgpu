@@ -13,7 +13,9 @@ pub(super) fn build_group(
     resources: &[BindingResource]
 ) -> RenderResult<wgpu::BindGroup>
 {
-    let _scope = profile_scope!("bindings.build_group");
+    #[cfg(feature="profiling-metrics")]
+    let _metrics =crate::profiling::mask_foreign(gpu);
+    let _scope   = profile_scope!("bindings.build_group");
     let texture_arrays: Vec<Vec<&wgpu::TextureView>> = resources
         .iter()
         .map(|r| match r
@@ -82,7 +84,7 @@ pub(super) fn build_group(
             },
         })
         .collect();
-    crate::backend::checked(&gpu.device, "binding group", ||
+    let group=crate::backend::checked(&gpu.device, "binding group", ||
         {
             gpu
                 .device
@@ -92,5 +94,7 @@ pub(super) fn build_group(
                     layout,
                     entries: &entries,
                 })
-        })
+        })?;
+    crate::velum_operation!(bind_groups);
+    Ok(group)
 }

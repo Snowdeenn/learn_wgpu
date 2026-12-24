@@ -86,7 +86,11 @@ pub fn view(texture: &Texture, desc: &wgpu::TextureViewDescriptor<'_>) -> Textur
 }
 pub fn create(context: &Context, desc: &wgpu::TextureDescriptor<'_>) -> Texture
 {
-    Texture::from_raw(context, context.device().create_texture(desc))
+    #[cfg(feature="profiling-metrics")]
+    let _metrics =crate::profiling::mask_foreign(context);
+    let texture  =Texture::from_raw(context, context.device().create_texture(desc));
+    crate::velum_operation!(texture_creations);
+    texture
 }
 impl Bindable for Texture
 {

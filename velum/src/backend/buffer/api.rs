@@ -67,6 +67,8 @@ pub fn try_write<T: bytemuck::Pod, K: BufferKind>(
 ) -> Result<(), WriteError>
 {
     let bytes = write_bytes(buffer, offset, bytemuck::cast_slice(values))?;
+    #[cfg(feature="profiling-metrics")]
+    let _metrics=crate::profiling::mask_foreign(buffer.context());
     crate::backend::report::record_buffer_write(bytes);
     Ok(())
 }
