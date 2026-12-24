@@ -1,0 +1,18 @@
+[
+	{
+		"label": "Rust: Build",
+		"command": "cargo build",
+	},
+	{
+		"label": "Rust: Run",
+		"command": "cargo run",
+	},
+	{
+		"label": "Rust: Test",
+		"command": "cargo test",
+	},
+	{
+		"label": "Python: Run",
+		"command": "python \"$ZED_FILE\"",
+	},
+]
