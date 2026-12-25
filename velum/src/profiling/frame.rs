@@ -59,6 +59,8 @@ pub struct FrameProfile
     pub session: SessionId,
     pub frame:   FrameId,
     pub outcome: crate::backend::report::FrameOutcome,
+    /// Context activity captured at logical close, independent of GPU completion.
+    pub uploads: super::UploadStatistics,
     pub cpu:     CpuFrameProfile,
     #[cfg(feature = "profiling-gpu")]
     pub gpu:     super::gpu::GpuFrameProfile,

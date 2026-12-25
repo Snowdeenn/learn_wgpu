@@ -22,6 +22,8 @@ impl UploadStatistics
 {
     pub const fn total_bytes(&self) -> u64
     {
-        self.buffer_bytes + self.texture_bytes + self.instance_bytes + self.external_bytes
+        self.buffer_bytes.wrapping_add(self.texture_bytes)
+            .wrapping_add(self.instance_bytes)
+            .wrapping_add(self.external_bytes)
     }
 }

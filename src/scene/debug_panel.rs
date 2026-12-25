@@ -82,16 +82,16 @@ pub(crate) fn metrics_panel(dm: &DebugManager, rs: &Resources)
                 "Cette mesure synchronise CPU/GPU et peut réduire les FPS. Ce n'est pas la durée GPU par timestamps.",
             );
             w.ui.separator();
-            const MIB: f64 = 1024.0 * 1024.0;
+            w.ui.small("Uploads du contexte depuis la clôture précédente, tous threads confondus.");
             let statistics = timings.statistics;
-            w.metric("Instances envoyées / frame", statistics.uploads.uploaded_instances);
+            w.metric("Instances envoyées", statistics.uploads.uploaded_instances);
             w.metric("Instances dessinées / frame", statistics.render.drawn_instances);
+            w.metric("Écritures de buffers hors instances", statistics.uploads.buffer_writes);
+            w.metric("Buffers hors instances", format!("{} o", statistics.uploads.buffer_bytes));
+            w.metric("Écritures d’instances", statistics.uploads.instance_writes);
+            w.metric("Données d’instances", format!("{} o", statistics.uploads.instance_bytes));
             w.metric(
-                "Uploads instances / frame",
-                format!("{:.3} Mio", statistics.uploads.instance_bytes as f64 / MIB),
-            );
-            w.metric(
-                "Allocations d’instances / frame",
+                "Allocations d’instances",
                 statistics.uploads.instance_allocations,
             );
             w.metric("Batches avant découpage / frame", statistics.render.batches);

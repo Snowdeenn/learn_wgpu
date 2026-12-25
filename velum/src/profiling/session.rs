@@ -26,6 +26,7 @@ struct PendingFrameProfile
 {
     #[cfg(feature = "profiling-gpu")]
     gpu:            super::gpu::PendingGpuFrame,
+    uploads: super::UploadStatistics,
     outcome:        Option<FrameOutcome>,
     status:         CollectionStatus,
     events:         Vec<CollectedCpuEvent>,
@@ -121,6 +122,7 @@ pub fn begin_frame(session: &mut ProfilingSession) -> Result<ProfilingContext, F
         {
             #[cfg(feature = "profiling-gpu")]
             gpu: Default::default(),
+            uploads: Default::default(),
             outcome: None,
             status,
             events:         Vec::new(),
@@ -133,17 +135,22 @@ pub fn begin_frame(session: &mut ProfilingSession) -> Result<ProfilingContext, F
 /// Marks logical frame end while leaving its CPU collection open.
 pub fn end_frame(session: &mut ProfilingSession, frame: FrameId) -> Result<(), FrameError>
 {
-    end_frame_with_outcome(session, frame, FrameOutcome::Submitted)
+    end_frame_with_outcome(session, frame, FrameOutcome::Submitted, Default::default())
 }
 
 pub(super) fn end_frame_with_outcome(
     session: &mut ProfilingSession,
     frame: FrameId,
     outcome: FrameOutcome,
+    uploads: super::UploadStatistics,
 ) -> Result<(), FrameError>
 {
     let f = session.frames.get_mut(&frame).ok_or(FrameError::UnknownFrame)?;
-    f.outcome.get_or_insert(outcome);
+    if f.outcome.is_none()
+    {
+        f.outcome = Some(outcome);
+        f.uploads = uploads;
+    }
     #[cfg(feature = "profiling-gpu")]
     f.gpu.closed.get_or_insert_with(std::time::Instant::now);
     Ok(())
@@ -295,6 +302,7 @@ pub fn finalize_frame(session: &mut ProfilingSession, frame: FrameId) -> Result<
             session: session.id,
             frame,
             outcome,
+            uploads: pending.uploads,
             cpu,
             #[cfg(feature = "profiling-gpu")]
             gpu: super::gpu::finish_frame(pending.gpu),

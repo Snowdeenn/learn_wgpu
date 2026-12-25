@@ -86,6 +86,154 @@ fn output(gpu: &context::Context, width: u32, height: u32) -> wgpu::Texture
             view_formats: &[],
         })
 }
+fn noop_context() -> context::Context
+{
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    context::from_raw(device, queue)
+}
+
+fn offscreen(gpu: &context::Context) -> OffscreenFrame
+{
+    OffscreenFrame::new(gpu, output(gpu, 4, 4).create_view(&Default::default())).unwrap()
+}
+
+#[test]
+fn uploads_before_and_during_render_share_one_period()
+{
+    let gpu = noop_context();
+    let allocator = buffer::BufferAllocator::new(&gpu);
+    let storage = buffer::storage::<u32>(&allocator, 16384).unwrap();
+    let data = vec![0; 16384];
+    buffer::write(&storage, 0, &data);
+    let before = report::snapshot_uploads(&gpu);
+    let frame = offscreen(&gpu);
+    assert_eq!(report::snapshot_uploads(&gpu), before);
+    buffer::write(&storage, 0, &data[..4096]);
+    report::record_dispatch();
+    let first = frame.finish().statistics;
+    assert_eq!(first.render.dispatches, 1);
+    assert_eq!(first.uploads.buffer_writes, 2);
+    assert_eq!(first.uploads.buffer_bytes, 80 * 1024);
+    assert_eq!(report::snapshot_uploads(&gpu), first.uploads);
+    assert_eq!(offscreen(&gpu).finish().statistics, Default::default());
+}
+
+#[test]
+fn updates_accumulate_across_skipped_renders_and_abandon_closes_once()
+{
+    let gpu = noop_context();
+    let other = noop_context();
+    for _ in 0..3
+    {
+        report::record_buffer_write(&gpu, 64);
+    }
+    assert_eq!(offscreen(&other).finish().statistics.uploads, Default::default());
+    drop(offscreen(&gpu));
+    let abandoned = report::snapshot();
+    assert_eq!(abandoned.outcome, report::FrameOutcome::Abandoned);
+    assert_eq!(abandoned.statistics.uploads.buffer_bytes, 192);
+    report::record_buffer_write(&gpu, 16);
+    assert_eq!(offscreen(&gpu).finish().statistics.uploads.buffer_bytes, 16);
+}
+
+#[test]
+fn overlapping_frames_and_extra_encoders_share_the_context_cursor()
+{
+    let gpu = noop_context();
+    let mut a = offscreen(&gpu);
+    let aid = report::snapshot().frame_id;
+    report::record_texture_write(&gpu, 12);
+    let b = offscreen(&gpu);
+    let bid = report::snapshot().frame_id;
+    #[cfg(feature = "profiling-gpu")]
+    let extra = encoder::CommandEncoder::for_frame(a.render_parts().0, None);
+    #[cfg(not(feature = "profiling-gpu"))]
+    let extra = encoder::CommandEncoder::new(a.render_parts().0.context(), None);
+    encoder::submit(extra.finish());
+    report::record_texture_write(&gpu, 4);
+    let first = a.finish();
+    assert_eq!(first.frame_id, aid);
+    assert_eq!(first.statistics.uploads.texture_bytes, 16);
+    report::record_texture_write(&gpu, 8);
+    let second = b.finish();
+    assert_eq!(second.frame_id, bid);
+    assert_eq!(second.statistics.uploads.texture_bytes, 8);
+}
+
+#[test]
+fn concurrent_uploads_and_collectors_keep_operations_whole()
+{
+    let gpu = noop_context();
+    let barrier = std::sync::Barrier::new(6);
+    let collected = std::thread::scope(|scope|
+    {
+        for _ in 0..4
+        {
+            scope.spawn(|| {
+                barrier.wait();
+                for _ in 0..2000
+                {
+                    report::record_instance_upload(&gpu, 3, 48);
+                }
+            });
+        }
+        let collect = || {
+            barrier.wait();
+            let mut count = 0;
+            for _ in 0..500
+            {
+                report::begin();
+                report::submitted(&gpu);
+                let u = report::snapshot().statistics.uploads;
+                assert_eq!(u.instance_bytes, 48 * u.instance_writes);
+                assert_eq!(u.uploaded_instances, 3 * u.instance_writes);
+                count += u.instance_writes;
+            }
+            count
+        };
+        let a = scope.spawn(collect);
+        let b = scope.spawn(collect);
+        a.join().unwrap() + b.join().unwrap()
+    });
+    let last = offscreen(&gpu).finish().statistics.uploads;
+    assert_eq!(collected + last.instance_writes, 8000);
+    assert_eq!(report::snapshot_uploads(&gpu).instance_bytes, 8000 * 48);
+}
+
+#[test]
+fn snapshots_are_non_consuming_and_wrap_modulo_u64()
+{
+    let gpu = noop_context();
+    report::record_buffer_write(&gpu, u64::MAX);
+    let before = report::snapshot_uploads(&gpu);
+    assert_eq!(report::delta_uploads(&before, &report::snapshot_uploads(&gpu)), Default::default());
+    report::record_buffer_write(&gpu, 42);
+    let after = report::snapshot_uploads(&gpu);
+    assert_eq!(report::delta_uploads(&before, &after).buffer_bytes, 42);
+    assert_eq!(after.buffer_bytes, 41);
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn profile_keeps_uploads_from_logical_close()
+{
+    use velum::profiling as p;
+    let gpu = noop_context();
+    p::enable(&gpu).unwrap();
+    report::record_buffer_write(&gpu, 64);
+    let frame = offscreen(&gpu);
+    let id = frame.profiling_context().unwrap().frame().unwrap();
+    let stats = frame.finish().statistics;
+    report::record_buffer_write(&gpu, 16);
+    #[cfg(feature = "profiling-cpu")]
+    p::complete_profiled_frame_cpu(&gpu, id).unwrap();
+    let profile = p::pop_completed_frame(&gpu).unwrap().unwrap();
+    assert_eq!(profile.frame, id);
+    assert_eq!(profile.uploads, stats.uploads);
+    assert_eq!(profile.uploads.buffer_bytes, 64);
+    assert_eq!(offscreen(&gpu).finish().statistics.uploads.buffer_bytes, 16);
+}
+
 fn pixel(gpu: &context::Context, texture: &wgpu::Texture) -> [u8; 4]
 {
     let device = gpu.device();
@@ -779,7 +927,7 @@ fn frame_leases_and_contexts(gpu: &context::Context)
     let report = frame.finish();
     assert_eq!(
         (report.statistics.render.draw_calls, report.statistics.render.drawn_instances, report.statistics.uploads.total_bytes()),
-        (2, 2, 32)
+        (2, 2, 48) // 16 uniform bytes before frame creation, then two 16-byte instances.
     );
     let actual = pixel(gpu, &output);
     assert!(actual[0].abs_diff(64) <= 1 && actual[1].abs_diff(128) <= 1);

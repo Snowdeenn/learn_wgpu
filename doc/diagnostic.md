@@ -32,15 +32,27 @@ doivent tolérer d'être rappelées la frame suivante.
 
 ## Compteurs disponibles
 
-Le début d'une frame remet les compteurs du thread à zéro. Avec un encodeur brut,
-`backend::report::begin()` démarre cette comptabilisation. Pendant ou après une
-frame, `report::snapshot().statistics` retourne les compteurs de rendu et les
-uploads classés par usage.
+Le début d’une frame réinitialise les commandes du thread. Les uploads de tous
+les threads s’accumulent depuis la création du contexte, y compris hors rendu.
+Les clones partagent les compteurs. Chaque clôture (soumission ou abandon, fenêtre
+ou offscreen) publie le delta depuis la clôture précédente dans
+`report::snapshot().statistics.uploads` et dans `FrameProfile::uploads` si activé.
+Les frames qui se chevauchent partagent la période du contexte. La première à
+clôturer reçoit toute l’activité depuis la clôture précédente. Un encodeur
+supplémentaire ne clôture aucune période. Avec un encodeur brut, appeler
+`report::begin()` puis `report::submitted(&context)` ou `report::abandoned(&context)`.
+
+Pour observer les transferts indépendamment des clôtures, utiliser deux relevés
+du même contexte. Les compteurs et leur différence sont calculés modulo 2⁶⁴.
+Chaque relevé voit toutes les composantes d’une opération ou aucune.
 
 ```rust
-renderer.execute(&mut frame, &mut data)?;
-let stats = velum::backend::report::snapshot().statistics;
-println!("{} draws, {} octets", stats.render.draw_calls, stats.uploads.total_bytes());
+use velum::backend::report;
+let before = report::snapshot_uploads(&context);
+// Mise à jour des ressources...
+let after = report::snapshot_uploads(&context);
+let uploads = report::delta_uploads(&before, &after);
+println!("{} octets", uploads.total_bytes());
 ```
 
 Les intégrations wgpu peuvent déclarer leurs opérations avec `report::record_external`

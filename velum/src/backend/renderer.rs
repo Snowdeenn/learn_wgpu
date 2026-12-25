@@ -309,10 +309,7 @@ impl Renderer
 
         super::report::begin();
 
-        let cleanup = FrameCleanup::new(
-            #[cfg(feature = "profiling")]
-            &self.context,
-        );
+        let cleanup = FrameCleanup::new(&self.context);
 
         Ok(Some(Frame
                 {
@@ -334,14 +331,15 @@ impl Renderer
 /// Runs after the frame's encoder is discarded or submitted.
 struct FrameCleanup
 {
-    #[cfg(feature = "profiling")]
+    report_id: Option<u64>,
+    uploads: Option<crate::profiling::UploadStatistics>,
     context: Context,
     #[cfg(feature = "profiling")]
     profiling: Option<FrameProfiling>,
 }
 impl FrameCleanup
 {
-    fn new(#[cfg(feature = "profiling")] context: &Context) -> Self
+    fn new(context: &Context) -> Self
     {
         #[cfg(feature = "profiling")]
         let profiling = begin_profiled_frame(context).unwrap_or_else(|error|
@@ -352,18 +350,27 @@ impl FrameCleanup
 
         Self
         {
-            #[cfg(feature = "profiling")]
+            report_id: Some(super::report::current_id()),
+            uploads: None,
             context: context.clone(),
             #[cfg(feature = "profiling")]
             profiling,
         }
     }
-    #[cfg(feature = "profiling")]
-    fn close_profiling(&mut self, outcome: super::report::FrameOutcome)
+    fn capture_uploads(&mut self) -> crate::profiling::UploadStatistics
     {
+        *self.uploads.get_or_insert_with(|| super::report::collect_uploads(&self.context))
+    }
+
+    fn close(&mut self, outcome: super::report::FrameOutcome)
+    {
+        let Some(id) = self.report_id.take() else { return };
+        let uploads = self.capture_uploads();
+        super::report::publish(id, outcome, uploads);
+        #[cfg(feature = "profiling")]
         if let Some(profiling) = self.profiling.take()
         {
-            if let Err(error) = end_profiled_frame(&self.context, profiling, outcome)
+            if let Err(error) = end_profiled_frame(&self.context, profiling, outcome, uploads)
             {
                 super::report::diagnostic("profiling", format!("Frame profiling could not end: {error:?}"));
             }
@@ -383,9 +390,7 @@ impl Drop for FrameCleanup
 {
     fn drop(&mut self)
     {
-        super::report::abandon_if_recording();
-        #[cfg(feature = "profiling")]
-        self.close_profiling(super::report::FrameOutcome::Abandoned);
+        self.close(super::report::FrameOutcome::Abandoned);
         super::text::reset_frame();
         //super::discard();
     }
@@ -405,10 +410,7 @@ impl OffscreenFrame
     pub fn new(context: &Context, view: wgpu::TextureView,) -> Result<Self, super::RenderError>
     {
         super::report::begin();
-        let cleanup = FrameCleanup::new(
-            #[cfg(feature = "profiling")]
-            context,
-        );
+        let cleanup = FrameCleanup::new(context);
 
         Ok(Self
             {
@@ -441,9 +443,7 @@ impl OffscreenFrame
         let _context = crate::profiling::enter_optional_context(self.profiling_context());
         submit(self.encoder.finish());
         super::text::submitted();
-        super::report::submitted();
-        #[cfg(feature = "profiling")]
-        self._cleanup.close_profiling(super::report::FrameOutcome::Submitted);
+        self._cleanup.close(super::report::FrameOutcome::Submitted);
         super::report::snapshot()
     }
     #[cfg(feature = "profiling")]
@@ -537,6 +537,7 @@ impl<'a> Frame<'a>
 
         let commands   = self.encoder.finish();
         let submission = submit(commands);
+        self._cleanup.capture_uploads();
 
         let gpu_wait = measure_gpu_wait
             .then(||
@@ -558,7 +559,6 @@ impl<'a> Frame<'a>
             .and_then(Result::ok);
 
         super::text::submitted();
-        super::report::submitted();
 
         self.window.pre_present_notify();
 
@@ -566,9 +566,8 @@ impl<'a> Frame<'a>
             let _scope = crate::profile_scope!("surface.present");
             self.context.queue().present(self.texture_surface);
         }
-        #[cfg(feature = "profiling")]
-        self._cleanup.close_profiling(super::report::FrameOutcome::Submitted);
 
+        self._cleanup.close(super::report::FrameOutcome::Submitted);
         gpu_wait
     }
     #[cfg(feature = "profiling")]

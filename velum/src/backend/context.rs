@@ -11,7 +11,6 @@
 
 use std::sync::Arc;
 
-#[cfg(feature = "profiling")]
 use std::sync::Mutex;
 
 #[cfg(feature = "profiling")]
@@ -30,6 +29,7 @@ pub struct ContextInner
 {
     #[cfg(feature = "profiling-gpu")]
     pub(crate) gpu: crate::profiling::gpu::GpuProfilingState,
+    pub(crate) uploads: Mutex<super::report::UploadPeriod>,
     pub device:     wgpu::Device,
     pub queue:      wgpu::Queue,
     #[cfg(feature = "profiling")]
@@ -109,6 +109,7 @@ impl Context
                     gpu: crate::profiling::gpu::state(&device, &queue),
                     device,
                     queue,
+                    uploads: Mutex::default(),
                     #[cfg(feature = "profiling")]
                     profiling: Mutex::new(create_context_profiling(64)),
                 }),

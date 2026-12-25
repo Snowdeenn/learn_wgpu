@@ -14,6 +14,7 @@ pub(crate) fn end_profiled_frame(
     context: &Context,
     profiling: FrameProfiling,
     outcome: FrameOutcome,
+    uploads: crate::profiling::UploadStatistics,
 ) -> Result<(), FrameProfilingError>
 {
     publish_current();
@@ -28,7 +29,7 @@ pub(crate) fn end_profiled_frame(
     }
 
     let frame = profiling.frame_id().ok_or(FrameProfilingError::MissingFrameId)?;
-    end_frame_with_outcome(session, frame, outcome)?;
+    end_frame_with_outcome(session, frame, outcome, uploads)?;
     // Keep published measurements in the inbox until their caller explicitly collects them.
     // Even without CPU producers, GPU tickets can keep the frame open.
     if cpu_collection_status(session, frame)? == CollectionStatus::Disabled

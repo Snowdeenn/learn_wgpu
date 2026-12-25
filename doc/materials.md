@@ -213,9 +213,9 @@ l'encodeur puis libère les allocations temporaires, le cache d'instances et le 
 Une seule image peut être en préparation sur le thread de rendu.
 
 Avec un encodeur brut, commencer par `report::begin`, puis après soumission
-appeler `backend::submitted`, `text::submitted` et `report::submitted`. Sur abandon,
+appeler `backend::submitted`, `text::submitted` et `report::submitted(&context)`. Sur abandon,
 détruire d'abord tous les encodeurs et command buffers, puis appeler
-`backend::discard`, `text::discard`, `report::abandoned`. Ne jamais soumettre ensuite
+`backend::discard`, `text::discard`, `report::abandoned(&context)`. Ne jamais soumettre ensuite
 les anciennes commandes. Le cache historique d'instances reste géré par le
 cycle `Frame` pour les consommateurs de l'ancienne API.
 
@@ -232,7 +232,7 @@ Le client conserve le suivi, la secousse, le zoom et les entrées.
 | Draws, batches, instances | Formes, sprites, objets de rendu et fullscreen intégrés. |
 | Dispatchs | `pipeline::dispatch`. |
 | Uploads | Écritures non vides de buffers, écritures de textures par couche et uploads d'instances. Les octets déclarés sans catégorie sont séparés. |
-| Allocations | Nouvelles allocations utilisées par les uploads d'instances réussis pendant la frame. |
+| Allocations | Nouvelles allocations utilisées par les uploads d'instances réussis pendant la période du contexte. |
 | Buffers | Allocations actives, octets logiques et capacité des pages de l’allocateur explicitement interrogé. |
 | Texte | Invocations Glyphon réussies ; ses draws et uploads internes restent opaques. |
 | Diagnostics | Préparations, erreurs de dessins, de passes et d'effets instrumentées. |
@@ -251,7 +251,7 @@ d'une image abandonnée restent comptées ; `FrameOutcome` distingue cet abandon
 Les opérations personnalisées contribuent avec `report::record_external` ou,
 pour déclarer des transferts classés, `report::record_buffer_write`,
 `report::record_texture_write` et `report::record_instance_upload`.
-Déclarer uniquement les opérations effectuées hors des helpers Velum.
+Ces fonctions prennent désormais `&Context` en premier argument. Déclarer uniquement les opérations effectuées hors des helpers Velum.
 Ces compteurs sont actifs dans toutes les configurations de features.
 
 Les constructeurs GPU utilisent un `&Context` explicite. Les pipelines et bindings

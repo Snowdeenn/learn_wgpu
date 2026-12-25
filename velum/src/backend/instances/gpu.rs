@@ -332,8 +332,7 @@ pub fn upload<T: bytemuck::Pod + Send + Sync>(
     let bytes = buffer::write_bytes(&owner, 0, bytemuck::cast_slice(values))
         .map_err(|e| RenderError::new("instances", e.to_string()))?;
 
-    crate::backend::report::record_allocation();
-    crate::backend::report::record_instance_upload(u64::from(count), bytes);
+    crate::backend::report::record_allocated_instances(owner.context(), u64::from(count), bytes);
 
     Ok(stream)
 }

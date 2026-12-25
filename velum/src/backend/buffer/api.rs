@@ -67,7 +67,7 @@ pub fn try_write<T: bytemuck::Pod, K: BufferKind>(
 ) -> Result<(), WriteError>
 {
     let bytes = write_bytes(buffer, offset, bytemuck::cast_slice(values))?;
-    crate::backend::report::record_buffer_write(bytes);
+    crate::backend::report::record_buffer_write(buffer.context(), bytes);
     Ok(())
 }
 

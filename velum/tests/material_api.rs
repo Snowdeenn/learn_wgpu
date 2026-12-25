@@ -114,9 +114,11 @@ fn cpu_tessellation_appends_nine_patch_with_the_velum_vertex_format()
 fn report_has_explicit_scope_and_frame_outcomes()
 {
     use velum::backend::report::{self, ExternalCounters, FrameOutcome};
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let gpu = velum::backend::context::from_raw(device, queue);
     report::begin();
     let frame_id = report::snapshot().frame_id;
-    report::record_external(ExternalCounters
+    report::record_external(&gpu, ExternalCounters
         {
             draw_calls:     3,
             instances:      7,
@@ -124,11 +126,11 @@ fn report_has_explicit_scope_and_frame_outcomes()
             render_passes:  2,
             ..Default::default()
         });
-    report::record_buffer_write(16);
-    report::record_texture_write(64);
-    report::record_instance_upload(2, 32);
+    report::record_buffer_write(&gpu, 16);
+    report::record_texture_write(&gpu, 64);
+    report::record_instance_upload(&gpu, 2, 32);
     report::diagnostic("custom operation", "missing application resource");
-    report::abandoned();
+    report::abandoned(&gpu);
     let r = report::snapshot();
     let stats = r.statistics;
     assert_eq!(

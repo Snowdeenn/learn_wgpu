@@ -303,9 +303,22 @@ pub fn setup_3d_scene(
         ],
     };
 
-    data.insert(cube_binding_set.clone());
+    let texture = backend::texture::load(context, "assets/textures/image2.webp").unwrap();
+    let view    = backend::texture::view(&texture, &wgpu::TextureViewDescriptor::default());
+    let sampler = backend::sampler::filtering(context, "Cube Texture Sampler").unwrap();
+    let cube_texture_bindings = velum::binding_set! {
+        context: context,
+        group: 1,
+        entries: [
+            0 => backend::BindingResource::Texture(view),
+            1 => backend::BindingResource::Sampler(sampler.as_raw().clone())
+        ],
+    };
 
-    let material = backend::material::create(pipeline_ctx, vec![cube_binding_set]).unwrap();
+    data.insert(cube_binding_set.clone());
+    data.insert(cube_texture_bindings.clone());
+
+    let material = backend::material::create(pipeline_ctx, vec![cube_binding_set, cube_texture_bindings]).unwrap();
 
     let cube_objet = velum::backend::RenderObject
     {
