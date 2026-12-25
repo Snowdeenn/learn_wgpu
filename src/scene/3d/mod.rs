@@ -56,15 +56,17 @@ impl AppScene for Scene3D
         buffer::write(&scene_data.cam_uniform, 0, &[scene_data.cam.build_view_proj()]);
         scene_data.cube_angle += dt * 0.5;
         let mut data = Vec::new();
-        let rota     = math::Mat4::rotation_y(scene_data.cube_angle);
         let mut translation: Mat4;
 
-        for i in 0..100_u32
+        for i in 0..10_u32
         {
-            scene_data.cube_pos = Vec3::new(i as f32, 0.0, i as f32);
-            translation = math::Mat4::translation(scene_data.cube_pos.x, scene_data.cube_pos.y, scene_data.cube_pos.z);
-            translation = translation.multiply(rota);
-            data.push(translation);
+            for j in 0..10_u32
+            {
+                scene_data.cube_pos = Vec3::new(i as f32, 0.0, j as f32);
+                translation =
+                    math::Mat4::translation(scene_data.cube_pos.x, scene_data.cube_pos.y, scene_data.cube_pos.z);
+                data.push(translation);
+            }
         }
 
         buffer::write(&scene_data.cube_transforms, 0, &data);

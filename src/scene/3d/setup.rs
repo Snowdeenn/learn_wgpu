@@ -13,28 +13,28 @@ const CUBE_VERTICES: [Vertex3D; 24] = [
     // Avant (+Z)
     Vertex3D
 {
-    pos:    [-0.5, -0.5, 0.5],
+    pos:    [-0.5, 0., 0.5],
     normal: [0.0, 0.0, 1.0],
     uv:     [0.0, 1.0],
     color:  [0.1, 0.1, 1.0, 1.0],
 },
     Vertex3D
 {
-    pos:    [0.5, -0.5, 0.5],
+    pos:    [0.5, 0., 0.5],
     normal: [0.0, 0.0, 1.0],
     uv:     [1.0, 1.0],
     color:  [1.0, 0.1, 1.0, 1.0],
 },
     Vertex3D
 {
-    pos:    [0.5, 0.5, 0.5],
+    pos:    [0.5, 0., 0.5],
     normal: [0.0, 0.0, 1.0],
     uv:     [1.0, 0.0],
     color:  [1.0, 1.0, 1.0, 1.0],
 },
     Vertex3D
 {
-    pos:    [-0.5, 0.5, 0.5],
+    pos:    [-0.5, 0., 0.5],
     normal: [0.0, 0.0, 1.0],
     uv:     [0.0, 0.0],
     color:  [0.1, 1.0, 1.0, 1.0],
@@ -42,28 +42,28 @@ const CUBE_VERTICES: [Vertex3D; 24] = [
     // Arrière (-Z)
     Vertex3D
 {
-    pos:    [0.5, -0.5, -0.5],
+    pos:    [0.5, 0., -0.5],
     normal: [0.0, 0.0, -1.0],
     uv:     [0.0, 1.0],
     color:  [1.0, 0.1, 0.1, 1.0],
 },
     Vertex3D
 {
-    pos:    [-0.5, -0.5, -0.5],
+    pos:    [-0.5, 0., -0.5],
     normal: [0.0, 0.0, -1.0],
     uv:     [1.0, 1.0],
     color:  [0.1, 0.1, 0.1, 1.0],
 },
     Vertex3D
 {
-    pos:    [-0.5, 0.5, -0.5],
+    pos:    [-0.5, 0., -0.5],
     normal: [0.0, 0.0, -1.0],
     uv:     [1.0, 0.0],
     color:  [0.1, 1.0, 0.1, 1.0],
 },
     Vertex3D
 {
-    pos:    [0.5, 0.5, -0.5],
+    pos:    [0.5, 0., -0.5],
     normal: [0.0, 0.0, -1.0],
     uv:     [0.0, 0.0],
     color:  [1.0, 1.0, 0.1, 1.0],
@@ -71,28 +71,28 @@ const CUBE_VERTICES: [Vertex3D; 24] = [
     // Droite (+X)
     Vertex3D
 {
-    pos:    [0.5, -0.5, 0.5],
+    pos:    [0.5, 0., 0.5],
     normal: [1.0, 0.0, 0.0],
     uv:     [0.0, 1.0],
     color:  [1.0, 0.1, 1.0, 1.0],
 },
     Vertex3D
 {
-    pos:    [0.5, -0.5, -0.5],
+    pos:    [0.5, 0., -0.5],
     normal: [1.0, 0.0, 0.0],
     uv:     [1.0, 1.0],
     color:  [1.0, 0.1, 0.1, 1.0],
 },
     Vertex3D
 {
-    pos:    [0.5, 0.5, -0.5],
+    pos:    [0.5, 0., -0.5],
     normal: [1.0, 0.0, 0.0],
     uv:     [1.0, 0.0],
     color:  [1.0, 1.0, 0.1, 1.0],
 },
     Vertex3D
 {
-    pos:    [0.5, 0.5, 0.5],
+    pos:    [0.5, 0., 0.5],
     normal: [1.0, 0.0, 0.0],
     uv:     [0.0, 0.0],
     color:  [1.0, 1.0, 1.0, 1.0],
@@ -100,28 +100,28 @@ const CUBE_VERTICES: [Vertex3D; 24] = [
     // Gauche (-X)
     Vertex3D
 {
-    pos:    [-0.5, -0.5, -0.5],
+    pos:    [-0.5, 0., -0.5],
     normal: [-1.0, 0.0, 0.0],
     uv:     [0.0, 1.0],
     color:  [0.1, 0.1, 0.1, 1.0],
 },
     Vertex3D
 {
-    pos:    [-0.5, -0.5, 0.5],
+    pos:    [-0.5, 0., 0.5],
     normal: [-1.0, 0.0, 0.0],
     uv:     [1.0, 1.0],
     color:  [0.1, 0.1, 1.0, 1.0],
 },
     Vertex3D
 {
-    pos:    [-0.5, 0.5, 0.5],
+    pos:    [-0.5, 0., 0.5],
     normal: [-1.0, 0.0, 0.0],
     uv:     [1.0, 0.0],
     color:  [0.1, 1.0, 1.0, 1.0],
 },
     Vertex3D
 {
-    pos:    [-0.5, 0.5, -0.5],
+    pos:    [-0.5, 0., -0.5],
     normal: [-1.0, 0.0, 0.0],
     uv:     [0.0, 0.0],
     color:  [0.1, 1.0, 0.1, 1.0],
@@ -129,28 +129,28 @@ const CUBE_VERTICES: [Vertex3D; 24] = [
     // Dessus (+Y)
     Vertex3D
 {
-    pos:    [-0.5, 0.5, 0.5],
+    pos:    [-0.5, 0., 0.5],
     normal: [0.0, 1.0, 0.0],
     uv:     [0.0, 1.0],
     color:  [0.1, 1.0, 1.0, 1.0],
 },
     Vertex3D
 {
-    pos:    [0.5, 0.5, 0.5],
+    pos:    [0.5, 0., 0.5],
     normal: [0.0, 1.0, 0.0],
     uv:     [1.0, 1.0],
     color:  [1.0, 1.0, 1.0, 1.0],
 },
     Vertex3D
 {
-    pos:    [0.5, 0.5, -0.5],
+    pos:    [0.5, 0., -0.5],
     normal: [0.0, 1.0, 0.0],
     uv:     [1.0, 0.0],
     color:  [1.0, 1.0, 0.1, 1.0],
 },
     Vertex3D
 {
-    pos:    [-0.5, 0.5, -0.5],
+    pos:    [-0.5, 0., -0.5],
     normal: [0.0, 1.0, 0.0],
     uv:     [0.0, 0.0],
     color:  [0.1, 1.0, 0.1, 1.0],
@@ -158,28 +158,28 @@ const CUBE_VERTICES: [Vertex3D; 24] = [
     // Dessous (-Y)
     Vertex3D
 {
-    pos:    [-0.5, -0.5, -0.5],
+    pos:    [-0.5, 0., -0.5],
     normal: [0.0, -1.0, 0.0],
     uv:     [0.0, 1.0],
     color:  [0.1, 0.1, 0.1, 1.0],
 },
     Vertex3D
 {
-    pos:    [0.5, -0.5, -0.5],
+    pos:    [0.5, 0., -0.5],
     normal: [0.0, -1.0, 0.0],
     uv:     [1.0, 1.0],
     color:  [1.0, 0.1, 0.1, 1.0],
 },
     Vertex3D
 {
-    pos:    [0.5, -0.5, 0.5],
+    pos:    [0.5, 0., 0.5],
     normal: [0.0, -1.0, 0.0],
     uv:     [1.0, 0.0],
     color:  [1.0, 0.1, 1.0, 1.0],
 },
     Vertex3D
 {
-    pos:    [-0.5, -0.5, 0.5],
+    pos:    [-0.5, 0., 0.5],
     normal: [0.0, -1.0, 0.0],
     uv:     [0.0, 0.0],
     color:  [0.1, 0.1, 1.0, 1.0],
@@ -303,22 +303,22 @@ pub fn setup_3d_scene(
         ],
     };
 
-    let texture = backend::texture::load(context, "assets/textures/image2.webp").unwrap();
+    let texture = backend::texture::load(context, "assets/textures/thats-funny.webp").unwrap();
     let view    = backend::texture::view(&texture, &wgpu::TextureViewDescriptor::default());
     let sampler = backend::sampler::filtering(context, "Cube Texture Sampler").unwrap();
-    let cube_texture_bindings = velum::binding_set! {
-        context: context,
-        group: 1,
-        entries: [
-            0 => backend::BindingResource::Texture(view),
-            1 => backend::BindingResource::Sampler(sampler.as_raw().clone())
-        ],
-    };
+    // let cube_texture_bindings = velum::binding_set! {
+    //     context: context,
+    //     group: 1,
+    //     entries: [
+    //         0 => backend::BindingResource::Texture(view),
+    //         1 => backend::BindingResource::Sampler(sampler.as_raw().clone())
+    //     ],
+    // };
 
     data.insert(cube_binding_set.clone());
-    data.insert(cube_texture_bindings.clone());
-
-    let material = backend::material::create(pipeline_ctx, vec![cube_binding_set, cube_texture_bindings]).unwrap();
+    //     data.insert(cube_texture_bindings.clone());
+    //
+    let material = backend::material::create(pipeline_ctx, vec![cube_binding_set, /*cube_texture_bindings*/]).unwrap();
 
     let cube_objet = velum::backend::RenderObject
     {
