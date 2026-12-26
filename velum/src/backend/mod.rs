@@ -40,6 +40,7 @@ mod material_macros;
 pub mod object;
 pub mod phase;
 mod render;
+mod  graph;
 pub mod shader;
 pub mod sort;
 pub mod sprite;

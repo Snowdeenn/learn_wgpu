@@ -4,7 +4,7 @@
 // See the LICENSE file for details.
 
 use super::{allocation::Allocation, AllocError, Buffer, BufferArena, BufferKind, BufferMemoryStats};
-use crate::{backend::context::Context, profile_scope};
+use crate::{backend::{BufferRegion, buffer::BufferDescriptor, context::Context}, profile_scope};
 use new_collection::Id;
 use std::sync::{Arc, RwLock};
 
@@ -72,6 +72,29 @@ impl BufferAllocator
                         id,
                         allocator: self.inner.clone()
                     })))
+    }
+    pub(crate) fn allocate_region(&self, desc: &BufferDescriptor) -> Result<BufferRegion, AllocError>
+    {
+        let _scope  = profile_scope!("buffer.allocate_region");
+        let context = &self.inner.context;
+        let arena   = &mut self.inner.arena.write().unwrap();
+        let id      = arena.allocate(context.device(), desc.size, desc.usage)?;
+        let alloc   = &arena.allocations[id];
+        let buffer  = arena.pages[alloc.page].buffer.clone();
+        let bytes   = alloc.offset..alloc.offset + alloc.size;
+        let alloc_lease = Arc::new(AllocationLease
+            {
+                id,
+                allocator: self.inner.clone()
+            });
+
+        Ok(BufferRegion
+            {
+                buffer,
+                bytes,
+                _allocation: Some(alloc_lease),
+                context:     self.context().clone(),
+            })
     }
 
     pub fn memory_stats(&self) -> BufferMemoryStats

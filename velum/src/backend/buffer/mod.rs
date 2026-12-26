@@ -38,6 +38,7 @@ mod api;
 mod region;
 mod stats;
 mod write;
+mod descriptor;
 
 pub use allocation::AllocError;
 pub use allocator::BufferAllocator;
@@ -51,3 +52,4 @@ pub use api::*;
 pub use region::BufferRegion;
 pub use stats::BufferMemoryStats;
 pub use write::WriteError;
+pub use descriptor::BufferDescriptor;
