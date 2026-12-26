@@ -563,7 +563,6 @@ fn failed_render_keeps_closed_scopes_and_a_recoverable_abandoned_frame() {
         pass::PassTarget::Surface,
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         FailOperation {},
-        true,
     ));
     {
         let mut frame = OffscreenFrame::new(&gpu, profiling_test_view(&gpu)).unwrap();

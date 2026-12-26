@@ -63,7 +63,7 @@ impl ApplicationHandler for App
                         g: 0.3,
                         b: 0.6,
                         a: 1.0
-                    }), Clear, true));
+                    }), Clear,));
         let id = self
             .velum
             .add_scene(Scene

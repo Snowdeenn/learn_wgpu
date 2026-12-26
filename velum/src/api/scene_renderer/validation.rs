@@ -182,13 +182,19 @@ impl SceneRenderer
             for pass_id in entry.effect.passes().ids()
             {
                 if let Some(PassContext::Render {
-                    target: crate::backend::target::PassTarget::Offscreen(output),
+                    attachement,
                     ..
                 }) = entry.effect.passes().get(*pass_id)
                 {
-                    if resolved
-                        .iter()
-                        .any(|(_, input)| input.same_target(output))
+                    if attachement.colors.iter().flatten().any(|color|
+                    {
+                        match &color.target
+                        {
+                            crate::backend::target::PassTarget::Offscreen(output) =>
+                                resolved.iter().any(|(_, input)| input.same_target(output)),
+                            crate::backend::target::PassTarget::Surface => false,
+                        }
+                    })
                     {
                         return Err(ScheduleError(
                                 "Effect writes to one of its input targets".into(),

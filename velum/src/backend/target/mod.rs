@@ -151,9 +151,9 @@ impl TargetSize
 }
 
 #[derive(Clone)]
-pub enum PassTarget
+pub enum PassTarget<T = RenderTarget>
 {
-    Offscreen(RenderTarget),
+    Offscreen(T),
     Surface,
 }
 

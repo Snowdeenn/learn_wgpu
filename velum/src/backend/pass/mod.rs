@@ -10,19 +10,23 @@
 //! Exécuter une liste une seule fois par chemin de rendu ; la soumission appartient
 //! à la frame ou à l’hôte qui possède l’encodeur.
 
+pub use attachement::{ColorAttachement, DepthAttachement, RenderAttachement};
 use crate::{api::scene::RenderDataError, backend::FrameRetention};
 use crate::backend::RenderError;
 use crate::effects::EffectError;
 mod builder;
 mod list;
 mod macros;
+pub(crate) mod attachement;
+pub mod execution;
 pub mod operation;
 #[cfg(test)]
 mod tests;
 
 pub use crate::backend::target::PassTarget;
 pub use builder::*;
-pub use list::{PassList, execute, execute_one};
+pub use execution::execute_one;
+pub use list::{PassList, execute};
 #[allow(
     unused_imports,
     reason = "Reexport de l'API du moteur, non utilise par la scene actuelle."
@@ -38,12 +42,13 @@ pub struct RenderPass<'a>
     pub(crate) raw:       wgpu::RenderPass<'a>,
     #[cfg(feature="profiling-metrics")]
     pub(crate) metric_context: Option<crate::profiling::ProfilingContext>,
-    pub(crate) retention: &'a mut FrameRetention,
+    pub(crate) retention:      &'a mut FrameRetention,
 }
 
 impl<'a> RenderPass<'a>
 {
     /// Accounts direct commands here so objects and effects share the same producer.
+
     pub fn draw(&mut self, vertices: std::ops::Range<u32>, instances: std::ops::Range<u32>)
     {
         let count = instances.len() as u64;
@@ -102,7 +107,7 @@ pub struct ComputePass<'a>
     pub(crate) raw:       wgpu::ComputePass<'a>,
     #[cfg(feature="profiling-metrics")]
     pub(crate) metric_context: Option<crate::profiling::ProfilingContext>,
-    pub(crate) retention: &'a mut FrameRetention,
+    pub(crate) retention:      &'a mut FrameRetention,
 }
 
 impl ComputePass<'_>
@@ -140,17 +145,14 @@ impl<'a> DerefMut for ComputePass<'a>
     }
 }
 
-pub enum PassContext
+pub enum PassContext<T = RenderTarget>
 {
     Render
     {
-        label:     Option<&'static str>,
-        target:    PassTarget,
-        load:      wgpu::LoadOp<wgpu::Color>,
-        store:     wgpu::StoreOp,
-        depth:     Option<RenderTarget>,
-        operation: Box<dyn RenderOperation>,
-        active:    bool,
+        label:       Option<&'static str>,
+        attachement: RenderAttachement<T>,
+        operation:   Box<dyn RenderOperation>,
+
     },
     #[allow(
         dead_code,
@@ -160,7 +162,7 @@ pub enum PassContext
     {
         label:     Option<&'static str>,
         operation: Box<dyn ComputeOperation>,
-        active:    bool,
+
     },
 }
 
@@ -169,18 +171,23 @@ pub fn render(
     target: impl Into<PassTarget>,
     load: wgpu::LoadOp<wgpu::Color>,
     operation: impl RenderOperation + 'static,
-    active: bool,
+
 ) -> PassContext
 {
     PassContext::Render
     {
         label,
-        target: target.into(),
-        load,
-        store:     wgpu::StoreOp::Store,
-        depth:     None,
+        attachement: RenderAttachement
+        {
+            colors: vec![Some(ColorAttachement
+            {
+                target: target.into(),
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+            })],
+            depth: None,
+        },
         operation: Box::new(operation),
-        active,
+
     }
 }
 
@@ -188,13 +195,13 @@ pub fn render(
     dead_code,
     reason = "API du moteur conservee pour les autres scenes et modules."
 )]
-pub fn compute(label: Option<&'static str>, operation: impl ComputeOperation + 'static, active: bool,) -> PassContext
+pub fn compute(label: Option<&'static str>, operation: impl ComputeOperation + 'static,) -> PassContext
 {
     PassContext::Compute
     {
         label,
         operation: Box::new(operation),
-        active,
+
     }
 }
 
@@ -289,9 +296,17 @@ impl PassContext
 {
     pub fn with_depth(mut self, target: impl Into<RenderTarget>) -> Self
     {
-        if let Self::Render { depth, .. } = &mut self
+        if let Self::Render { attachement, .. } = &mut self
         {
-            *depth = Some(target.into());
+            attachement.depth = Some(DepthAttachement
+                {
+                    target: target.into(),
+                    ops: wgpu::Operations
+                    {
+                        load:  wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    },
+                });
         }
         self
     }

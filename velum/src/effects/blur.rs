@@ -316,7 +316,6 @@ impl BlurEffect
                     source:    blur_binding_a.clone(),
                     direction: horizontal_group.clone(),
                 },
-                true,
             ));
         passes.insert(pass::render(
                 Some("Blur vertical"),
@@ -328,7 +327,6 @@ impl BlurEffect
                     source:    blur_binding_b.clone(),
                     direction: vertical_group.clone(),
                 },
-                true,
             ));
 
         Self

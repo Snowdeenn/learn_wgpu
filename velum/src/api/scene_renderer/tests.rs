@@ -25,8 +25,8 @@ impl TestEffect
     fn new() -> Self
     {
         let mut passes = PassList::new();
-        passes.insert(pass::compute(Some("Effect compute 1"), Noop, true));
-        passes.insert(pass::compute(Some("Effect compute 2"), Noop, true));
+        passes.insert(pass::compute(Some("Effect compute 1"), Noop,));
+        passes.insert(pass::compute(Some("Effect compute 2"), Noop,));
         let (device, queue) = wgpu::Device::noop(&Default::default());
         let context         = crate::backend::context::from_raw(device, queue);
         Self
@@ -88,7 +88,7 @@ impl RenderEffect for TestEffect
 fn blocks_move_as_a_unit_and_cannot_be_duplicated()
 {
     let mut renderer = SceneRenderer::new();
-    let local        = renderer.add_pass(pass::compute(Some("Local compute"), Noop, true));
+    let local        = renderer.add_pass(pass::compute(Some("Local compute"), Noop,));
     let effect       = renderer.add_effect(TestEffect::new());
     let anchor       = renderer.append_effect(effect).unwrap();
     assert!(renderer.append_effect(effect).is_err());
@@ -149,6 +149,7 @@ fn changing_internal_passes_is_detected()
         .effect_mut::<TestEffect>(id)
         .unwrap()
         .passes
-        .insert(pass::compute(Some("Additional compute"), Noop, true));
+        .insert(pass::compute(Some("Additional compute"), Noop,));
     assert!(renderer.validate().is_err());
 }
+use crate::backend::pass::PassList;

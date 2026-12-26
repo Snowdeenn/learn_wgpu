@@ -77,7 +77,6 @@ pub fn build_scene(gpu: &context::Context, format: wgpu::TextureFormat) -> Resul
                 pipeline: resources.pipeline.clone(),
                 bindings: resources.bindings.clone(),
             },
-            true,
         ));
     let mut data = RenderData::new();
     data.insert(resources);

@@ -95,7 +95,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             {
                 phase: world
             },
-            true,
         ));
     let blur      = BlurEffect::new(gpu, format, [320, 180]);
     let presenter = CompositeEffect::new(blur.output(), format);
@@ -116,7 +115,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
                 batch: text_batch.clone(),
             }),
         ]),
-            true,
         ));
     let mut presenter = presenter;
     let label = text::create(&text_system, text::TextDescription

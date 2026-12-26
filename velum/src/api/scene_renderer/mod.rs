@@ -18,7 +18,7 @@ mod validation;
 
 use super::scene::RenderData;
 use crate::{backend::{
-    encoder::CommandEncoder, pass::{self, PassContext, PassError, PassList}, renderer::Frame,
+    encoder::CommandEncoder, pass::{self, PassContext, PassError}, renderer::Frame,
 }, profile_scope};
 use crate::effects::RenderEffect;
 pub use connections::EffectSource;
@@ -39,7 +39,9 @@ pub type EffectId = Id<EffectEntry>;
 /// Ne possède pas le cycle de soumission de la frame.
 pub struct SceneRenderer
 {
-    passes:   PassList,
+    graph: Option<crate::backend::graph::CompiledGraph>,
+    passes:   Arena<PassContext>,
+    disabled_passes: Vec<PassId>,
     effects:  Arena<EffectEntry>,
     schedule: Vec<ScheduledPass>,
 }
@@ -58,10 +60,18 @@ impl SceneRenderer
     {
         Self
         {
-            passes:   PassList::new(),
+            graph: None,
+            passes:   Arena::new(),
+            disabled_passes: Vec::new(),
             effects:  Arena::new(),
             schedule: Vec::new(),
         }
+    }
+
+    /// Start the scene with a compiled graph. Any subsequently scheduled passes run after it.
+    pub fn from_graph(graph: crate::backend::graph::CompiledGraph) -> Self
+    {
+        Self { graph: Some(graph), ..Self::new() }
     }
     /// Consulte l’ordre effectif des passes locales et des passes d’effets.
 
@@ -249,11 +259,19 @@ impl SceneRenderer
                 crate::backend::report::diagnostic("effect preparation", error.to_string());
                 PassError::Schedule(error)
             })?;
+        if let Some(graph) = &mut self.graph
+        {
+            graph.execute(encoder, view, data)?;
+        }
         for scheduled in &self.schedule
         {
             let pass = match *scheduled
             {
-                ScheduledPass::Local(id) => self.passes.get_mut(id).unwrap(),
+                ScheduledPass::Local(id) =>
+                {
+                    if self.disabled_passes.contains(&id) { continue; }
+                    self.passes.get_mut(id).unwrap()
+                },
                 ScheduledPass::Effect { effect, pass } =>
                 {
                     let entry = self.effects.get_mut(effect).unwrap();
@@ -282,15 +300,13 @@ impl SceneRenderer
     }
     fn set_pass_active(&mut self, id: PassId, value: bool)
     {
-        if let Some(pass) = self.passes.get_mut(id)
+        if value
         {
-            match pass
-            {
-                PassContext::Render { active, .. } | PassContext::Compute { active, .. } =>
-                {
-                    *active = value
-                }
-            }
+            self.disabled_passes.retain(|disabled| *disabled != id);
+        }
+        else if self.passes.get(id).is_some() && !self.disabled_passes.contains(&id)
+        {
+            self.disabled_passes.push(id);
         }
     }
 }

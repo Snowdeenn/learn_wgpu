@@ -287,7 +287,6 @@ fn render(gpu: &context::Context, texture: &wgpu::Texture, phase: RenderPhase) -
             {
                 phase
             },
-            true,
         ));
     let mut frame = OffscreenFrame::new(gpu, texture.create_view(&Default::default())).unwrap();
     frame.execute(&mut renderer.build(), &mut data).unwrap();
@@ -1422,7 +1421,6 @@ fn compute_storage_texture_and_text_cleanup(gpu: &context::Context)
                 context:  context.clone(),
                 bindings: bindings.clone(),
             },
-            true,
         ));
     let mut data  = RenderData::new();
     let mut frame = OffscreenFrame::new(gpu, texture.create_view(&Default::default())).unwrap();

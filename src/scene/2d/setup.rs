@@ -446,7 +446,6 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
             PassTarget::from(target.clone()),
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             operation,
-            true,
         )
             .with_depth(depth.target()),
     );
@@ -458,14 +457,12 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
             {
                 batch: text_batch.clone()
             },
-            true,
         ));
     renderer.add_pass(pass::render(
             Some("Particles"),
             PassTarget::from(particle_target.clone()),
             wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
             particle_op,
-            true,
         ));
     let mut renderer = renderer.build();
     let blur_id      = renderer.add_effect(blur);
@@ -484,14 +481,12 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
             PassTarget::from(target.clone()),
             wgpu::LoadOp::Load,
             composition_op,
-            true,
         ));
     renderer.add_pass(pass::render(
             Some("Present"),
             PassTarget::Surface,
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             present_operation,
-            true,
         ));
 
     data.insert(depth);

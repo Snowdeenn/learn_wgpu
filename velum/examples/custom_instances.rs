@@ -147,7 +147,6 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
             {
                 phase
             },
-            true,
         ));
     frame.execute(&mut renderer, &mut data)?;
     let statistics = frame.finish().statistics;

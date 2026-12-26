@@ -166,7 +166,6 @@ fn renderer_builder_accepts_backend_passes()
             velum::backend::pass::PassTarget::Surface,
             wgpu::LoadOp::Load,
             CustomOperation,
-            true,
         ));
     let mut renderer = builder.build();
     renderer.deactivate_pass(pass);

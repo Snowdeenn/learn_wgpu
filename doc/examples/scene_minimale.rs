@@ -59,7 +59,6 @@ pub fn build_scene(context: &velum::backend::context::Context, format: wgpu::Tex
                     a: 1.0,
                 }),
             ClearOnly,
-            true,
         ));
     let blur      = BlurEffect::new(context, format, resolution);
     let window_targets = vec![source.clone(), blur.target_a.clone(), blur.target_b.clone()];
@@ -76,7 +75,6 @@ pub fn build_scene(context: &velum::backend::context::Context, format: wgpu::Tex
                 pipeline: presenter.pipeline.clone(),
                 source:   presenter.source.clone(),
             },
-            true,
         ));
     data.insert(source);
     let presenter = data.insert(presenter);

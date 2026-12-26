@@ -1,20 +1,16 @@
 use crate::{
-    backend::pass::{ComputeOperation, RenderOperation},
+    backend::{
+        graph::resources::GraphResourceVersion,
+        pass::{PassContext},
+    },
     collections::Handle,
 };
-use super::resources::GraphResource;
 
 pub struct RenderNode
 {
     pub label:          String,
-    pub write:          Vec<Handle<GraphResource>>,
-    pub read:           Vec<Handle<GraphResource>>,
-    pub operation:      Operation,
+    pub write:          Vec<Handle<GraphResourceVersion>>,
+    pub read:           Vec<Handle<GraphResourceVersion>>,
+    pub pass:           PassContext<Handle<GraphResourceVersion>>,
     pub always_execute: bool,
-}
-
-pub enum Operation
-{
-    Render(Box<dyn RenderOperation>),
-    Compute(Box<dyn ComputeOperation>),
 }

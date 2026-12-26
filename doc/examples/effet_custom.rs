@@ -58,7 +58,6 @@ impl OverlayEffect
                     pipeline: composition.pipeline.clone(),
                     source:   composition.source.clone(),
                 },
-                true,
             ));
         Self
         {

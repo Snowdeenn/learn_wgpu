@@ -346,7 +346,6 @@ pub fn setup_3d_scene(
         PassTarget::Surface,
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         cube_op,
-        true
     )
         .with_depth(depth_target.target());
     let pass_id = sc_renderer.add_pass(pass);

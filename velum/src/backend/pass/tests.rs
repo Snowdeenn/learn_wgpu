@@ -235,7 +235,6 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                     Box::new(RecordOperation { trace, value: 1 }),
                     Box::new(RecordOperation { trace, value: 2 }),
                 ]),
-                true,
             ),
             compute(
                 Some("Compute copy"),
@@ -245,7 +244,6 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                     layout: copy_layout.clone(),
                     trace,
                 },
-                true,
             ),
             render(
                 Some("Readback render"),
@@ -256,14 +254,12 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                     bindings: read_bindings.clone(),
                     trace,
                 },
-                true,
             ),
             render(
                 Some("Final render"),
                 PassTarget::Surface,
                 wgpu::LoadOp::Load,
                 RecordOperation { trace, value: 5 },
-                true,
             ),
         ] {
             passes.insert(pass);
@@ -349,14 +345,12 @@ fn gpu_framebuffer_passes_resize_and_resource_lifecycle() {
                 }),
                 Box::new(RecordOperation { trace, value: 3 }),
             ]),
-            true,
         ),
         render(
             Some("Depth load"),
             PassTarget::Surface,
             wgpu::LoadOp::Load,
             RecordOperation { trace, value: 4 },
-            true,
         ),
     ] {
         failing.insert(pass);
@@ -538,7 +532,6 @@ fn depth_ordering_and_resize(gpu: &context::Context)
             color.clone(),
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
             DrawDepth(pipeline),
-            true,
         )
             .with_depth(depth.target()),
     );
