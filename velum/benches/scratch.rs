@@ -1,5 +1,6 @@
 //! Dependency-free CPU microbenchmarks using the actual module sources.
 #![allow(dead_code, unused_imports)]
+use velum::{profiling,record_metric};
 #[path = "../src/collections/memory/mod.rs"]
 pub mod memory;
 #[path = "../src/collections/scratch/mod.rs"]

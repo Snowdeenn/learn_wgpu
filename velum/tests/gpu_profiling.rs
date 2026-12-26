@@ -145,6 +145,7 @@ fn native_gpu() {
     let mut cfg = config();
     cfg.gpu.queries_per_block = 2;
     cfg.cpu = cfg!(feature = "profiling-cpu");
+    cfg.metrics = cfg!(feature = "profiling-metrics");
     p::configure(&c, cfg).unwrap();
     assert_eq!(
         effective_config(&c).unwrap().level,
@@ -179,12 +180,23 @@ fn native_gpu() {
     let mut cp = e.begin_compute_pass(&Default::default());
     compute_scope(&mut cp, "compute inside", |_| {});
     drop(cp);
+    #[cfg(feature = "profiling-metrics")]
+    let clock = {
+        use p::metrics::*;
+        let clock = register_gauge::<OperationUnit>("test.gpu.boundary", "").unwrap();
+        p::with_session(&c, || gauge::set(clock, operation(7)));
+        clock
+    };
     a.finish();
     b.finish();
     if cfg.cpu {
         p::complete_profiled_frame_cpu(&c, aid).unwrap();
         p::complete_profiled_frame_cpu(&c, bid).unwrap();
     }
+    #[cfg(feature = "profiling-metrics")]
+    p::with_session(&c, || {
+        p::metrics::gauge::set(clock, p::metrics::operation(9))
+    });
     wait(&c);
     assert_eq!(
         frame_status(&c, aid).unwrap(),
@@ -200,6 +212,28 @@ fn native_gpu() {
     wait(&c);
     let ap = p::pop_completed_frame(&c).unwrap().unwrap();
     assert_eq!(ap.frame, aid);
+    #[cfg(feature = "profiling-metrics")]
+    {
+        use p::metrics::*;
+        let captured = ap.metrics.as_ref().unwrap();
+        assert_eq!(captured.gauge(clock).value(), Some(operation(7)));
+        let builtin = builtin::catalog().unwrap();
+        assert_eq!(
+            captured.exact_counter(builtin.compute_passes),
+            Some(operation(2))
+        );
+        assert_eq!(
+            captured.exact_counter(builtin.render_passes),
+            Some(operation(1))
+        );
+        assert!(
+            captured
+                .exact_counter(builtin.query_blocks_created)
+                .unwrap()
+                .value()
+                > 0
+        );
+    }
     if cfg.cpu {
         assert_eq!(ap.cpu.status, p::CollectionStatus::Complete);
         assert!(!ap.cpu.threads.is_empty());

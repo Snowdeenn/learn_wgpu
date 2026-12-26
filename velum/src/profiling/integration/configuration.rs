@@ -54,6 +54,11 @@ pub fn configure(context: &Context, config: ProfilingConfig,) -> Result<(), Prof
         .map_err(|_| ProfilingConfigError::StatePoisoned)?;
 
     apply_configuration(&mut state, config)?;
+    #[cfg(feature="profiling-metrics")]
+    if let Some(session)=state.session.as_mut().filter(|s|s.config().metrics)
+    {
+        session.metrics.owner=Some(std::sync::Arc::downgrade(&context.inner));
+    }
     #[cfg(feature = "profiling-gpu")]
     crate::profiling::gpu::resize_pool(context, config.gpu.max_query_blocks);
     Ok(())

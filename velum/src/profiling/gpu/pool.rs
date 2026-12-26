@@ -109,7 +109,9 @@ pub(super) fn acquire(pool: &Mutex<QueryPool>, device: &wgpu::Device, c: GpuProf
     p.stats.created += 1;
     drop(p);
     drop(retired);
-    Some(create(device, count))
+    let block=create(device,count);
+    crate::velum_operation!(query_blocks_created);
+    Some(block)
 }
 pub(super) fn release(pool: &Mutex<QueryPool>, blocks: Vec<Block>, reusable: bool)
 {

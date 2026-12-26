@@ -7,8 +7,9 @@ const MAX_LOSS_CONTEXTS: usize = 1024;
 
 pub(crate) struct SessionInbox
 {
-    state:       Mutex<InboxState>,
-    max_batches: usize,
+    pub(crate) metrics: crate::profiling::metrics::local::Shared,
+    state:              Mutex<InboxState>,
+    max_batches:        usize,
 }
 
 #[derive(Default)]
@@ -28,7 +29,10 @@ pub(in crate::profiling) struct InboxContents
 pub(super) enum EnqueueOutcome
 {
     Accepted,
-    Full { unattributed: u64 },
+    Full
+    {
+        unattributed: u64
+    },
     Closed,
 }
 
@@ -36,7 +40,8 @@ pub(in crate::profiling) fn create_inbox(max_batches: usize) -> SessionInbox
 {
     SessionInbox
     {
-        state: Mutex::default(),
+        metrics: Default::default(),
+        state:   Mutex::default(),
         max_batches,
     }
 }
@@ -60,7 +65,10 @@ pub(super) fn enqueue_batch(inbox: &SessionInbox, batch: SessionBatch) -> Enqueu
     }
 
     let losses = &mut state.contents.losses;
-    let entries = batch.events.iter().map(|event| (event.context.frame(), 1))
+    let entries = batch
+        .events
+        .iter()
+        .map(|event| (event.context.frame(), 1))
         .chain(batch.dropped_events.iter().map(|loss| (loss.context.frame(), loss.count)));
     let mut unattributed = 0u64;
     for (frame, count) in entries
@@ -78,7 +86,10 @@ pub(super) fn enqueue_batch(inbox: &SessionInbox, batch: SessionBatch) -> Enqueu
             unattributed = unattributed.saturating_add(count);
         }
     }
-    EnqueueOutcome::Full { unattributed }
+    EnqueueOutcome::Full
+    {
+        unattributed
+    }
 }
 
 pub(in crate::profiling) fn drain_inbox(inbox: &SessionInbox) -> InboxContents

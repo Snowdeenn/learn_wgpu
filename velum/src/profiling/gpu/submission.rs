@@ -9,7 +9,7 @@ use std::{
     time::Instant,
 };
 
-const MAPPED: u8 = 1;
+const MAPPED:     u8 = 1;
 const MAP_FAILED: u8 = 2;
 
 #[derive(Debug)]
@@ -155,7 +155,14 @@ fn enqueue(c: &Context, id: SubmissionId, mut encoders: Vec<EncoderProfiling>)
                 .readback
                 .map_async(wgpu::MapMode::Read, ..u64::from(b.used) * 8, move |result|
                 {
-                    let status = if result.is_ok() { MAPPED } else { MAP_FAILED };
+                    let status = if result.is_ok()
+                    {
+                        MAPPED
+                    }
+                    else
+                    {
+                        MAP_FAILED
+                    };
                     ready.store(status, Ordering::Release);
                 });
         }
@@ -205,6 +212,8 @@ fn complete(s: &GpuProfilingState, id: SubmissionId, mut e: EncoderProfiling, di
             b.readback.unmap();
         }
     }
+    #[cfg(feature="profiling-metrics")]
+    crate::profiling::metrics::local::gpu_loss(e.context(),profile.lost,profile.failed);
     r.reusable = !profile.failed;
     if let Some(ticket) = r.ticket.take()
     {
@@ -282,11 +291,16 @@ pub fn poll(c: &Context)
             {
                 let item    = &pending[i];
                 let discard = error || item.since.elapsed().as_secs() >= 30;
-                let complete = item.encoders.iter().all(|encoder| {
-                    let recording = encoder.gpu.as_ref().unwrap();
-                    recording.blocks.iter().all(|b| b.ready.load(Ordering::Acquire) != 0)
-                });
-                if discard || complete
+                let complete = item
+                    .encoders
+                    .iter()
+                    .all(|encoder|
+                    {
+                        let recording = encoder.gpu.as_ref().unwrap();
+                        recording.blocks.iter().all(|b| b.ready.load(Ordering::Acquire) != 0)
+                    });
+                if discard
+                    || complete
                 {
                     ready.push((pending.swap_remove(i), discard));
                 }
@@ -382,4 +396,9 @@ mod tests
         assert_eq!(f.status, GpuFrameStatus::Partial);
         assert_eq!(f.lost, 1);
     }
+}
+#[cfg(feature="profiling-metrics")]
+pub(crate) fn activity(s: &GpuProfilingState)->Option<(u64,u64)>
+{
+    Some((s.in_flight.load(Ordering::Relaxed) as u64,s.pool.try_lock().ok()?.stats.in_use as u64))
 }

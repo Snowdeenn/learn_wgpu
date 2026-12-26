@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex};
 #[derive(Debug)]
 pub(crate) struct GpuRecording
 {
+    #[cfg(feature="profiling-metrics")]
+    context:             crate::profiling::ProfilingContext,
     pub(super) pool:     Arc<Mutex<QueryPool>>,
     pub(super) ticket:   Option<Ticket>,
     pub(super) blocks:   Vec<Block>,
@@ -21,6 +23,8 @@ impl Drop for GpuRecording
     {
         if let Some(t) = self.ticket.take()
         {
+            #[cfg(feature="profiling-metrics")]
+            crate::profiling::metrics::local::gpu_loss(self.context,self.lost.saturating_add(self.scopes.len() as u64),false);
             let mut f = t.lock().unwrap_or_else(|e| e.into_inner());
             f.abandoned += 1;
             f.lost      += self.lost + self.scopes.len() as u64;
@@ -61,6 +65,8 @@ pub(crate) fn attach(context: &Context, e: &mut EncoderProfiling)
     };
     e.gpu = Some(GpuRecording
         {
+            #[cfg(feature="profiling-metrics")]
+            context:e.context(),
             pool: context.gpu.pool.clone(),
             ticket,
             blocks:   vec![],
@@ -87,6 +93,8 @@ pub(crate) fn reserve<'a>(
 {
     if r.blocks.last().is_none_or(|b| remaining(b) < 2)
     {
+        #[cfg(feature="profiling-metrics")]
+        let _guard=crate::profiling::enter_context(r.context);
         let Some(b) = acquire(&r.pool, device, r.config) else
         {
             r.lost += 1;

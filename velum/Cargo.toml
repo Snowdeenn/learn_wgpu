@@ -50,3 +50,7 @@ harness = false
 [[example]]
 name = "offscreen"
 required-features = ["standard"]
+[[bench]]
+name = "metrics"
+harness = false
+required-features = ["profiling-metrics"]

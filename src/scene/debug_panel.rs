@@ -82,21 +82,69 @@ pub(crate) fn metrics_panel(dm: &DebugManager, rs: &Resources)
                 "Cette mesure synchronise CPU/GPU et peut réduire les FPS. Ce n'est pas la durée GPU par timestamps.",
             );
             w.ui.separator();
-            w.ui.small("Uploads du contexte depuis la clôture précédente, tous threads confondus.");
-            let statistics = timings.statistics;
-            w.metric("Instances envoyées", statistics.uploads.uploaded_instances);
-            w.metric("Instances dessinées / frame", statistics.render.drawn_instances);
-            w.metric("Écritures de buffers hors instances", statistics.uploads.buffer_writes);
-            w.metric("Buffers hors instances", format!("{} o", statistics.uploads.buffer_bytes));
-            w.metric("Écritures d’instances", statistics.uploads.instance_writes);
-            w.metric("Données d’instances", format!("{} o", statistics.uploads.instance_bytes));
-            w.metric(
-                "Allocations d’instances",
-                statistics.uploads.instance_allocations,
-            );
-            w.metric("Batches avant découpage / frame", statistics.render.batches);
-            w.metric("Draw calls / frame", statistics.render.draw_calls);
-            w.ui.small("Compteurs de la frame précédente. Draw calls : géométrie et effets, hors texte et egui.");
+            #[cfg(feature="profiling-metrics")]
+            {
+                use crate::profiling::metrics::builtin;
+                if let Some(b)=builtin::catalog()
+                {
+                    let display = |v: Option<u64>| v.map_or_else(|| "indisponible".to_string(), |v| v.to_string());
+                    if let Some(frame) = timings.profile.as_ref().and_then(|p| p.metrics.as_ref())
+                    {
+                        w.ui.small(format!("Frame collectée {:?}", frame.view()));
+                        w.metric("Draw calls", display(frame.exact_counter(b.draw_calls).map(|v| v.value())));
+                        w.metric("Batches", display(frame.exact_counter(b.batches).map(|v| v.value())));
+                        w.metric("Instances dessinées", display(frame
+                            .exact_counter(b.drawn_instances)
+                            .map(|v| v.value())));
+                    }
+                    else
+                    {
+                        w.ui.small("Frame indisponible.");
+                    }
+                    if let Some(period) = &timings.period
+                    {
+                        w.metric("Instances envoyées / période", display(period
+                            .exact_counter(b.uploaded_instances)
+                            .map(|v| v.value())));
+                        let size = period
+                            .exact_counter(b.instance_bytes)
+                            .map_or_else(
+                            || "indisponible".to_string(),
+                            |v| format!("{:.3} Mio", v.value() as f64 / 1048576.),
+                        );
+                        w.metric("Uploads instances / période", size);
+                        w.metric("Allocations instances / période", display(period
+                            .exact_counter(b.instance_allocations)
+                            .map(|v| v.value())));
+                    }
+                    else
+                    {
+                        w.ui.small("Période de collecte indisponible.");
+                    }
+                }
+                else
+                {
+                    w.ui.small("Métriques indisponibles.");
+                }
+            }
+            #[cfg(not(feature="profiling-metrics"))]
+            {
+                const MIB: f64 = 1024.0 * 1024.0;
+                let statistics = timings.statistics;
+                w.metric("Instances envoyées / frame", statistics.uploads.uploaded_instances);
+                w.metric("Instances dessinées / frame", statistics.render.drawn_instances);
+                w.metric(
+                    "Uploads instances / frame",
+                    format!("{:.3} Mio", statistics.uploads.instance_bytes as f64 / MIB),
+                );
+                w.metric(
+                    "Allocations d’instances / frame",
+                    statistics.uploads.instance_allocations,
+                );
+                w.metric("Batches avant découpage / frame", statistics.render.batches);
+                w.metric("Draw calls / frame", statistics.render.draw_calls);
+                w.ui.small("Compteurs de la frame précédente. Draw calls : géométrie et effets, hors texte et egui.");
+            }
         });
 }
 

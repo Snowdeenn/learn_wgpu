@@ -32,8 +32,12 @@ pub(super) fn resolve_sets<'a>(
     sets: impl IntoIterator<Item = (&'a BindingSet, &'a [u32], bool)>
 ) -> RenderResult<Vec<ResolvedGroup>>
 {
-    let _scope = profile_scope!("bindings.resolve");
-    let gpu    = &layouts.context;
+    #[cfg(feature="profiling-metrics")]
+    let _metrics=crate::profiling::mask_foreign(layouts.context());
+    #[cfg(feature="profiling-metrics")]
+    let metric_start =crate::profiling::metrics::builtin::start();
+    let _scope       = profile_scope!("bindings.resolve");
+    let gpu          = &layouts.context;
 
     let mut merged: BTreeMap<(u32, u32), (BindingResource, u32)> = BTreeMap::new();
     for (set, dynamic_offsets, replace) in sets
@@ -125,17 +129,25 @@ pub(super) fn resolve_sets<'a>(
                 _resources: retained,
             });
     }
+    #[cfg(feature="profiling-metrics")]
+    crate::profiling::metrics::builtin::elapsed(metric_start, |b| b.binding_resolution);
     Ok(result)
 }
 
 /// Resolve a set against an existing layout, retaining all bound resources.
 pub fn resolve_group(set: &BindingSet, layout: &wgpu::BindGroupLayout) -> RenderResult<ResolvedGroup>
 {
+    #[cfg(feature="profiling-metrics")]
+    let _metrics=crate::profiling::mask_foreign(set.context());
+    #[cfg(feature="profiling-metrics")]
+    let metric_start=crate::profiling::metrics::builtin::start();
     validate_set(set)?;
     let snapshot = set.entries();
     let bindings: Vec<_> = snapshot.iter().map(|(binding, _)| *binding).collect();
     let resources = snapshot.iter().map(|(_, resource)| resolve_target(resource)).collect::<RenderResult<Vec<_>>>()?;
     let group     = build_group(set.context(), layout, &bindings, &resources)?;
+    #[cfg(feature="profiling-metrics")]
+    crate::profiling::metrics::builtin::elapsed(metric_start, |b| b.binding_resolution);
     Ok(ResolvedGroup
         {
             index: set.group(),

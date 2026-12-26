@@ -7,6 +7,7 @@ mod collector;
 mod clock;
 mod publication;
 mod frame;
+pub mod metrics;
 pub mod statistics;
 #[cfg(feature = "profiling")]
 mod integration;
@@ -59,3 +60,5 @@ pub use session::{
 mod tests;
 #[cfg(all(test, feature = "profiling-cpu"))]
 mod pipeline_tests;
+#[cfg(feature="profiling-metrics")]
+pub(crate) use context::mask_foreign;

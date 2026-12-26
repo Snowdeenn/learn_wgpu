@@ -19,7 +19,10 @@ pub struct BufferAllocator
 pub(super) struct BufferAllocatorInner
 {
     pub context: Context,
-    pub arena:   RwLock<BufferArena>,
+    #[cfg(feature="profiling-metrics")]
+    pub arena:   Arc<RwLock<BufferArena>>,
+    #[cfg(not(feature="profiling-metrics"))]
+    pub arena: RwLock<BufferArena>,
 }
 
 pub(super) struct AllocationLease
@@ -35,6 +38,9 @@ impl Drop for AllocationLease
         // La page retirée ne sera jamais réécrite : wgpu conserve son stockage
         // pour tous les encodeurs, commandes et soumissions qui le référencent.
         self.allocator.arena.write().unwrap().deallocate(self.id);
+        #[cfg(feature="profiling-metrics")]
+        let _metrics=crate::profiling::mask_foreign(&self.allocator.context);
+        crate::velum_operation!(deallocations);
     }
 }
 
@@ -42,14 +48,24 @@ impl BufferAllocator
 {
     pub fn new(context: &Context) -> Self
     {
-        Self
+        let allocator=Self
         {
             inner: Arc::new(BufferAllocatorInner
                 {
                     context: context.clone(),
-                    arena:   RwLock::new(BufferArena::new()),
+                    #[cfg(not(feature="profiling-metrics"))]
+                    arena: RwLock::new(BufferArena::new()),
+                    #[cfg(feature="profiling-metrics")]
+                    arena:   Arc::new(RwLock::new(BufferArena::new())),
                 }),
+        };
+        #[cfg(feature="profiling-metrics")]
+        if let Ok(mut list)=context.allocators.lock()
+        {
+            list.retain(|w|w.strong_count()!=0);
+            list.push(Arc::downgrade(&allocator.inner.arena));
         }
+        allocator
     }
 
     pub fn context(&self) -> &Context
@@ -67,6 +83,9 @@ impl BufferAllocator
                 size: capacity
             })?;
         let id = self.inner.arena.write().unwrap().allocate(&self.inner.context.device, size, K::USAGE)?;
+        #[cfg(feature="profiling-metrics")]
+        let _metrics=crate::profiling::mask_foreign(self.context());
+        crate::velum_operation!(allocations);
         Ok(Buffer::new(Arc::new(AllocationLease
                     {
                         id,
@@ -107,4 +126,25 @@ impl BufferAllocator
             page_capacity_bytes: arena.pages.iter().map(|p| p.size).sum(),
         }
     }
+}
+#[cfg(feature="profiling-metrics")]
+pub(crate) fn aggregate(context: &crate::backend::context::ContextInner)->Option<[u64;4]>
+{
+    let list       =context.allocators.try_lock().ok()?;
+    let mut totals =[0u64;4];
+    for owner in list.iter().filter_map(std::sync::Weak::upgrade)
+    {
+        let arena=owner.try_read().ok()?;
+        for allocation in arena.allocations.iter()
+        {
+            totals[0]  =totals[0].saturating_add(allocation.size);
+            totals[1] +=1;
+        }
+        for page in &arena.pages
+        {
+            totals[2]  =totals[2].saturating_add(page.size);
+            totals[3] +=u64::from(page.allocations>0);
+        }
+    }
+    Some(totals)
 }

@@ -82,6 +82,8 @@ impl Drop for ContextGuard
 #[derive(Debug, Clone, Copy)]
 pub struct ProfilingContext
 {
+    #[cfg(feature="profiling-metrics")]
+    owner:   Option<usize>,
     session: SessionId,
     frame:   Option<FrameId>,
     config:  ProfilingConfig,
@@ -107,6 +109,8 @@ pub fn session_context(session: &ProfilingSession) -> ProfilingContext
 {
     ProfilingContext
     {
+        #[cfg(feature="profiling-metrics")]
+        owner: session.metrics.owner.as_ref().map(|w|w.as_ptr() as usize),
         session: session.id(),
         frame:   None,
         config:  *session.config()
@@ -116,8 +120,24 @@ pub(crate) fn frame_context(session: &ProfilingSession) -> ProfilingContext
 {
     ProfilingContext
     {
+        #[cfg(feature="profiling-metrics")]
+        owner: session.metrics.owner.as_ref().map(|w|w.as_ptr() as usize),
         session: session.id(),
         frame:   Some(super::identity::next_frame_id()),
         config:  *session.config()
     }
+}
+/// A bound GPU session cannot receive native writes from another Context.
+/// Pointer identity is only compared, never dereferenced. Standalone sessions accept any owner.
+#[cfg(feature="profiling-metrics")]
+pub(crate) fn mask_foreign(owner: &crate::backend::context::Context)->Option<ContextGuard>
+{
+    let mut active=current_context()?;
+    if active.config.metrics
+        && active.owner.is_some_and(|id|id!=std::sync::Arc::as_ptr(&owner.inner) as usize)
+    {
+        active.config.metrics=false;
+        return Some(enter_context(active))
+    }
+    None
 }

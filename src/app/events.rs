@@ -23,7 +23,7 @@ fn complete_cpu_profile(context: &crate::backend::context::Context, frame: Optio
     }
 }
 
-#[cfg(any(feature = "profiling-cpu", feature = "profiling-gpu"))]
+#[cfg(any(feature = "profiling-cpu", feature = "profiling-gpu", feature="profiling-metrics"))]
 fn update_timings(context: &crate::backend::context::Context, timings: &mut FrameTimings)
 {
     use crate::profiling::take_completed_frames;
@@ -32,6 +32,13 @@ fn update_timings(context: &crate::backend::context::Context, timings: &mut Fram
     #[cfg(feature = "profiling-cpu")]
     use std::time::Duration;
 
+    #[cfg(feature="profiling-metrics")]
+    {
+        use crate::profiling::metrics::{context_snapshot,delta};
+        let now=context_snapshot(context);
+        timings.period           =timings.previous_metrics.as_ref().zip(now.as_ref()).and_then(|(a,b)|delta(a,b).ok());
+        timings.previous_metrics =now;
+    }
     match take_completed_frames(context)
     {
         Ok(profiles) =>
@@ -93,7 +100,7 @@ impl ApplicationHandler for App
             }
         };
         let context = renderer.context();
-        #[cfg(any(feature = "profiling-cpu", feature = "profiling-gpu"))]
+        #[cfg(any(feature = "profiling-cpu", feature = "profiling-gpu", feature="profiling-metrics"))]
         if let Err(error) = crate::profiling::configure(
             context,
             crate::profiling::ProfilingConfig
@@ -107,7 +114,7 @@ impl ApplicationHandler for App
                 {
                     Default::default()
                 },
-                metrics: false,
+                metrics: cfg!(feature="profiling-metrics"),
             },
         )
         {
@@ -288,7 +295,7 @@ impl ApplicationHandler for App
                         #[cfg(feature = "profiling-cpu")]
                         complete_cpu_profile(renderer.context(), profile_id);
                         let mut timings = slot.resources.write_resource::<FrameTimings>();
-                        #[cfg(any(feature = "profiling-cpu", feature = "profiling-gpu"))]
+                        #[cfg(any(feature = "profiling-cpu", feature = "profiling-gpu", feature="profiling-metrics"))]
                         update_timings(renderer.context(), &mut timings);
                         let report = crate::backend::report::snapshot();
                         timings.statistics = report.statistics;

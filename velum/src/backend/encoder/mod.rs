@@ -89,8 +89,9 @@ impl CommandEncoder
             profiling,
         }
     }
-    #[cfg(feature = "profiling-gpu")]
+    #[cfg(any(feature = "profiling-gpu",feature="profiling-metrics"))]
     /// Create a sibling while the source frame is open. It may be submitted after frame closure.
+
     pub fn for_frame(source: &Self, label: Option<&'static str>) -> Self
     {
         Self::new_for_frame(&source.context, label, source.profiling_context())
@@ -155,6 +156,8 @@ impl CommandEncoder
     }
     pub fn begin_render_pass<'a>(&'a mut self, descriptor: &wgpu::RenderPassDescriptor<'_>) -> RenderPass<'a>
     {
+        #[cfg(feature="profiling-metrics")]
+        let _context=crate::profiling::enter_encoder_context(self);
         #[cfg(feature = "profiling-gpu")]
         let mut recording = self.profiling.as_mut().and_then(|e| e.gpu.as_mut());
         #[cfg(feature = "profiling-gpu")]
@@ -186,7 +189,7 @@ impl CommandEncoder
                 (self.encoder.begin_render_pass(descriptor), None)
             }
         };
-        RenderPass
+        let pass=RenderPass
         {
             #[cfg(not(feature = "profiling-gpu"))]
             raw: self.encoder.begin_render_pass(descriptor),
@@ -199,11 +202,17 @@ impl CommandEncoder
                 device: self.context.device(),
                 parent,
             },
+            #[cfg(feature="profiling-metrics")]
+            metric_context: crate::profiling::current_context(),
             retention: &mut self.retention,
-        }
+        };
+        crate::backend::report::render_pass();
+        pass
     }
     pub fn begin_compute_pass<'a>(&'a mut self, desc: &wgpu::ComputePassDescriptor<'_>) -> ComputePass<'a>
     {
+        #[cfg(feature="profiling-metrics")]
+        let _context=crate::profiling::enter_encoder_context(self);
         #[cfg(feature = "profiling-gpu")]
         let mut recording = self.profiling.as_mut().and_then(|e| e.gpu.as_mut());
         #[cfg(feature = "profiling-gpu")]
@@ -235,7 +244,7 @@ impl CommandEncoder
                 (self.encoder.begin_compute_pass(desc), None)
             }
         };
-        ComputePass
+        let pass=ComputePass
         {
             #[cfg(not(feature = "profiling-gpu"))]
             raw: self.encoder.begin_compute_pass(desc),
@@ -248,8 +257,12 @@ impl CommandEncoder
                 device: self.context.device(),
                 parent,
             },
+            #[cfg(feature="profiling-metrics")]
+            metric_context: crate::profiling::current_context(),
             retention: &mut self.retention,
-        }
+        };
+        crate::backend::report::compute_pass();
+        pass
     }
 }
 

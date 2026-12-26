@@ -141,6 +141,7 @@ where
             });
 
         let stream = super::uploader::try_upload_iter(uploader, chunk)?;
+        crate::velum_operation!(chunks);
 
         for (index, object) in objects[start..]
             .iter_mut()
@@ -211,6 +212,7 @@ where
         let chunk = instances.by_ref().take(chunk_size);
 
         let stream = super::uploader::try_upload_iter(uploader, chunk)?;
+        crate::velum_operation!(chunks);
         let count  = stream.count();
 
         objects.push(
@@ -317,7 +319,9 @@ pub fn upload<T: bytemuck::Pod + Send + Sync>(
     binding: InstanceBinding,
 ) -> RenderResult<InstanceStream>
 {
-    let _scope = profile_scope!("instances.upload");
+    #[cfg(feature="profiling-metrics")]
+    let _metrics =crate::profiling::mask_foreign(allocator.context());
+    let _scope   = profile_scope!("instances.upload");
     let count = u32::try_from(values.len())
         .map_err(|_| RenderError::new("instances", "too many instances"))?;
 

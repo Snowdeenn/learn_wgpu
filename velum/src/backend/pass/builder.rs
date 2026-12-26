@@ -308,7 +308,6 @@ impl<'a> RenderPassBuilder<'a>
             multiview_mask:      None,
         };
         let pass = encoder.begin_render_pass(&descriptor);
-        crate::backend::report::render_pass();
         pass
     }
 }

@@ -1,3 +1,4 @@
+use super::metrics;
 use super::collector::EventKind;
 use super::config::ProfilingConfig;
 use super::context::{ProfilingContext, frame_context};
@@ -15,11 +16,12 @@ const MAX_OUTSIDE_EVENTS: usize = 16_384;
 
 pub struct ProfilingSession
 {
-    id:             SessionId,
-    config:         ProfilingConfig,
-    inbox:          Arc<SessionInbox>,
-    frames:         HashMap<FrameId, PendingFrameProfile>,
-    outside_events: Vec<CollectedCpuEvent>,
+    id:                 SessionId,
+    config:             ProfilingConfig,
+    pub(super) metrics: metrics::Totals,
+    pub(super) inbox:   Arc<SessionInbox>,
+    frames:             HashMap<FrameId, PendingFrameProfile>,
+    outside_events:     Vec<CollectedCpuEvent>,
 }
 
 struct PendingFrameProfile
@@ -27,6 +29,7 @@ struct PendingFrameProfile
     #[cfg(feature = "profiling-gpu")]
     gpu:            super::gpu::PendingGpuFrame,
     uploads: super::UploadStatistics,
+    metrics:        metrics::Pending,
     outcome:        Option<FrameOutcome>,
     status:         CollectionStatus,
     events:         Vec<CollectedCpuEvent>,
@@ -47,6 +50,7 @@ pub enum FrameError
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct CollectionReport
 {
+    pub late_metric_partitions: usize,
     pub frame_events:           usize,
     pub frame_dropped_events:   u64,
     pub outside_events:         usize,
@@ -84,6 +88,11 @@ impl Drop for ProfilingSession
 
 pub fn create_session(config: ProfilingConfig) -> ProfilingSession
 {
+    if cfg!(feature="profiling-metrics")
+        && config.metrics
+    {
+        metrics::builtin::initialize();
+    }
     let inbox = Arc::new(create_inbox(MAX_INBOX_BATCHES));
     let id    = super::identity::next_session_id();
     register_session(id, &inbox);
@@ -93,6 +102,7 @@ pub fn create_session(config: ProfilingConfig) -> ProfilingSession
         id,
         config,
         inbox,
+        metrics:        Default::default(),
         frames:         HashMap::new(),
         outside_events: Vec::new(),
     }
@@ -116,13 +126,20 @@ pub fn begin_frame(session: &mut ProfilingSession) -> Result<ProfilingContext, F
     {
         CollectionStatus::Disabled
     };
-    session.frames.insert(
+    if metrics::enabled(session)
+    {
+        metrics::local::begin(&session.inbox.metrics,context.frame().unwrap());
+    }
+    session
+        .frames
+        .insert(
         context.frame().expect("frame context has an id"),
         PendingFrameProfile
         {
             #[cfg(feature = "profiling-gpu")]
             gpu: Default::default(),
             uploads: Default::default(),
+            metrics: Default::default(),
             outcome: None,
             status,
             events:         Vec::new(),
@@ -205,6 +222,28 @@ pub fn collect(session: &mut ProfilingSession) -> CollectionReport
     let inbox      = drain_inbox(&session.inbox);
     for batch in inbox.batches
     {
+        for mut part in batch.metrics
+        {
+            let total=metrics::merge(&mut session.metrics.cumulative,&part.data);
+            let attributed=match part.frame
+            {
+                None=>metrics::merge(&mut session.metrics.outside,&part.data),
+                Some(id)=>match session.frames.get_mut(&id).filter(|f| f.metrics.captured.is_none())
+                {
+                    Some(frame)=>metrics::merge(&mut frame.metrics.data,&part.data),
+                    None=>
+                    {
+                        report.late_metric_partitions+=1;
+                        true
+                    }
+                }
+            };
+            if total
+                && attributed
+            {
+                metrics::local::consumed(&mut part)
+            }
+        }
         for event in batch.events
         {
             let EventKind::CpuScope(cpu) = event.kind;
@@ -267,6 +306,13 @@ pub fn complete_cpu_collection(session: &mut ProfilingSession, frame: FrameId) -
         return Err(FrameError::FrameActive);
     }
     let report = collect(session);
+    if metrics::enabled(session)
+        && session.frames[&frame].metrics.captured.is_none()
+    {
+        let data     = std::mem::take(&mut session.frames.get_mut(&frame).unwrap().metrics.data);
+        let captured = metrics::capture_frame(session, frame, data);
+        session.frames.get_mut(&frame).unwrap().metrics.captured = Some(captured);
+    }
     if let Some(frame) = pending_cpu_frame(session, frame)
     {
         frame.status = if frame.dropped_events > 0
@@ -284,9 +330,19 @@ pub fn complete_cpu_collection(session: &mut ProfilingSession, frame: FrameId) -
 /// Takes the ended frame and builds its owned profile once CPU and GPU collection have settled.
 pub fn finalize_frame(session: &mut ProfilingSession, frame: FrameId) -> Result<FrameProfile, FrameError>
 {
+    if metrics::enabled(session)
+        && session
+            .frames
+            .get(&frame)
+            .is_some_and(|p|p.status==CollectionStatus::Disabled && p.metrics.captured.is_none())
+    {
+        complete_cpu_collection(session,frame)?;
+    }
     let pending = session.frames.get(&frame).ok_or(FrameError::UnknownFrame)?;
     let outcome = pending.outcome.ok_or(FrameError::FrameActive)?;
     if pending.status == CollectionStatus::Pending
+        || (metrics::enabled(session)
+        && pending.metrics.captured.is_none())
     {
         return Err(FrameError::CpuCollectionPending);
     }
@@ -299,6 +355,7 @@ pub fn finalize_frame(session: &mut ProfilingSession, frame: FrameId) -> Result<
     let cpu     = aggregate_cpu(pending.events, pending.dropped_events, pending.status);
     Ok(FrameProfile
         {
+            metrics: pending.metrics.captured,
             session: session.id,
             frame,
             outcome,
