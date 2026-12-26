@@ -38,11 +38,10 @@ let id = renderer.add_pass(velum::backend::pass::render(
     target_id,
     wgpu::LoadOp::Clear(wgpu::Color::BLACK),
     ClearOnly,
-    true,
 ));
 ```
 
-Le cinquième argument est l'activation initiale. `LoadOp::Clear` initialise la
+`LoadOp::Clear` initialise la
 cible ; `LoadOp::Load` préserve son contenu pour ajouter des dessins. Ne pas lire
 un ancien contenu en supposant qu'il a été produit dans cette frame : l'ordre et
 l'activation des passes sources restent importants.
@@ -100,7 +99,7 @@ types applicatifs, pas des opérations fournies par Velum.
 ## Compute
 
 Implémenter `ComputeOperation::execute` avec un `&mut wgpu::ComputePass` et le même
-RenderData, puis utiliser `pass::compute(Some("Simulation"), operation, true)`. L'opération appelle
+RenderData, puis utiliser `pass::compute(Some("Simulation"), operation)`. L'opération appelle
 `pipeline::compute::bind`, lie ses ressources et lance `dispatch_workgroups`.
 Le renderer peut intercaler compute et render via le même planning local.
 
