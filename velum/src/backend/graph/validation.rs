@@ -1,0 +1,170 @@
+use super::RenderGraph;
+use super::RenderNode;
+use super::GraphError;
+use super::GraphResource;
+use super::ResourceId;
+use crate::backend::pass::{PassContext, PassTarget};
+use crate::collections::Handle;
+use std::collections::HashSet;
+
+fn validate_resources(graph: &RenderGraph) -> Result<(), GraphError>
+{
+    let context = graph.allocator.context();
+
+    for (id, resource) in graph.resources.entries()
+    {
+        let imported_context = match resource
+        {
+            GraphResource::ImportedTexture(texture) => texture.context(),
+
+            GraphResource::ImportedBuffer(buffer) => buffer.context(),
+
+            _ => continue,
+        };
+
+        if !context.same_device(imported_context)
+        {
+            return Err(GraphError::DeviceMismatch(id));
+        }
+    }
+
+    Ok(())
+}
+fn validate_versions(graph: &RenderGraph) -> Result<(), GraphError>
+{
+    let mut seen = HashSet::new();
+
+    for (id, version) in graph.versions.entries()
+    {
+        if graph.resources.get(version.handle).is_none()
+        {
+            return Err(GraphError::InvalidResourceReference
+                {
+                    version:  id,
+                    resource: version.handle,
+                });
+        }
+
+        if !seen.insert((version.handle, version.version))
+        {
+            return Err(GraphError::DuplicateVersion
+                {
+                    resource: version.handle,
+                    version:  version.version,
+                });
+        }
+    }
+
+    Ok(())
+}
+fn validate_node_accesses(graph: &RenderGraph, id: Handle<RenderNode>, node: &RenderNode) -> Result<(), GraphError>
+{
+    for &resource in node.read.iter().chain(node.write.iter())
+    {
+        if graph.versions.get(resource).is_none()
+        {
+            return Err(GraphError::InvalidNodeResource
+                {
+                    node: id,
+                    resource
+                });
+        }
+    }
+
+    Ok(())
+}
+fn resolve_logical_resource(graph: &RenderGraph, id: ResourceId) -> Result<&GraphResource, GraphError>
+{
+    let version = graph.versions.get(id).ok_or(GraphError::InvalidVersion(id))?;
+
+    graph
+        .resources
+        .get(version.handle)
+        .ok_or(GraphError::InvalidResource(version.handle))
+}
+fn validate_node_attachement(graph: &RenderGraph, id: Handle<RenderNode>, node: &RenderNode) -> Result<(), GraphError>
+{
+    let PassContext::Render { attachement, .. } = &node.pass else
+    {
+        return Ok(());
+    };
+
+    let validate = |resource, depth| -> Result<(), GraphError>
+    {
+        let (format, usage) = match resolve_logical_resource(graph, resource)?
+        {
+            GraphResource::TransientTexture(desc) => (desc.format, desc.usage),
+            GraphResource::ImportedTexture(texture) =>
+            {
+                let texture = texture.as_raw();
+                (texture.format(), texture.usage())
+            }
+            _ => return Err(GraphError::ExpectedTexture(resource)),
+        };
+        if !node.write.contains(&resource)
+        {
+            return Err(GraphError::UndeclaredAttachment
+                {
+                    node: id,
+                    resource
+                });
+        }
+        let format_matches = if depth
+        {
+            format.has_depth_aspect()
+        }
+        else
+        {
+            !format.is_depth_stencil_format()
+        };
+        if !format_matches
+            || !usage.contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
+        {
+            return Err(GraphError::InvalidAttachment
+                {
+                    node: id,
+                    resource,
+                    depth,
+                });
+        }
+        Ok(())
+    };
+
+    for color in attachement.colors.iter().flatten()
+    {
+        if let PassTarget::Offscreen(resource) = &color.target
+        {
+            validate(*resource, false)?;
+        }
+    }
+    if let Some(depth) = &attachement.depth
+    {
+        validate(depth.target, true)?;
+    }
+    Ok(())
+}
+fn validate_outputs(graph: &RenderGraph) -> Result<(), GraphError>
+{
+    for &output in &graph.output
+    {
+        if graph.versions.get(output).is_none()
+        {
+            return Err(GraphError::InvalidOutput(output));
+        }
+    }
+
+    Ok(())
+}
+
+pub(super) fn validate_graph(graph: &RenderGraph) -> Result<(), GraphError>
+{
+    validate_resources(graph)?;
+    validate_versions(graph)?;
+    validate_outputs(graph)?;
+    for (id, node) in graph.nodes.entries()
+    {
+        validate_node_accesses(graph, id, node)?;
+        validate_node_attachement(graph, id, node)?;
+    }
+    Ok(())
+}

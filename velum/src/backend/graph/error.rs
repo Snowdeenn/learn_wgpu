@@ -1,4 +1,5 @@
-use crate::backend::buffer::AllocError;
+use crate::backend::graph::{GraphResource, RenderNode};
+use crate::{backend::buffer::AllocError, collections::Handle};
 use crate::backend::RenderError;
 use super::ResourceId;
 use std::{error::Error, fmt};
@@ -15,6 +16,37 @@ pub enum GraphError
     ExpectedTexture(ResourceId),
 
     Construction(RenderError),
+
+    DeviceMismatch(Handle<GraphResource>),
+    InvalidResource(Handle<GraphResource>),
+    InvalidVersion(ResourceId),
+    InvalidOutput(ResourceId),
+    InvalidResourceReference
+    {
+        version:  ResourceId,
+        resource: Handle<GraphResource>
+    },
+    DuplicateVersion
+    {
+        resource: Handle<GraphResource>,
+        version:  u64
+    },
+    InvalidNodeResource
+    {
+        node:     Handle<RenderNode>,
+        resource: ResourceId
+    },
+    UndeclaredAttachment
+    {
+        node:     Handle<RenderNode>,
+        resource: ResourceId
+    },
+    InvalidAttachment
+    {
+        node:     Handle<RenderNode>,
+        resource: ResourceId,
+        depth:    bool
+    },
 }
 
 impl From<RenderError> for GraphError
@@ -46,6 +78,30 @@ impl fmt::Display for GraphError
             Self::ExpectedBuffer(id)  => write!(formatter, "Expected a buffer for graph resource {id:?}"),
             Self::ExpectedTexture(id) => write!(formatter, "Expected a texture for graph resource {id:?}"),
             Self::Construction(error) => write!(formatter, "Graph operation construction failed: {error}"),
+            Self::DeviceMismatch(id)  => write!(formatter, "Resources: {id:?} context is different from the graph one"),
+            Self::InvalidResource(id) => write!(formatter, "Unknown graph resource {id:?}"),
+            Self::InvalidVersion(id)  => write!(formatter, "Unknown graph resource version {id:?}"),
+            Self::InvalidOutput(id)   => write!(formatter, "Graph output references unknown resource version {id:?}"),
+            Self::InvalidResourceReference { version, resource } =>
+                write!(formatter, "Version {version:?} references unknown resource {resource:?}"),
+            Self::DuplicateVersion { resource, version } =>
+                write!(formatter, "Duplicate version {version} for resource {resource:?}"),
+            Self::InvalidNodeResource { node, resource } =>
+                write!(formatter, "Node {node:?} references unknown resource version {resource:?}"),
+            Self::UndeclaredAttachment { node, resource } =>
+                write!(formatter, "Node {node:?} does not declare attachment {resource:?} in write"),
+            Self::InvalidAttachment { node, resource, depth } =>
+            {
+                let role = if *depth
+                {
+                    "depth"
+                }
+                else
+                {
+                    "color"
+                };
+                write!(formatter, "Node {node:?} cannot use {resource:?} as a {role} attachment")
+            }
         }
     }
 }

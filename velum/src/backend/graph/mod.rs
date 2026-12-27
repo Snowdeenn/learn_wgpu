@@ -10,6 +10,7 @@ mod node;
 mod resources;
 mod error;
 mod operation;
+mod validation;
 
 pub use node::RenderNode;
 pub use resources::{GraphResources, ResourceId, CompiledResource, GraphResource, GraphResourceVersion};
@@ -103,6 +104,8 @@ impl RenderGraph
 
     pub fn compile(self) -> Result<CompiledGraph, GraphError>
     {
+        validation::validate_graph(&self)?;
+
         let dep      = build_dependency(&self)?;
         let order    = build_topological(&dep)?;
         let lifetime = compute_resource_lifetime(&self, &order);

@@ -12,6 +12,83 @@ pub enum GraphResource
     ImportedBuffer(BufferRegion),
 }
 
+impl GraphResource
+{
+    pub fn is_texture(&self) -> bool
+    {
+        matches!(
+            self,
+            Self::TransientTexture(_) |
+            Self::ImportedTexture(_)
+        )
+    }
+
+    pub fn is_buffer(&self) -> bool
+    {
+        matches!(
+            self,
+            Self::TransientBuffer(_) |
+            Self::ImportedBuffer(_)
+        )
+    }
+
+    pub fn is_imported(&self) -> bool
+    {
+        matches!(
+            self,
+            Self::ImportedTexture(_) |
+            Self::ImportedBuffer(_)
+        )
+    }
+
+    pub fn is_transient(&self) -> bool
+    {
+        !self.is_imported()
+    }
+
+    pub fn texture_format(&self) -> Option<wgpu::TextureFormat>
+    {
+        match self
+        {
+            Self::TransientTexture(desc) =>
+                    Some(desc.format),
+
+            Self::ImportedTexture(texture) =>
+                    Some(texture.as_raw().format()),
+
+            _ => None,
+        }
+    }
+
+    pub fn texture_usage(&self) -> Option<wgpu::TextureUsages>
+    {
+        match self
+        {
+            Self::TransientTexture(desc) =>
+                    Some(desc.usage),
+
+            Self::ImportedTexture(texture) =>
+                    Some(texture.as_raw().usage()),
+
+            _ => None,
+        }
+    }
+
+    pub fn buffer_usage(&self) -> Option<wgpu::BufferUsages>
+    {
+        match self
+        {
+            Self::TransientBuffer(desc) =>
+                    Some(desc.usage),
+
+            Self::ImportedBuffer(region) =>
+                    Some(region.raw_region().0.usage()),
+
+            _ => None,
+        }
+    }
+}
+
 pub struct GraphResourceVersion
 {
     pub handle:  Handle<GraphResource>,

@@ -1,6 +1,42 @@
 use super::*;
 
 #[test]
+fn rejects_buffer_attachment_before_running_factory()
+{
+    use pass::{ColorAttachement, PassTarget, RenderAttachement};
+
+    let mut graph = graph();
+    let buffer = resource(&mut graph);
+    graph.add(RenderNode
+    {
+        label: "invalid render pass".into(),
+        read: vec![],
+        write: vec![buffer],
+        always_execute: false,
+        pass: PassContext::Render
+        {
+            label: None,
+            attachement: RenderAttachement
+            {
+                colors: vec![Some(ColorAttachement
+                {
+                    target: PassTarget::Offscreen(buffer),
+                    ops: wgpu::Operations
+                    {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth: None,
+            },
+            operation: GraphOperation::Deferred(Box::new(|_| panic!("validation must run first"))),
+        },
+    });
+
+    assert!(matches!(graph.compile(), Err(GraphError::ExpectedTexture(id)) if id == buffer));
+}
+
+#[test]
 fn factory_runs_once_and_operations_are_reused()
 {
     use std::{cell::Cell, rc::Rc};
