@@ -146,8 +146,8 @@ mod camera_input_tests
     fn wheel_zoom_is_bounded_and_only_applied_for_the_current_frame()
     {
         let controller = Camera2DController::new(250.0);
-        let mut cam = Camera2D::new();
-        let mut input = Input::new();
+        let mut cam    = Camera2D::new();
+        let mut input  = Input::new();
         input.add_scroll_delta(1.0);
         controller.update(&mut cam, &input, 0.0);
         assert!(cam.zoom() > 1.0);

@@ -28,7 +28,7 @@ struct PendingFrameProfile
 {
     #[cfg(feature = "profiling-gpu")]
     gpu:            super::gpu::PendingGpuFrame,
-    uploads: super::UploadStatistics,
+    uploads:        super::UploadStatistics,
     metrics:        metrics::Pending,
     outcome:        Option<FrameOutcome>,
     status:         CollectionStatus,

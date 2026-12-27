@@ -5,6 +5,7 @@ use collections::validation;
 use collections::memory::*;
 use collections::validation::Const;
 
-fn main() {
+fn main()
+{
     let _ = <Bytes<Const<8>> as ToElementsCeil<()>>::to_elements_ceil();
 }

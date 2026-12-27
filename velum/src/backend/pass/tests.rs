@@ -83,7 +83,8 @@ fn read_pixels(gpu: &context::Context, buffer: &wgpu::Buffer) -> Vec<u8>
         {
             send.send(result).unwrap()
         });
-    gpu.device()
+    gpu
+        .device()
         .poll(wgpu::PollType::Wait
         {
             submission_index: None,
@@ -430,17 +431,19 @@ fn owned_resource_lifecycle(gpu: &context::Context)
             {
                 width:  4,
                 height: 4,
-            })).expect("Invalid render target");
-    let weak = owned.downgrade();
+            }))
+        .expect("Invalid render target");
+    let weak   = owned.downgrade();
     let shared = owned.clone();
-    let other = shared.clone();
+    let other  = shared.clone();
     drop(owned);
     drop(shared);
     assert!(weak.upgrade().is_some());
     drop(other);
     assert!(weak.upgrade().is_none());
 
-    let raw = gpu.device()
+    let raw = gpu
+        .device()
         .create_texture(&wgpu::TextureDescriptor
         {
             label: Some("Owned texture test"),
@@ -465,9 +468,9 @@ fn owned_resource_lifecycle(gpu: &context::Context)
 
     let (mesh, _) = crate::geometry::create_rect_vertices();
     let allocator = crate::backend::buffer::BufferAllocator::new(gpu);
-    let geometry = std::sync::Arc::new(crate::backend::geometry::from_mesh(&allocator, &mesh).unwrap());
-    let weak = std::sync::Arc::downgrade(&geometry);
-    let shared = geometry.clone();
+    let geometry  = std::sync::Arc::new(crate::backend::geometry::from_mesh(&allocator, &mesh).unwrap());
+    let weak      = std::sync::Arc::downgrade(&geometry);
+    let shared    = geometry.clone();
     drop(geometry);
     shared.validate_for(gpu).unwrap();
     drop(shared);
@@ -480,7 +483,11 @@ fn depth_ordering_and_resize(gpu: &context::Context)
     struct DrawDepth(wgpu::RenderPipeline);
     impl RenderOperation for DrawDepth
     {
-        fn execute(&mut self, pass: &mut crate::backend::pass::RenderPass<'_>, _: &mut RenderData,) -> Result<(), PassError>
+        fn execute(
+            &mut self,
+            pass: &mut crate::backend::pass::RenderPass<'_>,
+            _: &mut RenderData,
+        ) -> Result<(), PassError>
         {
             pass.set_pipeline(&self.0);
             // Near green first, far red second: depth must keep green visible.
@@ -523,9 +530,10 @@ fn depth_ordering_and_resize(gpu: &context::Context)
             {
                 width:  4,
                 height: 4,
-            })).expect("Invalid render target");
-    let depth       = depth::DepthTarget::new(gpu, [4, 4]);
-    let mut passes  = PassList::new();
+            }))
+        .expect("Invalid render target");
+    let depth      = depth::DepthTarget::new(gpu, [4, 4]);
+    let mut passes = PassList::new();
     passes.insert(
         render(
             Some("Lifecycle render"),
@@ -556,7 +564,9 @@ fn depth_ordering_and_resize(gpu: &context::Context)
             &mut RenderData::new(),
         )
             .unwrap();
-        encoder.encoder_mut().copy_texture_to_buffer(
+        encoder
+            .encoder_mut()
+            .copy_texture_to_buffer(
             color_target.texture().as_raw().as_image_copy(),
             wgpu::TexelCopyBufferInfo
             {

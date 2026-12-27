@@ -30,7 +30,9 @@ impl App
             };
         }
         let size = window.inner_size();
-        let update = || slot.scene.update(
+        let update = || slot
+            .scene
+            .update(
             &slot.resources,
             frame_dt.min(0.1),
             [size.width.max(1), size.height.max(1)],

@@ -11,11 +11,7 @@ pub enum ResolvedPass<'a>
     Compute(Option<&'a str>, &'a mut dyn ComputeOperation),
 }
 
-pub fn execute(
-    pass: ResolvedPass<'_>,
-    encoder: &mut CommandEncoder,
-    data: &mut RenderData,
-) -> Result<(), PassError>
+pub fn execute(pass: ResolvedPass<'_>, encoder: &mut CommandEncoder, data: &mut RenderData,) -> Result<(), PassError>
 {
     let result = match pass
     {
@@ -43,9 +39,9 @@ pub fn execute_one(
         PassContext::Render { label, attachement, operation } =>
         {
             let resolved = super::attachement::resolve(attachement, surface_view, |target|
-            {
-                Ok(target.texture().view().clone())
-            })?;
+                {
+                    Ok(target.texture().view().clone())
+                })?;
             let colors = resolved.color_descriptors();
             execute(
                 ResolvedPass::Render(resolved.descriptor(*label, &colors), operation.as_mut()),
@@ -101,7 +97,8 @@ pub fn execute_render_pass(
         .or(depth_view)
         .ok_or_else(|| RenderError::new("render pass", "aucun attachment"))?;
 
-    if pass_desc.color_attachments
+    if pass_desc
+        .color_attachments
         .iter()
         .flatten()
         .map(|color| color.view)

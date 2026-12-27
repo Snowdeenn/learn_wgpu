@@ -49,9 +49,9 @@ where
 {
     let slice = instances
         .get(
-            batch.range.start as usize
+        batch.range.start as usize
                 ..batch.range.end as usize
-        )
+    )
         .ok_or_else(||
         {
             RenderError::new("sprites", "invalid batch range")
@@ -63,28 +63,32 @@ where
         geometry.elements = batch.indices.clone();
     }
 
-    object.geometry.validate_for(
+    object
+        .geometry
+        .validate_for(
         uploader.allocator().context()
     )?;
 
-    let sources = slice.iter().map(|instance|
-    {
-        let (resource, start, end) = super::sort_key(instance);
-
-        if &resource != &batch.resource
-            || (start..end) != batch.indices
+    let sources = slice
+        .iter()
+        .map(|instance|
         {
-            return Err(RenderError::new(
-                "sprites",
-                "incompatible sprite batch",
-            ));
-        }
+            let (resource, start, end) = super::sort_key(instance);
 
-        instances::resolve(instance, |source|
-        {
-            super::resolve_sprite(source.sprite())
-        })
-    });
+            if &resource        != &batch.resource
+                || (start..end) != batch.indices
+            {
+                return Err(RenderError::new(
+                        "sprites",
+                        "incompatible sprite batch",
+                    ));
+            }
+
+            instances::resolve(instance, |source|
+                {
+                    super::resolve_sprite(source.sprite())
+                })
+        });
 
     instances::try_prepare_batch_iter(
         uploader,

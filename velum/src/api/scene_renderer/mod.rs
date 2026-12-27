@@ -39,11 +39,11 @@ pub type EffectId = Id<EffectEntry>;
 /// Ne possède pas le cycle de soumission de la frame.
 pub struct SceneRenderer
 {
-    graph: Option<crate::backend::graph::CompiledGraph>,
-    passes:   Arena<PassContext>,
+    graph:           Option<crate::backend::graph::CompiledGraph>,
+    passes:          Arena<PassContext>,
     disabled_passes: Vec<PassId>,
-    effects:  Arena<EffectEntry>,
-    schedule: Vec<ScheduledPass>,
+    effects:         Arena<EffectEntry>,
+    schedule:        Vec<ScheduledPass>,
 }
 impl Default for SceneRenderer
 {
@@ -60,18 +60,23 @@ impl SceneRenderer
     {
         Self
         {
-            graph: None,
-            passes:   Arena::new(),
+            graph:           None,
+            passes:          Arena::new(),
             disabled_passes: Vec::new(),
-            effects:  Arena::new(),
-            schedule: Vec::new(),
+            effects:         Arena::new(),
+            schedule:        Vec::new(),
         }
     }
 
     /// Start the scene with a compiled graph. Any subsequently scheduled passes run after it.
+
     pub fn from_graph(graph: crate::backend::graph::CompiledGraph) -> Self
     {
-        Self { graph: Some(graph), ..Self::new() }
+        Self
+        {
+            graph: Some(graph),
+            ..Self::new()
+        }
     }
     /// Consulte l’ordre effectif des passes locales et des passes d’effets.
 
@@ -269,7 +274,10 @@ impl SceneRenderer
             {
                 ScheduledPass::Local(id) =>
                 {
-                    if self.disabled_passes.contains(&id) { continue; }
+                    if self.disabled_passes.contains(&id)
+                    {
+                        continue;
+                    }
                     self.passes.get_mut(id).unwrap()
                 },
                 ScheduledPass::Effect { effect, pass } =>
@@ -304,7 +312,8 @@ impl SceneRenderer
         {
             self.disabled_passes.retain(|disabled| *disabled != id);
         }
-        else if self.passes.get(id).is_some() && !self.disabled_passes.contains(&id)
+        else if self.passes.get(id).is_some()
+            && !self.disabled_passes.contains(&id)
         {
             self.disabled_passes.push(id);
         }

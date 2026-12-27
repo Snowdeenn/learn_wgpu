@@ -1,17 +1,22 @@
 use super::*;
 use std::num::{NonZeroU32, NonZeroU64};
 
-fn uniform(size: u64) -> BindingKind {
-    BindingKind::Buffer {
-        ty: wgpu::BufferBindingType::Uniform,
+fn uniform(size: u64) -> BindingKind
+{
+    BindingKind::Buffer
+    {
+        ty:       wgpu::BufferBindingType::Uniform,
         min_size: size,
     }
 }
 
-fn requirement(kind: BindingKind) -> BindingRequirement {
-    BindingRequirement {
-        location: naga::ResourceBinding {
-            group: 0,
+fn requirement(kind: BindingKind) -> BindingRequirement
+{
+    BindingRequirement
+    {
+        location: naga::ResourceBinding
+        {
+            group:   0,
             binding: 1,
         },
         visibility: wgpu::ShaderStages::VERTEX,
@@ -20,22 +25,26 @@ fn requirement(kind: BindingKind) -> BindingRequirement {
     }
 }
 
-fn texture(sample_type: wgpu::TextureSampleType) -> wgpu::BindingType {
-    wgpu::BindingType::Texture {
+fn texture(sample_type: wgpu::TextureSampleType) -> wgpu::BindingType
+{
+    wgpu::BindingType::Texture
+    {
         sample_type,
         view_dimension: wgpu::TextureViewDimension::D2,
-        multisampled: false,
+        multisampled:   false,
     }
 }
 
-fn shader(source: &str) -> crate::backend::shader::Shader {
+fn shader(source: &str) -> crate::backend::shader::Shader
+{
     let (device, queue) = wgpu::Device::noop(&Default::default());
-    let context = crate::backend::context::from_raw(device, queue);
+    let context         = crate::backend::context::from_raw(device, queue);
     crate::backend::shader::from_wgsl(&context, None, source).unwrap()
 }
 
 #[test]
-fn render_selects_used_bindings_merges_stages_and_sorts() {
+fn render_selects_used_bindings_merges_stages_and_sorts()
+{
     let shader = shader(
         r#"
         @group(2) @binding(3) var<uniform> common_data: vec4f;
@@ -45,8 +54,8 @@ fn render_selects_used_bindings_merges_stages_and_sorts() {
         @fragment fn fs() -> @location(0) vec4f { return common_data; }
     "#,
     );
-    let vertex = ShaderEntry::new(shader.clone(), "vs");
-    let fragment = ShaderEntry::new(shader, "fs");
+    let vertex    = ShaderEntry::new(shader.clone(), "vs");
+    let fragment  = ShaderEntry::new(shader, "fs");
     let interface = from_render(&vertex, Some(&fragment)).unwrap();
     assert_eq!(interface.bindings().len(), 2);
     assert_eq!(
@@ -74,7 +83,8 @@ fn render_selects_used_bindings_merges_stages_and_sorts() {
 }
 
 #[test]
-fn compute_reflects_storage_access_and_only_selected_entry() {
+fn compute_reflects_storage_access_and_only_selected_entry()
+{
     let shader = shader(
         r#"
         @group(1) @binding(2) var<storage, read> input: array<u32>;
@@ -85,7 +95,8 @@ fn compute_reflects_storage_access_and_only_selected_entry() {
     );
     let interface = from_compute(&ShaderEntry::new(shader.clone(), "main")).unwrap();
     assert_eq!(interface.bindings().len(), 2);
-    for (group, binding, read_only) in [(0, 7, false), (1, 2, true)] {
+    for (group, binding, read_only) in [(0, 7, false), (1, 2, true)]
+    {
         assert_eq!(
             interface.binding(group, binding).unwrap().kind,
             BindingKind::Buffer {
@@ -105,7 +116,8 @@ fn compute_reflects_storage_access_and_only_selected_entry() {
 }
 
 #[test]
-fn sampling_reflection_generates_filterable_texture_and_validates_pairs() {
+fn sampling_reflection_generates_filterable_texture_and_validates_pairs()
+{
     let shader = shader(
         r#"
         @group(0) @binding(0) var image: texture_2d<f32>;
@@ -133,7 +145,10 @@ fn sampling_reflection_generates_filterable_texture_and_validates_pairs() {
         image.ty,
         texture(wgpu::TextureSampleType::Float { filterable: true })
     );
-    image.ty = texture(wgpu::TextureSampleType::Float { filterable: false });
+    image.ty = texture(wgpu::TextureSampleType::Float
+        {
+            filterable: false
+        });
     assert!(validate_schema(&interface, &schema).is_err());
     schema.groups[0]
         .entries
@@ -147,8 +162,10 @@ fn sampling_reflection_generates_filterable_texture_and_validates_pairs() {
 }
 
 #[test]
-fn merge_combines_visibility_and_maximum_size_without_accepting_conflicts() {
-    for size in [8, 16, 32] {
+fn merge_combines_visibility_and_maximum_size_without_accepting_conflicts()
+{
+    for size in [8, 16, 32]
+    {
         let mut existing = requirement(uniform(16));
         let mut incoming = requirement(uniform(size));
         incoming.visibility = wgpu::ShaderStages::FRAGMENT;
@@ -156,21 +173,34 @@ fn merge_combines_visibility_and_maximum_size_without_accepting_conflicts() {
         assert_eq!(existing.kind, uniform(16.max(size)));
         assert_eq!(existing.visibility, wgpu::ShaderStages::VERTEX_FRAGMENT);
     }
-    for conflict in 0..3 {
+    for conflict in 0..3
+    {
         let mut existing = requirement(uniform(16));
         let mut incoming = existing.clone();
-        match conflict {
+        match conflict
+        {
             0 => incoming.location.binding += 1,
             1 => incoming.count = NonZeroU32::new(2),
-            _ => incoming.kind = BindingKind::Sampler { comparison: false },
+            _ => incoming.kind = BindingKind::Sampler
+            {
+                comparison: false
+            },
         }
         assert!(merge_binding(&mut existing, incoming).is_err());
         assert_eq!(existing.kind, uniform(16));
         assert_eq!(existing.visibility, wgpu::ShaderStages::VERTEX);
     }
-    for comparison in [false, true] {
-        let mut kind = BindingKind::Sampler { comparison };
-        merge_binding_kind(&mut kind, BindingKind::Sampler { comparison }).unwrap();
+    for comparison in [false, true]
+    {
+        let mut kind = BindingKind::Sampler
+        {
+            comparison
+        };
+        merge_binding_kind(&mut kind, BindingKind::Sampler
+            {
+                comparison
+            })
+            .unwrap();
         assert!(
             merge_binding_kind(
                 &mut kind,
@@ -184,12 +214,17 @@ fn merge_combines_visibility_and_maximum_size_without_accepting_conflicts() {
 }
 
 #[test]
-fn schema_preserves_groups_counts_and_checks_visibility_and_size() {
+fn schema_preserves_groups_counts_and_checks_visibility_and_size()
+{
     let mut first = requirement(uniform(16));
     first.count = NonZeroU32::new(3);
-    let mut second = requirement(BindingKind::Sampler { comparison: true });
+    let mut second = requirement(BindingKind::Sampler
+        {
+            comparison: true
+        });
     second.location.group = 2;
-    let interface = PipelineInterface {
+    let interface = PipelineInterface
+    {
         bindings: vec![first, second],
         sampling: vec![],
     };
@@ -204,19 +239,24 @@ fn schema_preserves_groups_counts_and_checks_visibility_and_size() {
         wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison)
     );
     validate_schema(&interface, &schema).unwrap();
-    for case in 0..6 {
+    for case in 0..6
+    {
         let mut invalid = schema.clone();
-        match case {
+        match case
+        {
             0 => invalid.groups[0].entries[0].visibility = wgpu::ShaderStages::FRAGMENT,
             1 => invalid.groups[0].entries[0].count = None,
-            2 => {
-                invalid.groups[0].entries[0].ty = wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
+            2 =>
+            {
+                invalid.groups[0].entries[0].ty = wgpu::BindingType::Buffer
+                {
+                    ty:                 wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
-                    min_binding_size: NonZeroU64::new(8),
+                    min_binding_size:   NonZeroU64::new(8),
                 }
             }
-            3 => {
+            3 =>
+            {
                 invalid.groups.remove(0);
             }
             4 => invalid.groups.push(schema.groups[0].clone()),
@@ -229,27 +269,32 @@ fn schema_preserves_groups_counts_and_checks_visibility_and_size() {
     }
     let mut broader = schema.clone();
     broader.groups.reverse();
-    for group in &mut broader.groups {
-        for entry in &mut group.entries {
+    for group in &mut broader.groups
+    {
+        for entry in &mut group.entries
+        {
             entry.visibility = wgpu::ShaderStages::all();
         }
     }
     validate_schema(&interface, &broader).unwrap();
-    for size in [None, NonZeroU64::new(16), NonZeroU64::new(32)] {
+    for size in [None, NonZeroU64::new(16), NonZeroU64::new(32)]
+    {
         validate_binding_type(
             &uniform(16),
-            &wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Uniform,
+            &wgpu::BindingType::Buffer
+            {
+                ty:                 wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: true,
-                min_binding_size: size,
+                min_binding_size:   size,
             },
         )
-        .unwrap();
+            .unwrap();
     }
 }
 
 #[test]
-fn texture_dimensions_accept_only_supported_array_combinations() {
+fn texture_dimensions_accept_only_supported_array_combinations()
+{
     use naga::ImageDimension::*;
     use wgpu::TextureViewDimension as V;
     for (dim, arrayed, expected) in [
@@ -259,7 +304,8 @@ fn texture_dimensions_accept_only_supported_array_combinations() {
         (D3, false, V::D3),
         (Cube, false, V::Cube),
         (Cube, true, V::CubeArray),
-    ] {
+    ]
+    {
         assert_eq!(texture_dimension(dim, arrayed).unwrap(), expected);
     }
     assert!(texture_dimension(D1, true).is_err());
@@ -267,20 +313,31 @@ fn texture_dimensions_accept_only_supported_array_combinations() {
 }
 
 #[test]
-fn sampled_texture_types_filtering_and_validation() {
+fn sampled_texture_types_filtering_and_validation()
+{
     use naga::ScalarKind as K;
     use wgpu::TextureSampleType as S;
-    for kind in [K::Float, K::Sint, K::Uint, K::Bool] {
-        for multi in [false, true] {
-            for sampled in [false, true] {
-                let req = requirement(BindingKind::Texture {
-                    dimension: naga::ImageDimension::D2,
-                    arrayed: false,
-                    class: naga::ImageClass::Sampled { kind, multi },
-                });
-                let interface = PipelineInterface {
+    for kind in [K::Float, K::Sint, K::Uint, K::Bool]
+    {
+        for multi in [false, true]
+        {
+            for sampled in [false, true]
+            {
+                let req = requirement(BindingKind::Texture
+                    {
+                        dimension: naga::ImageDimension::D2,
+                        arrayed:   false,
+                        class: naga::ImageClass::Sampled
+                        {
+                            kind,
+                            multi
+                        },
+                    });
+                let interface = PipelineInterface
+                {
                     bindings: vec![req.clone()],
-                    sampling: if sampled {
+                    sampling: if sampled
+                    {
                         vec![SamplingPair {
                             image: req.location,
                             sampler: naga::ResourceBinding {
@@ -288,21 +345,26 @@ fn sampled_texture_types_filtering_and_validation() {
                                 binding: 0,
                             },
                         }]
-                    } else {
+                    }
+                    else
+                    {
                         vec![]
                     },
                 };
                 let result = binding_type(&interface, &req);
-                if kind == K::Bool {
+                if kind == K::Bool
+                {
                     assert!(result.is_err());
                     continue;
                 }
-                let expected = match kind {
-                    K::Float => S::Float {
+                let expected = match kind
+                {
+                    K::Float => S::Float
+                    {
                         filterable: sampled && !multi,
                     },
                     K::Sint => S::Sint,
-                    _ => S::Uint,
+                    _       => S::Uint,
                 };
                 let actual = result.unwrap();
                 assert_eq!(
@@ -324,14 +386,22 @@ fn sampled_texture_types_filtering_and_validation() {
             }
         }
     }
-    for kind in [K::Float, K::Sint, K::Uint, K::Bool] {
+    for kind in [K::Float, K::Sint, K::Uint, K::Bool]
+    {
         for sample in [
-            S::Float { filterable: false },
-            S::Float { filterable: true },
+            S::Float
+        {
+            filterable: false
+        },
+            S::Float
+        {
+            filterable: true
+        },
             S::Sint,
             S::Uint,
             S::Depth,
-        ] {
+        ]
+        {
             assert_eq!(
                 validate_sample_type(kind, sample),
                 matches!(
@@ -344,20 +414,27 @@ fn sampled_texture_types_filtering_and_validation() {
 }
 
 #[test]
-fn depth_and_storage_texture_validation_rejects_mismatched_properties() {
+fn depth_and_storage_texture_validation_rejects_mismatched_properties()
+{
     use wgpu::TextureViewDimension as V;
-    for multi in [false, true] {
-        let class = naga::ImageClass::Depth { multi };
-        let valid = wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Depth,
-            view_dimension: V::D2,
-            multisampled: multi,
+    for multi in [false, true]
+    {
+        let class = naga::ImageClass::Depth
+        {
+            multi
         };
-        let req = requirement(BindingKind::Texture {
-            dimension: naga::ImageDimension::D2,
-            arrayed: false,
-            class,
-        });
+        let valid = wgpu::BindingType::Texture
+        {
+            sample_type:    wgpu::TextureSampleType::Depth,
+            view_dimension: V::D2,
+            multisampled:   multi,
+        };
+        let req = requirement(BindingKind::Texture
+            {
+                dimension: naga::ImageDimension::D2,
+                arrayed:   false,
+                class,
+            });
         assert_eq!(
             binding_type(&PipelineInterface::default(), &req).unwrap(),
             valid
@@ -383,20 +460,24 @@ fn depth_and_storage_texture_validation_rejects_mismatched_properties() {
         (A::STORE, wgpu::StorageTextureAccess::WriteOnly),
         (A::LOAD | A::STORE, wgpu::StorageTextureAccess::ReadWrite),
         (A::all(), wgpu::StorageTextureAccess::Atomic),
-    ] {
+    ]
+    {
         assert_eq!(storage_texture_access(access).unwrap(), expected);
-        let class = naga::ImageClass::Storage {
+        let class = naga::ImageClass::Storage
+        {
             format: naga::StorageFormat::R32Uint,
             access,
         };
-        let req = requirement(BindingKind::Texture {
-            dimension: naga::ImageDimension::D2,
-            arrayed: false,
-            class,
-        });
-        let valid = wgpu::BindingType::StorageTexture {
-            access: expected,
-            format: wgpu::TextureFormat::R32Uint,
+        let req = requirement(BindingKind::Texture
+            {
+                dimension: naga::ImageDimension::D2,
+                arrayed:   false,
+                class,
+            });
+        let valid = wgpu::BindingType::StorageTexture
+        {
+            access:         expected,
+            format:         wgpu::TextureFormat::R32Uint,
             view_dimension: V::D2,
         };
         assert_eq!(
@@ -405,18 +486,21 @@ fn depth_and_storage_texture_validation_rejects_mismatched_properties() {
         );
         validate_texture_type(V::D2, class, &valid).unwrap();
         for invalid in [
-            wgpu::BindingType::StorageTexture {
-                access: expected,
-                format: wgpu::TextureFormat::R32Float,
-                view_dimension: V::D2,
-            },
-            wgpu::BindingType::StorageTexture {
-                access: expected,
-                format: wgpu::TextureFormat::R32Uint,
-                view_dimension: V::D3,
-            },
+            wgpu::BindingType::StorageTexture
+        {
+            access:         expected,
+            format:         wgpu::TextureFormat::R32Float,
+            view_dimension: V::D2,
+        },
+            wgpu::BindingType::StorageTexture
+        {
+            access:         expected,
+            format:         wgpu::TextureFormat::R32Uint,
+            view_dimension: V::D3,
+        },
             texture(wgpu::TextureSampleType::Uint),
-        ] {
+        ]
+        {
             assert!(validate_texture_type(V::D2, class, &invalid).is_err());
         }
     }
@@ -425,24 +509,35 @@ fn depth_and_storage_texture_validation_rejects_mismatched_properties() {
         A::ATOMIC,
         A::LOAD | A::ATOMIC,
         A::STORE | A::ATOMIC,
-    ] {
+    ]
+    {
         assert!(storage_texture_access(access).is_err());
     }
 }
 
 #[test]
-fn sampling_compatibility_distinguishes_filtering_and_integer_textures() {
+fn sampling_compatibility_distinguishes_filtering_and_integer_textures()
+{
     use wgpu::{SamplerBindingType as B, TextureSampleType as S};
     for sample in [
-        S::Float { filterable: false },
-        S::Float { filterable: true },
+        S::Float
+    {
+        filterable: false
+    },
+        S::Float
+    {
+        filterable: true
+    },
         S::Sint,
         S::Uint,
         S::Depth,
-    ] {
-        for sampler in [B::Filtering, B::NonFiltering, B::Comparison] {
-            let rejected = sampler == B::Filtering
-                && matches!(sample, S::Float { filterable: false } | S::Sint | S::Uint);
+    ]
+    {
+        for sampler in [B::Filtering, B::NonFiltering, B::Comparison]
+        {
+            let rejected = sampler
+                           == B::Filtering
+                           && matches!(sample, S::Float { filterable: false } | S::Sint | S::Uint);
             assert_eq!(
                 validate_sampling_pair(&texture(sample), &wgpu::BindingType::Sampler(sampler))
                     .is_err(),
@@ -453,39 +548,58 @@ fn sampling_compatibility_distinguishes_filtering_and_integer_textures() {
 }
 
 #[test]
-fn binding_requirements_unwrap_arrays_and_reject_unsupported_types() {
+fn binding_requirements_unwrap_arrays_and_reject_unsupported_types()
+{
     let mut module = naga::Module::default();
-    let scalar = module.types.insert(
-        naga::Type {
+    let scalar = module
+        .types
+        .insert(
+        naga::Type
+        {
             name: None,
-            inner: naga::TypeInner::Scalar(naga::Scalar {
-                kind: naga::ScalarKind::Uint,
-                width: 4,
-            }),
+            inner: naga::TypeInner::Scalar(naga::Scalar
+                {
+                    kind:  naga::ScalarKind::Uint,
+                    width: 4,
+                }),
         },
         naga::Span::UNDEFINED,
     );
-    let sampler = module.types.insert(
-        naga::Type {
+    let sampler = module
+        .types
+        .insert(
+        naga::Type
+        {
             name: None,
-            inner: naga::TypeInner::Sampler { comparison: true },
+            inner: naga::TypeInner::Sampler
+            {
+                comparison: true
+            },
         },
         naga::Span::UNDEFINED,
     );
-    let array = module.types.insert(
-        naga::Type {
+    let array = module
+        .types
+        .insert(
+        naga::Type
+        {
             name: None,
-            inner: naga::TypeInner::BindingArray {
+            inner: naga::TypeInner::BindingArray
+            {
                 base: sampler,
                 size: naga::ArraySize::Constant(NonZeroU32::new(4).unwrap()),
             },
         },
         naga::Span::UNDEFINED,
     );
-    let dynamic = module.types.insert(
-        naga::Type {
+    let dynamic = module
+        .types
+        .insert(
+        naga::Type
+        {
             name: None,
-            inner: naga::TypeInner::BindingArray {
+            inner: naga::TypeInner::BindingArray
+            {
                 base: sampler,
                 size: naga::ArraySize::Dynamic,
             },
@@ -494,18 +608,21 @@ fn binding_requirements_unwrap_arrays_and_reject_unsupported_types() {
     );
     let mut layouts = naga::proc::Layouter::default();
     layouts.update(module.to_ctx()).unwrap();
-    let types = ShaderTypes {
+    let types = ShaderTypes
+    {
         types: module.types,
         layouts,
     };
-    let mut binding = ShaderBinding {
+    let mut binding = ShaderBinding
+    {
         name: None,
-        location: naga::ResourceBinding {
-            group: 3,
+        location: naga::ResourceBinding
+        {
+            group:   3,
             binding: 2,
         },
         space: naga::AddressSpace::Handle,
-        ty: array,
+        ty:    array,
     };
     let req = binding_requirement(&types, &binding, naga::ShaderStage::Fragment).unwrap();
     assert_eq!(req.location, binding.location);
@@ -521,7 +638,8 @@ fn binding_requirements_unwrap_arrays_and_reject_unsupported_types() {
         naga::StorageAccess::LOAD,
         naga::StorageAccess::STORE,
         naga::StorageAccess::ATOMIC,
-    ] {
+    ]
+    {
         assert_eq!(
             binding_kind(&types, scalar, naga::AddressSpace::Storage { access }).unwrap(),
             BindingKind::Buffer {
@@ -535,20 +653,25 @@ fn binding_requirements_unwrap_arrays_and_reject_unsupported_types() {
 }
 
 #[test]
-fn missing_binding_declarations_are_reported() {
+fn missing_binding_declarations_are_reported()
+{
     let shader = shader("@compute @workgroup_size(1) fn main() {}");
     let mut entry = shader
         .reflection()
         .entry_point("main", naga::ShaderStage::Compute)
         .unwrap()
         .clone();
-    entry.usage.push(crate::backend::shader::BindingUsage {
-        location: naga::ResourceBinding {
-            group: 9,
-            binding: 9,
-        },
-        usage: naga::valid::GlobalUse::READ,
-    });
+    entry
+        .usage
+        .push(crate::backend::shader::BindingUsage
+        {
+            location: naga::ResourceBinding
+            {
+                group:   9,
+                binding: 9,
+            },
+            usage: naga::valid::GlobalUse::READ,
+        });
     assert!(
         merge_entry_point(
             &mut PipelineInterface::default(),
@@ -560,7 +683,8 @@ fn missing_binding_declarations_are_reported() {
 }
 
 #[test]
-fn all_storage_formats_map_to_the_corresponding_gpu_format() {
+fn all_storage_formats_map_to_the_corresponding_gpu_format()
+{
     assert_eq!(
         storage_texture_format(naga::StorageFormat::R8Unorm).unwrap(),
         wgpu::TextureFormat::R8Unorm

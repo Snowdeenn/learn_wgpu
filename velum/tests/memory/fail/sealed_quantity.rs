@@ -7,9 +7,12 @@ use collections::validation::Const;
 
 struct Forged;
 
-impl Quantity for Forged {
+impl Quantity for Forged
+{
     type Unit = ByteUnit;
     type Magnitude = Const<0>;
 }
 
-fn main() {}
+fn main()
+{
+}

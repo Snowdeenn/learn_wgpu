@@ -3,7 +3,8 @@
 use super::*;
 use crate::validation::{Add, AlignUp, Const, Max, Mul, Nat, Proof, Proposition};
 use core::marker::PhantomData;
-pub trait MemoryPlan: MemoryRequirement + sealed::Plan {
+pub trait MemoryPlan: MemoryRequirement + sealed::Plan
+{
     type Align: Nat;
     type Regions;
     const VALID: bool;
@@ -28,8 +29,11 @@ pub type Peak<A, B> = AlignUp<
 pub type SecondOffset<A, B> = AlignUp<Magnitude<A>, <B as MemoryPlan>::Align>;
 pub type Joined<A, B> = Add<SecondOffset<A, B>, Magnitude<B>>;
 pub type PlanStride<P> = AlignUp<Magnitude<P>, <P as MemoryPlan>::Align>;
-impl<Q: CountQuantity> sealed::Plan for Requirement<Q> {}
-impl<Q: CountQuantity> MemoryPlan for Requirement<Q> {
+impl<Q: CountQuantity> sealed::Plan for Requirement<Q>
+{
+}
+impl<Q: CountQuantity> MemoryPlan for Requirement<Q>
+{
     type Align = Const<1>;
     type Regions = Q;
     const VALID: bool = true;
@@ -56,7 +60,9 @@ where
 {
     type Quantity = <A::Quantity as Quantity>::Rebind<Joined<A, B>>;
 }
-impl<A: MemoryPlan, B: MemoryPlan> sealed::Plan for Concurrent<A, B> where Self: MemoryRequirement {}
+impl<A: MemoryPlan, B: MemoryPlan> sealed::Plan for Concurrent<A, B> where Self: MemoryRequirement
+{
+}
 impl<A: MemoryPlan, B: MemoryPlan> MemoryPlan for Concurrent<A, B>
 where
     Self: MemoryRequirement,
@@ -90,19 +96,27 @@ macro_rules! repeated {
 }
 repeated!(RepeatSequential,IfNonZero<N,Magnitude<A>>);
 repeated!(RepeatConcurrent, Mul<PlanStride<A>, N>);
-impl<L: MemoryLayout> sealed::Requirement for LayoutPlan<L> {}
-impl<L: MemoryLayout> MemoryRequirement for LayoutPlan<L> {
+impl<L: MemoryLayout> sealed::Requirement for LayoutPlan<L>
+{
+}
+impl<L: MemoryLayout> MemoryRequirement for LayoutPlan<L>
+{
     type Quantity = Bytes<L::Occupied>;
 }
-impl<L: MemoryLayout> sealed::Plan for LayoutPlan<L> {}
-impl<L: MemoryLayout> MemoryPlan for LayoutPlan<L> {
+impl<L: MemoryLayout> sealed::Plan for LayoutPlan<L>
+{
+}
+impl<L: MemoryLayout> MemoryPlan for LayoutPlan<L>
+{
     type Align = L::Align;
     type Regions = RegionLayout<Const<0>, L>;
     const VALID: bool = L::VALID;
 }
 /// A CPU layout is meaningful directly only for byte plans.
 pub struct PlanLayout<P>(PhantomData<P>);
-impl<P: MemoryPlan> sealed::Layout for PlanLayout<P> where P::Quantity: Quantity<Unit = ByteUnit> {}
+impl<P: MemoryPlan> sealed::Layout for PlanLayout<P> where P::Quantity: Quantity<Unit = ByteUnit>
+{
+}
 impl<P: MemoryPlan> MemoryLayout for PlanLayout<P>
 where
     P::Quantity: Quantity<Unit = ByteUnit>,
@@ -113,7 +127,7 @@ where
     type Count = Const<1>;
     type Occupied = Self::Stride;
     const VALID: bool = P::VALID
-        && core::alloc::Layout::from_size_align(Self::Size::VALUE, Self::Align::VALUE).is_ok();
+                        && core::alloc::Layout::from_size_align(Self::Size::VALUE, Self::Align::VALUE).is_ok();
 }
 pub type HomogeneousLayout<T, P> = ArrayLayout<T, Magnitude<P>>;
 /// Explicit region pairs coexist; their disjointness is mandatory.
@@ -139,7 +153,9 @@ where
         Max<<A::End as Quantity>::Magnitude, <B::End as Quantity>::Magnitude>,
     >;
 }
-impl<A: Region, B: Region> sealed::Plan for RegionPair<A, B> where Self: MemoryRequirement {}
+impl<A: Region, B: Region> sealed::Plan for RegionPair<A, B> where Self: MemoryRequirement
+{
+}
 impl<A: Region, B: Region> MemoryPlan for RegionPair<A, B>
 where
     Self: MemoryRequirement,
@@ -154,11 +170,15 @@ impl<P: MemoryPlan, B: MemoryBudget> Proposition for PlanValid<P, B>
 where
     P::Quantity: Quantity<Unit = <B::Quantity as Quantity>::Unit>,
 {
-    const VALUE:bool=P::VALID && < < <P::Quantity as Quantity>::Unit as CountUnit>::Valid<PlanStride<P>,P::Align> as Proposition>::VALUE && PlanStride::<P>::VALUE<=B::Quantity::VALUE;
+    const VALUE:bool=P::VALID
+                     && < < <P::Quantity as Quantity>::Unit as CountUnit>::Valid<PlanStride<P>,P::Align> as Proposition>::VALUE
+                     && PlanStride::<P>::VALUE
+                     <= B::Quantity::VALUE;
 }
 /// A checked token is tied to exactly this plan and this budget.
 pub struct ValidatedPlan<P: MemoryPlan, B: MemoryBudget>(PhantomData<(P, B)>);
-pub trait ValidatePlan<B: MemoryBudget>: MemoryPlan {
+pub trait ValidatePlan<B: MemoryBudget>: MemoryPlan
+{
     fn validate_plan() -> ValidatedPlan<Self, B>
     where
         Self: Sized;
@@ -167,9 +187,11 @@ impl<P: MemoryPlan, B: MemoryBudget> ValidatePlan<B> for P
 where
     P::Quantity: Quantity<Unit = <B::Quantity as Quantity>::Unit>,
 {
-    fn validate_plan() -> ValidatedPlan<Self, B> {
+    fn validate_plan() -> ValidatedPlan<Self, B>
+    {
         let _ = Proof::<PlanValid<P, B>>::verify();
-        const {
+        const
+        {
             let _ = P::Quantity::VALUE;
             let _ = B::Quantity::VALUE;
         }

@@ -10,10 +10,10 @@ use winit::window::Window;
 #[derive(Default)]
 pub struct App
 {
-    scenes:     SceneManager,
-    window:     Option<Arc<Window>>,
-    renderer:   Option<Renderer>,
-    debug:      Option<DebugManager>,
-    last_frame: Option<Instant>,
+    scenes:          SceneManager,
+    window:          Option<Arc<Window>>,
+    renderer:        Option<Renderer>,
+    debug:           Option<DebugManager>,
+    last_frame:      Option<Instant>,
     cursor_captured: bool,
 }

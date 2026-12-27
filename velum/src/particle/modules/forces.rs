@@ -52,7 +52,7 @@ impl UpdateModule for Drag
     {
         assert!(self.coefficient.is_finite() && self.coefficient >= 0.0);
         let velocities = Query::<&mut Velocity>::new().fetch(&mut data.data);
-        let damping = (-self.coefficient * dt).exp();
+        let damping    = (-self.coefficient * dt).exp();
         for velocity in velocities
         {
             velocity.0[0] *= damping;
@@ -211,7 +211,7 @@ impl UpdateModule for PlaneCollision
         let length = self.normal[0].hypot(self.normal[1]);
         assert!(length.is_finite() && length > 0.0);
         assert!((0.0..=1.0).contains(&self.restitution) && (0.0..=1.0).contains(&self.friction));
-        let normal = [self.normal[0] / length, self.normal[1] / length];
+        let normal                  = [self.normal[0] / length, self.normal[1] / length];
         let (positions, velocities) = Query::<(&mut Position, &mut Velocity)>::new().fetch(&mut data.data);
         for (position, velocity) in positions.iter_mut().zip(velocities)
         {
@@ -232,11 +232,11 @@ impl UpdateModule for PlaneCollision
                     {
                         let tangent = velocity.0[axis] - incoming * normal[axis];
                         velocity.0[axis] = tangent
-                                         * (1.0
-                                         - self.friction)
-                                         - incoming
-                                         * self.restitution
-                                         * normal[axis];
+                                           * (1.0
+                                           - self.friction)
+                                           - incoming
+                                           * self.restitution
+                                           * normal[axis];
                     }
                 }
             }

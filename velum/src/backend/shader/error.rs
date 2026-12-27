@@ -20,10 +20,10 @@ impl std::fmt::Display for ShaderError
     {
         match self
         {
-            Self::Io(error) => write!(f, "Failed to read shader source: {error}"),
-            Self::Parse(error) => write!(f, "Failed to parse WGSL shader: {error}"),
+            Self::Io(error)         => write!(f, "Failed to read shader source: {error}"),
+            Self::Parse(error)      => write!(f, "Failed to parse WGSL shader: {error}"),
             Self::Validation(error) => write!(f, "Shader validation failed: {error}"),
-            Self::Layout(error) => write!(f, "Shader type layout failed: {error}"),
+            Self::Layout(error)     => write!(f, "Shader type layout failed: {error}"),
         }
     }
 }
@@ -34,10 +34,10 @@ impl std::error::Error for ShaderError
     {
         match self
         {
-            Self::Io(error) => Some(error),
-            Self::Parse(error) => Some(error),
+            Self::Io(error)         => Some(error),
+            Self::Parse(error)      => Some(error),
             Self::Validation(error) => Some(error.as_ref()),
-            Self::Layout(error) => Some(error),
+            Self::Layout(error)     => Some(error),
         }
     }
 }

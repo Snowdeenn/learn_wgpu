@@ -23,9 +23,12 @@ fn io_types_match(output: &naga::TypeInner, input: &naga::TypeInner) -> bool
             },
         ) =>
         {
-            b_size <= a_size
-                && a_scalar.kind == b_scalar.kind
-                && b_scalar.width <= a_scalar.width
+            b_size
+            <= a_size
+            && a_scalar.kind
+            == b_scalar.kind
+            && b_scalar.width
+            <= a_scalar.width
         }
 
         (TypeInner::Vector { scalar, .. }, TypeInner::Scalar(input)) =>
@@ -264,13 +267,16 @@ fn validate_color_target(
     let output_kind = fragment_output_kind(types, output)?;
     let target_kind = color_target_kind(target.format)?;
 
-    let (components, width) = match &types.get(output.ty).inner {
+    let (components, width) = match &types.get(output.ty).inner
+    {
         naga::TypeInner::Scalar(s) => (1, s.width),
         naga::TypeInner::Vector { size, scalar } => (*size as u8, scalar.width),
         _ => unreachable!(),
     };
 
-    if output_kind != target_kind || components < target.format.components() || width < 4
+    if output_kind != target_kind
+        || components < target.format.components()
+        || width      < 4
     {
         return Err(RenderError::new(
                 "pipeline io",

@@ -21,7 +21,7 @@ pub struct RenderAnimatedSprite<F>
 {
     pub object: RenderObject,
     pub encode: F,
-    pub layers:  Range<u32>,
+    pub layers: Range<u32>,
 }
 
 impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for RenderAnimatedSprite<F>
@@ -56,10 +56,14 @@ impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for 
             let layer    = self.layers.start + frame;
             output.push(ParticleRenderInstance
                 {
-                    render: (self.encode)(ParticleSample {
-                        position: positions[i].0, scale: scales[i].0, color: colors[i].0,
-                        rotation: rotations[i].0, layer,
-                    }),
+                    render: (self.encode)(ParticleSample
+                        {
+                            position: positions[i].0,
+                            scale:    scales[i].0,
+                            color:    colors[i].0,
+                            rotation: rotations[i].0,
+                            layer,
+                        }),
                     object: self.object.clone(),
                 });
         }

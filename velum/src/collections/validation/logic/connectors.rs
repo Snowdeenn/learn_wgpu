@@ -11,46 +11,77 @@ pub struct Implies<A, B>(PhantomData<(A, B)>);
 /// Logical equivalence: A if and only if B.
 pub struct If<A, B>(PhantomData<(A, B)>);
 
-impl<A: Proposition> Proposition for Not<A> {
-    const VALUE: bool = if A::VALUE { False::VALUE } else { True::VALUE };
+impl<A: Proposition> Proposition for Not<A>
+{
+    const VALUE: bool = if A::VALUE
+    {
+        False::VALUE
+    }
+    else
+    {
+        True::VALUE
+    };
 }
 
-impl<A: Proposition, B: Proposition> Proposition for And<A, B> {
-    const VALUE: bool = if A::VALUE && B::VALUE {
+impl<A: Proposition, B: Proposition> Proposition for And<A, B>
+{
+    const VALUE: bool = if A::VALUE
+        && B::VALUE
+    {
         True::VALUE
-    } else {
+    }
+    else
+    {
         False::VALUE
     };
 }
 
-impl<A: Proposition, B: Proposition> Proposition for Or<A, B> {
-    const VALUE: bool = if A::VALUE || B::VALUE {
+impl<A: Proposition, B: Proposition> Proposition for Or<A, B>
+{
+    const VALUE: bool = if A::VALUE
+        || B::VALUE
+    {
         True::VALUE
-    } else {
+    }
+    else
+    {
         False::VALUE
     };
 }
 
-impl<A: Proposition, B: Proposition> Proposition for Xor<A, B> {
-    const VALUE: bool = if A::VALUE != B::VALUE {
+impl<A: Proposition, B: Proposition> Proposition for Xor<A, B>
+{
+    const VALUE: bool = if A::VALUE != B::VALUE
+    {
         True::VALUE
-    } else {
+    }
+    else
+    {
         False::VALUE
     };
 }
 
-impl<A: Proposition, B: Proposition> Proposition for Implies<A, B> {
-    const VALUE: bool = if !A::VALUE || B::VALUE {
+impl<A: Proposition, B: Proposition> Proposition for Implies<A, B>
+{
+    const VALUE: bool = if !A::VALUE
+        || B::VALUE
+    {
         True::VALUE
-    } else {
+    }
+    else
+    {
         False::VALUE
     };
 }
 
-impl<A: Proposition, B: Proposition> Proposition for If<A, B> {
-    const VALUE: bool = if A::VALUE == B::VALUE {
+impl<A: Proposition, B: Proposition> Proposition for If<A, B>
+{
+    const VALUE: bool = if A::VALUE == B::VALUE
+    {
         True::VALUE
-    } else {
+    }
+    else
+    {
         False::VALUE
     };
 }

@@ -8,43 +8,52 @@ use velum::{
     },
     profiling::{self as p, ProfilingConfig, gpu::*},
 };
-fn profiling_test_view(context: &velum::backend::context::Context) -> wgpu::TextureView {
+fn profiling_test_view(context: &velum::backend::context::Context) -> wgpu::TextureView
+{
     context
         .device()
-        .create_texture(&wgpu::TextureDescriptor {
+        .create_texture(&wgpu::TextureDescriptor
+        {
             label: None,
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 1,
+            size: wgpu::Extent3d
+            {
+                width:                 1,
+                height:                1,
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
+            sample_count:    1,
+            dimension:       wgpu::TextureDimension::D2,
+            format:          wgpu::TextureFormat::Rgba8Unorm,
+            usage:           wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats:    &[],
         })
         .create_view(&Default::default())
 }
 
-fn config() -> ProfilingConfig {
-    ProfilingConfig {
-        gpu: GpuProfilingConfig {
+fn config() -> ProfilingConfig
+{
+    ProfilingConfig
+    {
+        gpu: GpuProfilingConfig
+        {
             level: Detailed,
             ..Default::default()
         },
         ..ProfilingConfig::DISABLED
     }
 }
-fn frame(c: &Context) -> OffscreenFrame {
+fn frame(c: &Context) -> OffscreenFrame
+{
     OffscreenFrame::new(c, profiling_test_view(c)).unwrap()
 }
-fn compute(e: &mut CommandEncoder) {
+fn compute(e: &mut CommandEncoder)
+{
     drop(e.begin_compute_pass(&Default::default()));
 }
 #[test]
-fn levels_and_limits() {
+fn levels_and_limits()
+{
     use wgpu::Features as F;
     let mut supported = F::empty();
     for (f, l) in [
@@ -52,7 +61,8 @@ fn levels_and_limits() {
         (F::TIMESTAMP_QUERY, Passes),
         (F::TIMESTAMP_QUERY_INSIDE_ENCODERS, Encoders),
         (F::TIMESTAMP_QUERY_INSIDE_PASSES, Detailed),
-    ] {
+    ]
+    {
         supported |= f;
         assert_eq!(effective_level(Detailed, capabilities(supported)), l);
         assert_eq!(
@@ -60,7 +70,8 @@ fn levels_and_limits() {
             F::TEXTURE_COMPRESSION_BC | supported
         );
     }
-    for n in [0, 1, 3, 4097, u32::MAX] {
+    for n in [0, 1, 3, 4097, u32::MAX]
+    {
         assert!(!valid_config(GpuProfilingConfig {
             queries_per_block: n,
             ..Default::default()
@@ -78,15 +89,17 @@ fn levels_and_limits() {
         duration(4, 9, 2.),
         Some(std::time::Duration::from_nanos(10))
     );
-    for period in [0., -1., f32::INFINITY, f32::NAN, f32::MAX] {
+    for period in [0., -1., f32::INFINITY, f32::NAN, f32::MAX]
+    {
         assert_eq!(duration(0, u64::MAX, period), None);
     }
     assert_eq!(duration(9, 8, 1.), None);
 }
 #[test]
-fn unsupported_preserves_frame_and_reconfiguration() {
+fn unsupported_preserves_frame_and_reconfiguration()
+{
     let (d, q) = wgpu::Device::noop(&Default::default());
-    let c = Context::from_device(d, q);
+    let c      = Context::from_device(d, q);
     p::configure(&c, config()).unwrap();
     let f = frame(&c);
     assert!(p::disable(&c).is_err());
@@ -103,23 +116,27 @@ fn unsupported_preserves_frame_and_reconfiguration() {
     );
     p::configure(
         &c,
-        ProfilingConfig {
+        ProfilingConfig
+        {
             metrics: true,
             ..ProfilingConfig::DISABLED
         },
     )
-    .unwrap();
+        .unwrap();
     frame(&c).finish();
     assert_eq!(
         p::pop_completed_frame(&c).unwrap().unwrap().gpu.status,
         GpuFrameStatus::Disabled
     );
 }
-fn wait(c: &Context) {
-    c.device()
-        .poll(wgpu::PollType::Wait {
+fn wait(c: &Context)
+{
+    c
+        .device()
+        .poll(wgpu::PollType::Wait
+        {
             submission_index: None,
-            timeout: Some(std::time::Duration::from_secs(10)),
+            timeout:          Some(std::time::Duration::from_secs(10)),
         })
         .unwrap();
     poll(c);

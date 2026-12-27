@@ -1,7 +1,8 @@
 use super::*;
 use crate::validation::{Const, Nat, Proof, Proposition};
 #[test]
-fn dimensions_and_budgets() {
+fn dimensions_and_budgets()
+{
     type C = Budget<Elements<Const<4096>>>;
     type R = Requirement<Elements<Const<1024>>>;
     type Rest = <C as Remaining<R>>::Output;
@@ -29,7 +30,8 @@ fn dimensions_and_budgets() {
     assert!(<Requirement<Bytes<Const<0>>> as FitsIn<Budget<Bytes<Const<0>>>>>::Condition::VALUE);
 }
 #[test]
-fn alignments_and_layouts() {
+fn alignments_and_layouts()
+{
     assert!(!ValidAlignment::<Const<0>>::VALUE);
     assert!(!ValidAlignment::<Const<3>>::VALUE);
     assert!(ValidAlignment::<Const<64>>::VALUE);
@@ -51,7 +53,8 @@ fn alignments_and_layouts() {
     assert!(!ValidLayout::<ArrayLayout<u8, Const<{ isize::MAX as usize + 1 }>>>::VALUE);
 }
 #[test]
-fn regions_and_guarded_predicates() {
+fn regions_and_guarded_predicates()
+{
     type A = ByteRegion<Const<0>, Const<8>, Const<4>>;
     type B = ByteRegion<Const<8>, Const<8>, Const<4>>;
     type C = ByteRegion<Const<4>, Const<8>, Const<4>>;
@@ -81,7 +84,8 @@ type Medium = Requirement<Elements<Const<1024>>>;
 type Large = Requirement<Elements<Const<2048>>>;
 pub type Frame = Sequential<Concurrent<Medium, Small>, Large>;
 #[test]
-fn plan_algebra() {
+fn plan_algebra()
+{
     assert_eq!(<Frame as MemoryRequirement>::Quantity::VALUE, 2048);
     assert_eq!(
         <Either<Medium, Large> as MemoryRequirement>::Quantity::VALUE,
@@ -107,7 +111,8 @@ fn plan_algebra() {
     assert!(!PlanValid::<Frame, Budget<Elements<Const<2047>>>>::VALUE);
 }
 #[test]
-fn byte_plan_padding_and_regions() {
+fn byte_plan_padding_and_regions()
+{
     type A = LayoutPlan<TypeLayout<u8>>;
     type B = LayoutPlan<TypeLayout<u32>>;
     type P = Concurrent<A, B>;

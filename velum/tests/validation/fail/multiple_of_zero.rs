@@ -6,4 +6,6 @@ use support::validation::{Const, Proposition};
 
 const _: bool = MultipleOf::<Const<12>, Const<0>>::VALUE;
 
-fn main() {}
+fn main()
+{
+}

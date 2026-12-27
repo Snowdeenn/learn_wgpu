@@ -15,16 +15,18 @@ fn next_instance(collector: &mut ThreadCollector) -> ScopeInstanceId
 
     scope_instance_id(id)
 }
-fn find_parent(
-    collector: &ThreadCollector,
-    context: ProfilingContext,
-) -> Option<ScopeInstanceId> {
-    collector.active_scopes
+fn find_parent(collector: &ThreadCollector, context: ProfilingContext,) -> Option<ScopeInstanceId>
+{
+    collector
+        .active_scopes
         .iter()
         .rev()
-        .find(|scope| {
-            scope.context.session() == context.session()
-                && scope.context.frame() == context.frame()
+        .find(|scope|
+        {
+            scope.context.session()
+            == context.session()
+            && scope.context.frame()
+            == context.frame()
         })
         .map(|scope| scope.instance)
 }
@@ -32,11 +34,13 @@ pub(crate) fn begin_scope(
     collector: &mut ThreadCollector,
     context: ProfilingContext,
     scope: ScopeId,
-) -> ScopeInstanceId {
+) -> ScopeInstanceId
+{
     let instance = next_instance(collector);
-    let parent = find_parent(collector, context);
+    let parent   = find_parent(collector, context);
 
-    let active = ActiveScope {
+    let active = ActiveScope
+    {
         scope,
         instance,
         parent,
@@ -48,15 +52,17 @@ pub(crate) fn begin_scope(
 
     instance
 }
-fn remove_scope(
-    collector: &mut ThreadCollector,
-    instance: ScopeInstanceId,
-) -> Option<ActiveScope> {
+fn remove_scope(collector: &mut ThreadCollector, instance: ScopeInstanceId,) -> Option<ActiveScope>
+{
     let stack = &mut collector.active_scopes;
 
-    if stack.last().is_some_and(|scope| {
-        scope.instance == instance
-    }) {
+    if stack
+        .last()
+        .is_some_and(|scope|
+        {
+            scope.instance == instance
+        })
+    {
         return stack.pop();
     }
 
@@ -66,26 +72,26 @@ fn remove_scope(
 
     Some(stack.remove(index))
 }
-pub(crate) fn end_scope(
-    collector: &mut ThreadCollector,
-    instance: ScopeInstanceId,
-    end: clock::Timestamp,
-) -> bool {
-    let Some(active) = remove_scope(collector, instance) else {
+pub(crate) fn end_scope(collector: &mut ThreadCollector, instance: ScopeInstanceId, end: clock::Timestamp,) -> bool
+{
+    let Some(active) = remove_scope(collector, instance) else
+    {
         return false;
     };
 
     collector::record_event(
         collector,
-        ProfileEvent {
+        ProfileEvent
+        {
             context: active.context,
-            kind: EventKind::CpuScope(CpuScopeEvent {
-                scope: active.scope,
-                instance: active.instance,
-                parent: active.parent,
-                start: active.start,
-                end,
-            }),
+            kind: EventKind::CpuScope(CpuScopeEvent
+                {
+                    scope:    active.scope,
+                    instance: active.instance,
+                    parent:   active.parent,
+                    start:    active.start,
+                    end,
+                }),
         },
     )
 }

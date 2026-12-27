@@ -69,9 +69,13 @@ pub fn frame_status(
     frame: crate::profiling::FrameId,
 ) -> Result<Option<GpuFrameStatus>, crate::profiling::FrameProfilingError>
 {
-    let state = context.profiling.lock()
+    let state = context
+        .profiling
+        .lock()
         .map_err(|_| crate::profiling::FrameProfilingError::StatePoisoned)?;
-    Ok(state.session.as_ref()
+    Ok(state
+        .session
+        .as_ref()
         .and_then(|session| crate::profiling::session::gpu_status(session, frame))
         .or_else(|| state.completed.iter().find(|f| f.frame == frame).map(|f| f.gpu.status)))
 }

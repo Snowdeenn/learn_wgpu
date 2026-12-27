@@ -11,15 +11,17 @@ use super::{
 };
 
 #[test]
-fn outside_scope_stays_outside_with_an_active_scope_from_the_same_session() {
+fn outside_scope_stays_outside_with_an_active_scope_from_the_same_session()
+{
     let mut session = create_session(ProfilingConfig::FULL);
-    let context = begin_frame(&mut session).unwrap();
-    let frame = context.frame().unwrap();
-    let outside = session_context(&session);
-    with_context(context, || {
-        let _frame_scope = crate::profile_scope!("frame");
-        record_scope(outside);
-    });
+    let context     = begin_frame(&mut session).unwrap();
+    let frame       = context.frame().unwrap();
+    let outside     = session_context(&session);
+    with_context(context, ||
+        {
+            let _frame_scope = crate::profile_scope!("frame");
+            record_scope(outside);
+        });
     assert_eq!(publish_current().unwrap().published_events, 2);
     end_frame(&mut session, frame).unwrap();
     let collected = complete_cpu_collection(&mut session, frame).unwrap();
@@ -33,15 +35,17 @@ fn outside_scope_stays_outside_with_an_active_scope_from_the_same_session() {
     assert_eq!(profile.cpu.threads[0].scopes[0].parent, None);
 }
 
-fn record_scope(context: ProfilingContext) {
+fn record_scope(context: ProfilingContext)
+{
     with_context(context, || drop(crate::profile_scope!("test scope")));
 }
 
 #[test]
-fn publishes_concurrently_and_aggregates_each_collector_separately() {
+fn publishes_concurrently_and_aggregates_each_collector_separately()
+{
     let mut session = create_session(ProfilingConfig::FULL);
-    let context = begin_frame(&mut session).unwrap();
-    let frame = context.frame().unwrap();
+    let context     = begin_frame(&mut session).unwrap();
+    let frame       = context.frame().unwrap();
     assert_eq!(
         finalize_frame(&mut session, frame).unwrap_err(),
         FrameError::FrameActive
@@ -62,27 +66,32 @@ fn publishes_concurrently_and_aggregates_each_collector_separately() {
     );
 
     let barrier = Arc::new(Barrier::new(2));
-    std::thread::scope(|threads| {
-        let workers = (0..2)
-            .map(|_| {
-                let barrier = Arc::clone(&barrier);
-                threads.spawn(move || {
-                    with_context(context, || {
-                        let _parent = crate::profile_scope!("parent");
-                        let _child = crate::profile_scope!("child");
-                    });
-                    barrier.wait();
-                    publish_current().unwrap()
+    std::thread::scope(|threads|
+        {
+            let workers = (0..2)
+                .map(|_|
+                {
+                    let barrier = Arc::clone(&barrier);
+                    threads.spawn(move ||
+                        {
+                            with_context(context, ||
+                                {
+                                    let _parent = crate::profile_scope!("parent");
+                                    let _child  = crate::profile_scope!("child");
+                                });
+                            barrier.wait();
+                            publish_current().unwrap()
+                        })
                 })
-            })
-            .collect::<Vec<_>>();
-        for worker in workers {
-            let report = worker.join().unwrap();
-            assert_eq!(report.published_batches, 1);
-            assert_eq!(report.published_events, 2);
-            assert_eq!(report.rejected_batches, 0);
-        }
-    });
+                .collect::<Vec<_>>();
+            for worker in workers
+            {
+                let report = worker.join().unwrap();
+                assert_eq!(report.published_batches, 1);
+                assert_eq!(report.published_events, 2);
+                assert_eq!(report.rejected_batches, 0);
+            }
+        });
 
     assert_eq!(
         complete_cpu_collection(&mut session, frame)
@@ -95,13 +104,16 @@ fn publishes_concurrently_and_aggregates_each_collector_separately() {
     assert_eq!(profile.frame, frame);
     drop(session);
     assert_eq!(profile.cpu.status, CollectionStatus::Complete);
-    let [first, second] = profile.cpu.threads.as_slice() else {
+    let [first, second] = profile.cpu.threads.as_slice() else
+    {
         panic!("expected two collectors");
     };
     assert_ne!(first.collector, second.collector);
     assert_eq!(first.scopes[0].instance, second.scopes[0].instance);
-    for thread in [first, second] {
-        let [parent, child] = thread.scopes.as_slice() else {
+    for thread in [first, second]
+    {
+        let [parent, child] = thread.scopes.as_slice() else
+        {
             panic!("expected a parent and its child");
         };
         assert_eq!(parent.collector, thread.collector);
@@ -113,14 +125,16 @@ fn publishes_concurrently_and_aggregates_each_collector_separately() {
 }
 
 #[test]
-fn isolates_frames_sessions_and_outside_events_and_reports_late_data() {
-    let mut first = create_session(ProfilingConfig::FULL);
+fn isolates_frames_sessions_and_outside_events_and_reports_late_data()
+{
+    let mut first  = create_session(ProfilingConfig::FULL);
     let mut second = create_session(ProfilingConfig::FULL);
-    let a = begin_frame(&mut first).unwrap();
-    let b = begin_frame(&mut first).unwrap();
-    let c = begin_frame(&mut second).unwrap();
-    let unknown = super::context::frame_context(&first);
-    for context in [a, b, c, session_context(&first), unknown] {
+    let a          = begin_frame(&mut first).unwrap();
+    let b          = begin_frame(&mut first).unwrap();
+    let c          = begin_frame(&mut second).unwrap();
+    let unknown    = super::context::frame_context(&first);
+    for context in [a, b, c, session_context(&first), unknown]
+    {
         record_scope(context);
     }
     let publication = publish_current().unwrap();
@@ -134,7 +148,8 @@ fn isolates_frames_sessions_and_outside_events_and_reports_late_data() {
     assert!(take_outside_events(&mut first).is_empty());
     assert!(take_outside_events(&mut second).is_empty());
 
-    let finish = |session: &mut super::ProfilingSession, context: ProfilingContext| {
+    let finish = |session: &mut super::ProfilingSession, context: ProfilingContext|
+    {
         let frame = context.frame().unwrap();
         end_frame(session, frame).unwrap();
         complete_cpu_collection(session, frame).unwrap();
@@ -165,18 +180,21 @@ fn isolates_frames_sessions_and_outside_events_and_reports_late_data() {
 }
 
 #[test]
-fn inbox_saturation_counts_rejected_events_and_collector_losses_once() {
+fn inbox_saturation_counts_rejected_events_and_collector_losses_once()
+{
     let mut session = create_session(ProfilingConfig::FULL);
-    let context = begin_frame(&mut session).unwrap();
-    let frame = context.frame().unwrap();
+    let context     = begin_frame(&mut session).unwrap();
+    let frame       = context.frame().unwrap();
     with_collector(|collector| collector.max_events = 1).unwrap();
     let mut published = 0;
-    loop {
+    loop
+    {
         record_scope(context);
         record_scope(context);
         let report = publish_current().unwrap();
         assert_eq!(report.collector_dropped_events, 1);
-        if report.rejected_batches > 0 {
+        if report.rejected_batches > 0
+        {
             assert_eq!(report.published_events, 0);
             assert_eq!(report.rejected_events, 1);
             assert_eq!(report.unavailable_sessions, 0);
@@ -197,12 +215,14 @@ fn inbox_saturation_counts_rejected_events_and_collector_losses_once() {
 }
 
 #[test]
-fn collector_losses_without_a_destination_stay_unattributed() {
+fn collector_losses_without_a_destination_stay_unattributed()
+{
     let mut session = create_session(ProfilingConfig::FULL);
-    let a = begin_frame(&mut session).unwrap();
+    let a           = begin_frame(&mut session).unwrap();
     with_collector(|collector| collector.max_events = 0).unwrap();
     record_scope(a);
-    for _ in 0..1100 {
+    for _ in 0..1100
+    {
         record_scope(super::context::frame_context(&session));
     }
     record_scope(a);
@@ -221,10 +241,11 @@ fn collector_losses_without_a_destination_stay_unattributed() {
 }
 
 #[test]
-fn completed_cpu_collection_seals_the_frame_before_finalization() {
+fn completed_cpu_collection_seals_the_frame_before_finalization()
+{
     let mut session = create_session(ProfilingConfig::FULL);
-    let context = begin_frame(&mut session).unwrap();
-    let frame = context.frame().unwrap();
+    let context     = begin_frame(&mut session).unwrap();
+    let frame       = context.frame().unwrap();
     record_scope(context);
     publish_current().unwrap();
     end_frame(&mut session, frame).unwrap();
@@ -243,14 +264,17 @@ fn completed_cpu_collection_seals_the_frame_before_finalization() {
 }
 
 #[test]
-fn pending_frames_are_bounded_and_finalization_releases_capacity() {
+fn pending_frames_are_bounded_and_finalization_releases_capacity()
+{
     let mut session = create_session(ProfilingConfig::DISABLED);
-    let mut frames = Vec::new();
-    loop {
-        match begin_frame(&mut session) {
-            Ok(context) => frames.push(context.frame().unwrap()),
+    let mut frames  = Vec::new();
+    loop
+    {
+        match begin_frame(&mut session)
+        {
+            Ok(context)                           => frames.push(context.frame().unwrap()),
             Err(FrameError::TooManyPendingFrames) => break,
-            Err(error) => panic!("unexpected frame error: {error:?}"),
+            Err(error)                            => panic!("unexpected frame error: {error:?}"),
         }
         assert!(
             frames.len() <= 1000,
@@ -268,19 +292,22 @@ fn pending_frames_are_bounded_and_finalization_releases_capacity() {
 }
 
 #[test]
-fn frame_and_outside_event_limits_report_discarded_events() {
+fn frame_and_outside_event_limits_report_discarded_events()
+{
     let mut session = create_session(ProfilingConfig::FULL);
-    let context = begin_frame(&mut session).unwrap();
-    let outside = session_context(&session);
-    let frame = context.frame().unwrap();
+    let context     = begin_frame(&mut session).unwrap();
+    let outside     = session_context(&session);
+    let frame       = context.frame().unwrap();
     with_collector(|collector| collector.max_events = 16_384).unwrap();
     for (context, events) in [
         (context, 16_384),
         (outside, 16_384),
         (context, 1),
         (outside, 1),
-    ] {
-        for _ in 0..events {
+    ]
+    {
+        for _ in 0..events
+        {
             record_scope(context);
         }
         assert_eq!(publish_current().unwrap().published_events, events);
@@ -299,22 +326,25 @@ fn frame_and_outside_event_limits_report_discarded_events() {
 }
 
 #[test]
-fn clips_overlapping_children_and_detects_missing_parents_per_collector() {
+fn clips_overlapping_children_and_detects_missing_parents_per_collector()
+{
     let mut session = create_session(ProfilingConfig::FULL);
-    let context = begin_frame(&mut session).unwrap();
-    let frame = context.frame().unwrap();
-    let first = next_collector_id();
-    let second = next_collector_id();
-    let scope = next_scope_id();
-    let event = |instance, parent: Option<u64>, start, end| ProfileEvent {
+    let context     = begin_frame(&mut session).unwrap();
+    let frame       = context.frame().unwrap();
+    let first       = next_collector_id();
+    let second      = next_collector_id();
+    let scope       = next_scope_id();
+    let event = |instance, parent: Option<u64>, start, end| ProfileEvent
+    {
         context,
-        kind: EventKind::CpuScope(CpuScopeEvent {
-            scope,
-            instance: scope_instance_id(instance),
-            parent: parent.map(scope_instance_id),
-            start: test_timestamp(start),
-            end: test_timestamp(end),
-        }),
+        kind: EventKind::CpuScope(CpuScopeEvent
+            {
+                scope,
+                instance: scope_instance_id(instance),
+                parent:   parent.map(scope_instance_id),
+                start:    test_timestamp(start),
+                end:      test_timestamp(end),
+            }),
     };
     for (collector, events) in [
         (
@@ -329,14 +359,16 @@ fn clips_overlapping_children_and_detects_missing_parents_per_collector() {
             ],
         ),
         (second, vec![event(2, Some(1), 50, 80)]),
-    ] {
-        let report = publish(CollectorBatch {
-            metrics:Vec::new(),
-            collector,
-            events,
-            dropped_events: Vec::new(),
-            unattributed_dropped_events: 0,
-        });
+    ]
+    {
+        let report = publish(CollectorBatch
+            {
+                metrics:Vec::new(),
+                collector,
+                events,
+                dropped_events:              Vec::new(),
+                unattributed_dropped_events: 0,
+            });
         assert_eq!(report.published_batches, 1);
     }
     end_frame(&mut session, frame).unwrap();
@@ -344,7 +376,8 @@ fn clips_overlapping_children_and_detects_missing_parents_per_collector() {
     let result = finalize_frame(&mut session, frame).unwrap();
     assert_eq!(result.cpu.status, CollectionStatus::Partial);
     assert_eq!(result.cpu.dropped_events, 0);
-    let [first_thread, second_thread] = result.cpu.threads.as_slice() else {
+    let [first_thread, second_thread] = result.cpu.threads.as_slice() else
+    {
         panic!("expected two collectors");
     };
     assert!(

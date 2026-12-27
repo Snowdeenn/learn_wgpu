@@ -6,7 +6,8 @@ use velum::particle::{self, EffectDescription, ParticleEffect, ParticleSystem, E
 use velum::particle::modules::*;
 
 pub fn explosion<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync + 'static>(
-    object: RenderObject, encode: F,
+    object: RenderObject,
+    encode: F,
 ) -> Arc<EffectDescription>
 {
     Arc::new(EffectDescription

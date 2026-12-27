@@ -16,8 +16,8 @@ use crate::particle::{ParticleData, type_data::{Color, Trail}};
 /// The object geometry should be centered and have unit length along its X axis.
 pub struct RenderTrail<F>
 {
-    pub object: RenderObject,
-    pub encode: F,
+    pub object:     RenderObject,
+    pub encode:     F,
     pub max_points: usize,
     pub width:      f32,
 }
@@ -46,7 +46,8 @@ impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for 
         for (history, &color) in histories.iter().zip(colors)
         {
             let start = history.0.len().saturating_sub(self.max_points);
-            for (a, b) in history.0
+            for (a, b) in history
+                .0
                 .iter()
                 .skip(start)
                 .zip(history.0.iter().skip(start + 1))
@@ -59,12 +60,15 @@ impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for 
                 }
                 output.push(ParticleRenderInstance
                     {
-                        render: (self.encode)(ParticleSample {
-                        position: [a[0] + delta[0] * 0.5, a[1] + delta[1] * 0.5],
-                            scale: [length, self.width], color: color.0,
-                            rotation: delta[1].atan2(delta[0]), layer: 0,
-                    }),
-                    object: self.object.clone(),
+                        render: (self.encode)(ParticleSample
+                            {
+                                position: [a[0] + delta[0] * 0.5, a[1] + delta[1] * 0.5],
+                                scale:    [length, self.width],
+                                color:    color.0,
+                                rotation: delta[1].atan2(delta[0]),
+                                layer:    0,
+                            }),
+                        object: self.object.clone(),
                     });
             }
         }

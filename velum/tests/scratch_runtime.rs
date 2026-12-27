@@ -7,18 +7,21 @@ use velum::{memory::*, validation::Const, ScratchBuffer};
 type C = Elements<Const<8>>;
 type P = Requirement<C>;
 #[test]
-fn lifecycle_and_allocation_reuse() {
-    let mut b = ScratchBuffer::<usize, C>::new();
-    let physical = b.allocated_capacity();
+fn lifecycle_and_allocation_reuse()
+{
+    let mut b       = ScratchBuffer::<usize, C>::new();
+    let physical    = b.allocated_capacity();
     let mut address = None;
-    for _ in 0..10 {
+    for _ in 0..10
+    {
         let mut s = b.begin::<P>();
         let mut w = s.bounded::<Const<8>>();
         w.try_extend(0..8).unwrap();
         assert!(w.is_full());
         assert_eq!(w.remaining(), 0);
         let current = w.as_slice().as_ptr() as usize;
-        if let Some(p) = address {
+        if let Some(p) = address
+        {
             assert_eq!(p, current)
         }
         address = Some(current);
@@ -32,12 +35,13 @@ fn lifecycle_and_allocation_reuse() {
     }
 }
 #[test]
-fn bounded_error_retains_value_and_extension_is_partial() {
-    let mut b = ScratchBuffer::<String, C>::new();
-    let mut s = b.begin::<P>();
-    let mut w = s.bounded::<Const<2>>();
+fn bounded_error_retains_value_and_extension_is_partial()
+{
+    let mut b     = ScratchBuffer::<String, C>::new();
+    let mut s     = b.begin::<P>();
+    let mut w     = s.bounded::<Const<2>>();
     let mut input = (0..4).map(|i| i.to_string());
-    let error = w.try_extend(&mut input).unwrap_err();
+    let error     = w.try_extend(&mut input).unwrap_err();
     assert_eq!(error.0, "2");
     assert_eq!(input.next().unwrap(), "3");
     assert_eq!(w.as_slice(), &["0", "1"]);
@@ -46,7 +50,8 @@ fn bounded_error_retains_value_and_extension_is_partial() {
     assert_eq!(w.len(), 2);
 }
 #[test]
-fn exact_arrays_blocks_and_linear_budgets() {
+fn exact_arrays_blocks_and_linear_budgets()
+{
     let mut b = ScratchBuffer::<i32, C>::new();
     let mut s = b.begin::<P>();
     let v = s
@@ -66,14 +71,16 @@ fn exact_arrays_blocks_and_linear_budgets() {
     assert_eq!(f.as_slice().len(), 8);
 }
 #[test]
-fn checkpoints_scopes_and_forgetting() {
+fn checkpoints_scopes_and_forgetting()
+{
     let mut b = ScratchBuffer::<u32, C>::new();
     let mut s = b.begin::<P>();
     s.bounded::<Const<1>>().try_push(1).unwrap();
-    s.scope(|scope| {
-        let v = scope.exact::<Const<3>>().from_array([2, 3, 4]);
-        assert_eq!(v.len(), 3);
-    });
+    s.scope(|scope|
+        {
+            let v = scope.exact::<Const<3>>().from_array([2, 3, 4]);
+            assert_eq!(v.len(), 3);
+        });
     {
         let mut cp = s.checkpoint();
         cp.exact::<Const<2>>().from_array([5, 6]);
@@ -94,18 +101,22 @@ fn checkpoints_scopes_and_forgetting() {
     assert_eq!(f.as_slice(), &[1, 5, 6, 8]);
 }
 struct Tracked(Rc<Cell<usize>>);
-impl Drop for Tracked {
-    fn drop(&mut self) {
+impl Drop for Tracked
+{
+    fn drop(&mut self)
+    {
         self.0.set(self.0.get() + 1);
     }
 }
 #[test]
-fn forgot_session_is_recovered_by_next_begin() {
+fn forgot_session_is_recovered_by_next_begin()
+{
     let drops = Rc::new(Cell::new(0));
     let mut b = ScratchBuffer::<Tracked, C>::new();
     let mut s = b.begin::<P>();
     let mut w = s.bounded::<Const<3>>();
-    w.try_extend((0..3).map(|_| Tracked(drops.clone())))
+    w
+        .try_extend((0..3).map(|_| Tracked(drops.clone())))
         .ok()
         .unwrap();
     std::mem::forget(w);
@@ -118,10 +129,11 @@ fn forgot_session_is_recovered_by_next_begin() {
     assert_eq!(b.len(), 0);
 }
 #[test]
-fn panic_during_initialization_or_iteration_drops_only_constructed_elements() {
+fn panic_during_initialization_or_iteration_drops_only_constructed_elements()
+{
     let drops = Rc::new(Cell::new(0));
     let mut b = ScratchBuffer::<Tracked, C>::new();
-    let cap = b.allocated_capacity();
+    let cap   = b.allocated_capacity();
     assert!(catch_unwind(AssertUnwindSafe(|| {
         let mut s = b.begin::<P>();
         s.exact::<Const<8>>().fill_with(|i| {
@@ -152,12 +164,15 @@ fn panic_during_initialization_or_iteration_drops_only_constructed_elements() {
     assert_eq!(b.allocated_capacity(), cap);
 }
 #[test]
-fn zst_destructors_and_zero_regions() {
+fn zst_destructors_and_zero_regions()
+{
     use std::sync::atomic::{AtomicUsize, Ordering};
     static DROPS: AtomicUsize = AtomicUsize::new(0);
     struct Z;
-    impl Drop for Z {
-        fn drop(&mut self) {
+    impl Drop for Z
+    {
+        fn drop(&mut self)
+        {
             DROPS.fetch_add(1, Ordering::SeqCst);
         }
     }
@@ -172,12 +187,16 @@ fn zst_destructors_and_zero_regions() {
     assert_eq!(b.capacity(), 8);
 }
 #[test]
-fn destructor_panic_keeps_vec_valid() {
+fn destructor_panic_keeps_vec_valid()
+{
     struct D(Rc<Cell<usize>>, bool);
-    impl Drop for D {
-        fn drop(&mut self) {
+    impl Drop for D
+    {
+        fn drop(&mut self)
+        {
             self.0.set(self.0.get() + 1);
-            if self.1 {
+            if self.1
+            {
                 panic!("drop")
             }
         }
@@ -195,84 +214,103 @@ fn destructor_panic_keeps_vec_valid() {
     assert_eq!(count.get(), 2);
 }
 #[test]
-fn nested_plan_execution_and_parallel_disjoint_views() {
+fn nested_plan_execution_and_parallel_disjoint_views()
+{
     type A = Requirement<Elements<Const<2>>>;
     type B = Requirement<Elements<Const<3>>>;
     type Frame = Sequential<Concurrent<A, B>, Either<A, B>>;
     let mut b = ScratchBuffer::<usize, C>::new();
     let mut s = b.begin::<Frame>();
-    let (sum, last) = s.run(|root| {
-        root.sequential(
-            |concurrent| {
-                concurrent.concurrent(
-                    |i| i,
-                    |i| 10 + i,
-                    |mut left, mut right| {
-                        std::thread::scope(|scope| {
-                            scope.spawn(|| {
-                                for x in left.iter_mut() {
-                                    *x += 1;
-                                }
-                            });
-                            scope.spawn(|| {
-                                for x in right.iter_mut() {
-                                    *x += 2;
-                                }
-                            });
-                        });
-                        left.iter().chain(right.iter()).sum::<usize>()
-                    },
-                )
-            },
-            |either| either.right(|leaf| leaf.exact().fill_with(|i| i + 20).iter().sum::<usize>()),
-        )
-    });
+    let (sum, last) = s.run(|root|
+        {
+            root.sequential(
+                |concurrent|
+                {
+                    concurrent.concurrent(
+                        |i| i,
+                        |i| 10 + i,
+                        |mut left, mut right|
+                        {
+                            std::thread::scope(|scope|
+                                {
+                                    scope.spawn(||
+                                        {
+                                            for x in left.iter_mut()
+                                            {
+                                                *x += 1;
+                                            }
+                                        });
+                                    scope.spawn(||
+                                        {
+                                            for x in right.iter_mut()
+                                            {
+                                                *x += 2;
+                                            }
+                                        });
+                                });
+                            left.iter().chain(right.iter()).sum::<usize>()
+                        },
+                    )
+                },
+                |either| either.right(|leaf| leaf.exact().fill_with(|i| i + 20).iter().sum::<usize>()),
+            )
+        });
     assert_eq!(sum, 42);
     assert_eq!(last, 63);
     assert_eq!(s.finish().as_slice().len(), 0);
 }
 #[test]
-fn repetitions_and_exact_partitions() {
+fn repetitions_and_exact_partitions()
+{
     type A = Requirement<Elements<Const<2>>>;
     type Seq = RepeatSequential<A, Const<3>>;
-    let mut b = ScratchBuffer::<usize, C>::new();
-    let mut s = b.begin::<Seq>();
+    let mut b     = ScratchBuffer::<usize, C>::new();
+    let mut s     = b.begin::<Seq>();
     let mut total = 0;
-    s.run(|root| {
-        root.repeat(|i, leaf| {
-            total += leaf.exact().fill_with(|j| i + j).iter().sum::<usize>();
-        })
-    });
+    s.run(|root|
+        {
+            root.repeat(|i, leaf|
+                {
+                    total += leaf.exact().fill_with(|j| i + j).iter().sum::<usize>();
+                })
+        });
     assert_eq!(total, 9);
     drop(s);
     type Many = RepeatConcurrent<A, Const<4>>;
     let mut s = b.begin::<Many>();
-    s.run(|root| {
-        root.all_concurrent(
-            |i, j| i * 2 + j,
-            |mut all| {
-                let partitions = all.partition_exact_mut::<4>();
-                std::thread::scope(|scope| {
-                    for p in partitions {
-                        scope.spawn(move || {
-                            for x in p {
-                                *x += 100;
+    s.run(|root|
+        {
+            root.all_concurrent(
+                |i, j| i * 2 + j,
+                |mut all|
+                {
+                    let partitions = all.partition_exact_mut::<4>();
+                    std::thread::scope(|scope|
+                        {
+                            for p in partitions
+                            {
+                                scope.spawn(move ||
+                                    {
+                                        for x in p
+                                        {
+                                            *x += 100;
+                                        }
+                                    });
                             }
                         });
-                    }
-                });
-                assert_eq!(all.as_slice(), &[100, 101, 102, 103, 104, 105, 106, 107]);
-            },
-        )
-    });
+                    assert_eq!(all.as_slice(), &[100, 101, 102, 103, 104, 105, 106, 107]);
+                },
+            )
+        });
 }
 #[test]
-fn chunks_tails_and_uneven_dynamic_partitions() {
+fn chunks_tails_and_uneven_dynamic_partitions()
+{
     let mut b = ScratchBuffer::<i32, C>::new();
     let mut s = b.begin::<P>();
     let mut w = s.bounded::<Const<8>>();
     w.try_extend(0..5).unwrap();
-    let mut view = w.finish();
+    let mut view       = w.finish();
     let (blocks, tail) = view.as_chunks_mut::<2>();
     assert_eq!(blocks.len(), 2);
     assert_eq!(tail, &[4]);
@@ -282,10 +320,12 @@ fn chunks_tails_and_uneven_dynamic_partitions() {
     assert_eq!(parts.map(|s| s.len()), [1, 1, 1, 1, 1, 0, 0, 0]);
 }
 #[test]
-fn all_small_lengths_preserve_capacity_and_partition_coverage() {
+fn all_small_lengths_preserve_capacity_and_partition_coverage()
+{
     let mut b = ScratchBuffer::<usize, C>::new();
-    let cap = b.allocated_capacity();
-    for n in 0..=8 {
+    let cap   = b.allocated_capacity();
+    for n in 0..=8
+    {
         let mut s = b.begin::<P>();
         let mut w = s.bounded::<Const<8>>();
         w.try_extend(0..n).unwrap();
@@ -293,8 +333,10 @@ fn all_small_lengths_preserve_capacity_and_partition_coverage() {
         let parts = v.partition_mut::<3>();
         assert_eq!(parts.iter().map(|p| p.len()).sum::<usize>(), n);
         let mut pos = 0;
-        for part in parts {
-            for x in part {
+        for part in parts
+        {
+            for x in part
+            {
                 assert_eq!(*x, pos);
                 pos += 1;
             }
@@ -305,7 +347,8 @@ fn all_small_lengths_preserve_capacity_and_partition_coverage() {
 }
 #[cfg(feature = "scratch-metrics")]
 #[test]
-fn metrics_are_optional_and_observe_writes() {
+fn metrics_are_optional_and_observe_writes()
+{
     let mut b = ScratchBuffer::<u8, C>::new();
     {
         let mut s = b.begin::<P>();
@@ -320,13 +363,15 @@ fn metrics_are_optional_and_observe_writes() {
     assert_eq!(m.rejected, 1);
 }
 #[test]
-fn ownership_and_ctfe_compile_tests() {
+fn ownership_and_ctfe_compile_tests()
+{
     let t = trybuild::TestCases::new();
     t.pass("tests/scratch_ui/pass/*.rs");
     t.compile_fail("tests/scratch_ui/fail/*.rs");
 }
 #[test]
-fn compaction_and_clone_panic_keep_a_valid_prefix() {
+fn compaction_and_clone_panic_keep_a_valid_prefix()
+{
     let mut b = ScratchBuffer::<usize, C>::new();
     let mut s = b.begin::<P>();
     let mut w = s.bounded::<Const<8>>();
@@ -338,20 +383,23 @@ fn compaction_and_clone_panic_keep_a_valid_prefix() {
     let f = s.finish();
     assert_eq!(f.as_slice(), &[0, 2, 4, 6, 8, 10]);
     struct ClonePanic(Rc<Cell<usize>>);
-    impl Clone for ClonePanic {
-        fn clone(&self) -> Self {
+    impl Clone for ClonePanic
+    {
+        fn clone(&self) -> Self
+        {
             let n = self.0.get();
             self.0.set(n + 1);
-            if n == 2 {
+            if n == 2
+            {
                 panic!("clone")
             }
             Self(self.0.clone())
         }
     }
-    let calls = Rc::new(Cell::new(0));
-    let mut b = ScratchBuffer::<ClonePanic, C>::new();
-    let mut s = b.begin::<P>();
-    let mut w = s.bounded::<Const<8>>();
+    let calls  = Rc::new(Cell::new(0));
+    let mut b  = ScratchBuffer::<ClonePanic, C>::new();
+    let mut s  = b.begin::<P>();
+    let mut w  = s.bounded::<Const<8>>();
     let source = std::array::from_fn::<_, 4, _>(|_| ClonePanic(calls.clone()));
     assert!(catch_unwind(AssertUnwindSafe(|| {
         w.try_extend_from_slice(&source).ok();
@@ -360,17 +408,19 @@ fn compaction_and_clone_panic_keep_a_valid_prefix() {
     assert_eq!(w.len(), 2);
 }
 #[test]
-fn adjacent_explicit_regions_and_empty_plans() {
+fn adjacent_explicit_regions_and_empty_plans()
+{
     type Pair = RegionPair<ElementRegion<Const<0>, Const<2>>, ElementRegion<Const<2>, Const<3>>>;
     let mut b = ScratchBuffer::<usize, C>::new();
     let mut s = b.begin::<Pair>();
-    let sum = s.run(|root| {
-        root.regions(
-            |i| i,
-            |i| 10 + i,
-            |a, b| a.iter().chain(b.iter()).sum::<usize>(),
-        )
-    });
+    let sum = s.run(|root|
+        {
+            root.regions(
+                |i| i,
+                |i| 10 + i,
+                |a, b| a.iter().chain(b.iter()).sum::<usize>(),
+            )
+        });
     assert_eq!(sum, 34);
     drop(s);
     type Zero = RepeatSequential<Requirement<C>, Const<0>>;
@@ -381,7 +431,8 @@ fn adjacent_explicit_regions_and_empty_plans() {
     assert_eq!(s.exact::<Const<0>>().from_array([]).len(), 0);
 }
 #[test]
-fn nested_plan_panic_and_both_conditional_paths() {
+fn nested_plan_panic_and_both_conditional_paths()
+{
     type A = Requirement<Elements<Const<2>>>;
     let drops = Rc::new(Cell::new(0));
     let mut b = ScratchBuffer::<Tracked, C>::new();
@@ -400,11 +451,13 @@ fn nested_plan_panic_and_both_conditional_paths() {
     assert_eq!(b.len(), 0);
     let mut b = ScratchBuffer::<u8, C>::new();
     let mut s = b.begin::<Either<A, A>>();
-    s.run(|root| {
-        root.left(|leaf| {
-            assert_eq!(leaf.exact().from_array([1, 2]).as_slice(), &[1, 2]);
-        })
-    });
+    s.run(|root|
+        {
+            root.left(|leaf|
+                {
+                    assert_eq!(leaf.exact().from_array([1, 2]).as_slice(), &[1, 2]);
+                })
+        });
     drop(s);
     let mut s = b.begin::<P>();
     s.exact::<Const<8>>().fill_with(|i| i as u8);
@@ -412,18 +465,21 @@ fn nested_plan_panic_and_both_conditional_paths() {
     assert_eq!(s.finish().as_slice(), &[0, 2, 4, 6]);
 }
 #[test]
-fn reversed_adjacent_regions_preserve_declared_identity() {
+fn reversed_adjacent_regions_preserve_declared_identity()
+{
     type Pair = RegionPair<ElementRegion<Const<3>, Const<2>>, ElementRegion<Const<0>, Const<3>>>;
     let mut b = ScratchBuffer::<usize, C>::new();
     let mut s = b.begin::<Pair>();
-    s.run(|root| {
-        root.regions(
-            |i| 10 + i,
-            |i| i,
-            |a, b| {
-                assert_eq!(a.as_slice(), &[10, 11]);
-                assert_eq!(b.as_slice(), &[0, 1, 2]);
-            },
-        )
-    });
+    s.run(|root|
+        {
+            root.regions(
+                |i| 10 + i,
+                |i| i,
+                |a, b|
+                {
+                    assert_eq!(a.as_slice(), &[10, 11]);
+                    assert_eq!(b.as_slice(), &[0, 1, 2]);
+                },
+            )
+        });
 }

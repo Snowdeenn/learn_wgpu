@@ -105,7 +105,12 @@ crate::define_render_operation! {
     }
 }
 
-pub fn prepare_text(encoder: &mut backend::encoder::CommandEncoder, resources: &Resources, resolution: [u32; 2], scale_factor: f32,) -> Result<(), text::TextError>
+pub fn prepare_text(
+    encoder: &mut backend::encoder::CommandEncoder,
+    resources: &Resources,
+    resolution: [u32; 2],
+    scale_factor: f32,
+) -> Result<(), text::TextError>
 {
     let camera             = resources.read_resource::<Camera2D>();
     let rendering          = resources.read_resource::<SceneRendering>();
@@ -131,7 +136,7 @@ pub fn render(resources: &Resources, frame: &mut Frame<'_>) -> Result<(), SceneE
     {
         let rendering = resources.read_resource::<SceneRendering>();
         let mut velum = resources.write_resource::<Velum>();
-        let scene = velum.scene_mut(rendering.scene).unwrap();
+        let scene     = velum.scene_mut(rendering.scene).unwrap();
         particle::prepare_effects(scene.data.get_mut(rendering.particles).unwrap());
     }
 

@@ -79,14 +79,14 @@ mod tests
     fn with_session_releases_the_mutex_before_calling_user_code()
     {
         let (device, queue) = wgpu::Device::noop(&Default::default());
-        let context = Context::from_device(device, queue);
+        let context         = Context::from_device(device, queue);
         crate::profiling::enable(&context).unwrap();
 
         with_session(&context, ||
-        {
-            assert!(context.profiling.try_lock().is_ok());
-            assert!(crate::profiling::current_context().unwrap().frame().is_none());
-        });
+            {
+                assert!(context.profiling.try_lock().is_ok());
+                assert!(crate::profiling::current_context().unwrap().frame().is_none());
+            });
         assert!(crate::profiling::current_context().is_none());
     }
 }

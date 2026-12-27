@@ -74,8 +74,8 @@ pub struct Input
     keyboard:       ButtonState<KeyCode>,
     mouse:          ButtonState<MouseButton>,
     mouse_position: (f32, f32),
-    mouse_delta: (f32, f32),
-    scroll_delta: f32,
+    mouse_delta:    (f32, f32),
+    scroll_delta:   f32,
 }
 
 impl Input
@@ -164,6 +164,7 @@ impl Input
     }
 
     /// Accumule les mouvements relatifs reçus pendant la frame.
+
     pub fn add_mouse_delta(&mut self, dx: f32, dy: f32)
     {
         self.mouse_delta.0 += dx;
@@ -176,6 +177,7 @@ impl Input
     }
 
     /// Défilement vertical en lignes ; une valeur positive zoome vers l'avant.
+
     pub fn add_scroll_delta(&mut self, lines: f32)
     {
         self.scroll_delta += lines;
@@ -190,7 +192,7 @@ impl Input
     {
         self.keyboard.end_frame();
         self.mouse.end_frame();
-        self.mouse_delta = (0.0, 0.0);
+        self.mouse_delta  = (0.0, 0.0);
         self.scroll_delta = 0.0;
     }
 }

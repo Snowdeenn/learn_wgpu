@@ -34,19 +34,44 @@ pub use unit::{
     ElementOffset, ElementOffsetUnit, ElementUnit, Elements, Quantity, SizeOf,
 };
 
-mod sealed {
-    pub trait Quantity {}
-    pub trait BytePosition {}
-    pub trait Count {}
-    pub trait Budget {}
-    pub trait Requirement {}
-    pub trait Layout {}
-    pub trait Region {}
-    pub trait Plan {}
-    pub trait ToBytes<T> {}
-    pub trait ToElementsFloor<T> {}
-    pub trait ToElementsCeil<T> {}
-    pub trait ToElementsExact<T> {}
+mod sealed
+{
+    pub trait Quantity
+    {
+    }
+    pub trait BytePosition
+    {
+    }
+    pub trait Count
+    {
+    }
+    pub trait Budget
+    {
+    }
+    pub trait Requirement
+    {
+    }
+    pub trait Layout
+    {
+    }
+    pub trait Region
+    {
+    }
+    pub trait Plan
+    {
+    }
+    pub trait ToBytes<T>
+    {
+    }
+    pub trait ToElementsFloor<T>
+    {
+    }
+    pub trait ToElementsCeil<T>
+    {
+    }
+    pub trait ToElementsExact<T>
+    {
+    }
 }
 
 #[cfg(test)]

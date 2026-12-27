@@ -24,12 +24,16 @@ impl RenderOperation for ClearOnly
 
 pub struct DemoHandles
 {
-    pub blur:  EffectId,
+    pub blur:           EffectId,
     pub window_targets: Vec<target::RenderTarget>,
-    presenter: RenderDataId<CompositeEffect>,
+    presenter:          RenderDataId<CompositeEffect>,
 }
 
-pub fn build_scene(context: &velum::backend::context::Context, format: wgpu::TextureFormat, resolution: [u32; 2]) -> Result<(Scene, DemoHandles), Error>
+pub fn build_scene(
+    context: &velum::backend::context::Context,
+    format: wgpu::TextureFormat,
+    resolution: [u32; 2]
+) -> Result<(Scene, DemoHandles), Error>
 {
     let mut data     = RenderData::new();
     let mut renderer = SceneRenderer::new();
@@ -60,10 +64,10 @@ pub fn build_scene(context: &velum::backend::context::Context, format: wgpu::Tex
                 }),
             ClearOnly,
         ));
-    let blur      = BlurEffect::new(context, format, resolution);
+    let blur           = BlurEffect::new(context, format, resolution);
     let window_targets = vec![source.clone(), blur.target_a.clone(), blur.target_b.clone()];
-    let presenter = CompositeEffect::new(blur.output(), format);
-    let blur_id   = renderer.add_effect(blur);
+    let presenter      = CompositeEffect::new(blur.output(), format);
+    let blur_id        = renderer.add_effect(blur);
     renderer.connect(blur_id, BlurEffect::SOURCE, EffectSource::Target(source.clone()))?;
     renderer.append_effect(blur_id)?;
     renderer.add_pass(pass::render(
@@ -107,7 +111,8 @@ pub fn draw_frame(
     {
         return Ok(());
     }
-    for target in &handles.window_targets {
+    for target in &handles.window_targets
+    {
         target::resize(target, size.width, size.height)?;
     }
     // A local final pass is not an effect-graph consumer: follow bypass explicitly.

@@ -4,6 +4,7 @@ use velum::{
     validation::{Add, Const, Proof},
     ScratchBuffer,
 };
-fn main() {
+fn main()
+{
     let _ = Proof::<ValidAlignment<Const<3>>>::verify();
 }

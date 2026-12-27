@@ -14,7 +14,10 @@ pub struct SolidResources
     pub color:    Buffer<[f32; 4], Uniform>,
 }
 
-pub fn create_resources(gpu: &context::Context, format: wgpu::TextureFormat,) -> Result<SolidResources, Box<dyn std::error::Error>>
+pub fn create_resources(
+    gpu: &context::Context,
+    format: wgpu::TextureFormat,
+) -> Result<SolidResources, Box<dyn std::error::Error>>
 {
     let allocator = buffer::BufferAllocator::new(gpu);
     let color     = buffer::uniform::<[f32; 4]>(&allocator, 1)?;

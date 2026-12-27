@@ -19,15 +19,32 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order()
     impl Instance for DefaultObject
     {
     }
-    impl InstanceSource for DefaultObject {
+    impl InstanceSource for DefaultObject
+    {
         type Gpu = [f32; 4];
-        fn binding() -> InstanceBinding { InstanceBinding::Storage { group: 3, binding: 7 } }
-        fn gpu_data(&self) -> Self::Gpu { bytemuck::Zeroable::zeroed() }
+        fn binding() -> InstanceBinding
+        {
+            InstanceBinding::Storage
+            {
+                group:   3,
+                binding: 7
+            }
+        }
+        fn gpu_data(&self) -> Self::Gpu
+        {
+            bytemuck::Zeroable::zeroed()
+        }
     }
     impl ObjectInstance for DefaultObject
     {
-        fn geometry(&self) -> std::sync::Arc<Geometry> { panic!("Sorting does not resolve geometry") }
-        fn material(&self) -> Material { panic!("Sorting does not resolve materials") }
+        fn geometry(&self) -> std::sync::Arc<Geometry>
+        {
+            panic!("Sorting does not resolve geometry")
+        }
+        fn material(&self) -> Material
+        {
+            panic!("Sorting does not resolve materials")
+        }
     }
     assert_eq!(
         DefaultObject.sort_key(),
@@ -41,15 +58,32 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order()
     impl Instance for OrderedObject
     {
     }
-    impl InstanceSource for OrderedObject {
+    impl InstanceSource for OrderedObject
+    {
         type Gpu = [f32; 4];
-        fn binding() -> InstanceBinding { InstanceBinding::Storage { group: 3, binding: 7 } }
-        fn gpu_data(&self) -> Self::Gpu { panic!("Custom keys bypass GPU conversion") }
+        fn binding() -> InstanceBinding
+        {
+            InstanceBinding::Storage
+            {
+                group:   3,
+                binding: 7
+            }
+        }
+        fn gpu_data(&self) -> Self::Gpu
+        {
+            panic!("Custom keys bypass GPU conversion")
+        }
     }
     impl ObjectInstance for OrderedObject
     {
-        fn geometry(&self) -> std::sync::Arc<Geometry> { panic!("Sorting does not resolve geometry") }
-        fn material(&self) -> Material { panic!("Sorting does not resolve materials") }
+        fn geometry(&self) -> std::sync::Arc<Geometry>
+        {
+            panic!("Sorting does not resolve geometry")
+        }
+        fn material(&self) -> Material
+        {
+            panic!("Sorting does not resolve materials")
+        }
         fn sort_key(&self) -> DrawSortKey
         {
             DrawSortKey

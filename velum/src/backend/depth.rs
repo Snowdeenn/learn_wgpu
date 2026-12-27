@@ -39,7 +39,8 @@ impl DepthTarget
                     format:       FORMAT,
                     usage:        wgpu::TextureUsages::RENDER_ATTACHMENT,
                     sample_count: 1,
-                }).expect("Invalid render target"),
+                })
+                .expect("Invalid render target"),
         }
     }
     pub fn target(&self) -> RenderTarget

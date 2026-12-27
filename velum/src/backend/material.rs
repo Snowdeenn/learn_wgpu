@@ -52,13 +52,13 @@ pub fn create(pipeline: RenderPipeline, bindings: Vec<BindingSet>,) -> RenderRes
     validate(&pipeline, &bindings)?;
 
     Ok(Material
-    {
-        inner: Arc::new(MaterialInner
-            {
-                pipeline,
-                bindings
-            })
-    })
+        {
+            inner: Arc::new(MaterialInner
+                {
+                    pipeline,
+                    bindings
+                })
+        })
 }
 
 pub fn try_update(material: &mut Material, pipeline: RenderPipeline, bindings: Vec<BindingSet>,) -> RenderResult<()>

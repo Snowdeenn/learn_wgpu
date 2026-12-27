@@ -30,14 +30,14 @@ crate::unique_resource!(TriangleGeometry, Arc<backend::Geometry>);
 pub struct SceneRendering
 {
     pub window_targets: Vec<backend::target::RenderTarget>,
-    pub scene:       SceneId,
-    pub mode:        RenderDataId<ScenePipeline>,
-    pub instances:   RenderDataId<InstanceData>,
-    pub particles:   RenderDataId<crate::particle::ParticleSystem>,
-    pub text_batch:  backend::text::TextBatch,
-    pub texts:       RenderDataId<Vec<backend::text::Text>>,
-    pub blur:        EffectId,
-    pub composition: RenderDataId<crate::effects::composite::CompositeEffect>,
+    pub scene:          SceneId,
+    pub mode:           RenderDataId<ScenePipeline>,
+    pub instances:      RenderDataId<InstanceData>,
+    pub particles:      RenderDataId<crate::particle::ParticleSystem>,
+    pub text_batch:     backend::text::TextBatch,
+    pub texts:          RenderDataId<Vec<backend::text::Text>>,
+    pub blur:           EffectId,
+    pub composition:    RenderDataId<crate::effects::composite::CompositeEffect>,
 }
 
 pub struct ParticleControls
@@ -48,7 +48,7 @@ pub struct ParticleControls
 #[derive(Clone)]
 pub struct ScenePipelines
 {
-    pub camera: backend::BindingSet,
+    pub camera:        backend::BindingSet,
     pub mesh:          RenderPipeline,
     pub texture:       RenderPipeline,
     pub texture_array: RenderPipeline,

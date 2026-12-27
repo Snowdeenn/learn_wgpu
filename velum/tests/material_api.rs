@@ -70,7 +70,7 @@ fn schemas_keep_sparse_locations_and_reject_conflicts()
 fn fallible_construction_never_requires_a_default_context()
 {
     let (device, queue) = wgpu::Device::noop(&Default::default());
-    let gpu = velum::backend::context::from_raw(device, queue);
+    let gpu             = velum::backend::context::from_raw(device, queue);
     assert!(velum::backend::shader::from_wgsl(&gpu, Some("invalid shader"), "not valid WGSL").is_err());
     assert!(velum::try_binding_set! {context: &gpu, group: 3, entries: []}.is_ok());
 }
@@ -115,7 +115,7 @@ fn report_has_explicit_scope_and_frame_outcomes()
 {
     use velum::backend::report::{self, ExternalCounters, FrameOutcome};
     let (device, queue) = wgpu::Device::noop(&Default::default());
-    let gpu = velum::backend::context::from_raw(device, queue);
+    let gpu             = velum::backend::context::from_raw(device, queue);
     report::begin();
     let frame_id = report::snapshot().frame_id;
     report::record_external(&gpu, ExternalCounters
@@ -131,7 +131,7 @@ fn report_has_explicit_scope_and_frame_outcomes()
     report::record_instance_upload(&gpu, 2, 32);
     report::diagnostic("custom operation", "missing application resource");
     report::abandoned(&gpu);
-    let r = report::snapshot();
+    let r     = report::snapshot();
     let stats = r.statistics;
     assert_eq!(
         (stats.render.draw_calls, stats.render.drawn_instances, stats.render.render_passes),

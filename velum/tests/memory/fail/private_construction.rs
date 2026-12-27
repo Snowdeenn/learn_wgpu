@@ -7,6 +7,7 @@ use core::marker::PhantomData;
 use collections::memory::*;
 use collections::validation::Const;
 
-fn main() {
+fn main()
+{
     let _ = Bytes::<Const<4>>(PhantomData);
 }

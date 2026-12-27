@@ -76,7 +76,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             format,
             usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             sample_count: 1,
-        }).expect("Invalid render target");
+        })
+        .expect("Invalid render target");
     let mut renderer = SceneRenderer::new();
     let mut data     = RenderData::new();
     let world        = data.insert(RenderPhase::new(PhaseId::OPAQUE, SortPolicy::BackToFront));
@@ -130,7 +131,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
     let mut final_texture = None;
     for (index, size) in [[320, 180], [320, 180], [480, 270]].into_iter().enumerate()
     {
-        let output = gpu.device()
+        let output = gpu
+            .device()
             .create_texture(&wgpu::TextureDescriptor
             {
                 label: Some("Offscreen output"),
@@ -167,9 +169,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         phase.common = vec![cameras.world_bindings.clone().into()];
         particle::prepare_effect(&particles);
         let mut submitted = Ok(());
-        particle::with_prepared_effect(&particles, |prepared| {
-            submitted = prepared.submit(phase);
-        });
+        particle::with_prepared_effect(&particles, |prepared|
+            {
+                submitted = prepared.submit(phase);
+            });
         submitted?;
         let phase = data.require_mut(hud)?;
         phase.common = vec![cameras.screen_bindings.clone().into()];
@@ -188,9 +191,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
         let mut instance_uploader = velum::backend::instances::InstanceUploader::<
             _, velum::memory::Elements<velum::validation::Const<1024>>,
         >::new(&allocator);
-        velum::backend::instances::submit_with(&mut instance_uploader, &panel, phase, |instance| {
-            Ok(instance.object.clone())
-        })?;
+        velum::backend::instances::submit_with(&mut instance_uploader, &panel, phase, |instance|
+            {
+                Ok(instance.object.clone())
+            })?;
         text::prepare(
             frame.render_parts().0.retention_mut(),
             &text_batch,
@@ -203,7 +207,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
             },
         )?;
         frame.execute(&mut renderer, &mut data)?;
-        let report = frame.finish();
+        let report     = frame.finish();
         let statistics = report.statistics;
         println!(
             "image {index}: {} passes, {} dessins, {} instances, {} octets transférés, {} appel texte",
@@ -269,9 +273,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
     Ok(())
 }
 
-fn encode_particle(sample: ParticleSample) -> standard::mesh::MeshInstance {
-    standard::mesh::MeshInstance {
-        color: sample.color, offset: sample.position, scale: sample.scale,
-        rotation: sample.rotation, depth: 0.0, _padding: [0; 2],
+fn encode_particle(sample: ParticleSample) -> standard::mesh::MeshInstance
+{
+    standard::mesh::MeshInstance
+    {
+        color:    sample.color,
+        offset:   sample.position,
+        scale:    sample.scale,
+        rotation: sample.rotation,
+        depth:    0.0,
+        _padding: [0; 2],
     }
 }

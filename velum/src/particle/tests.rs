@@ -166,7 +166,9 @@ fn callbacks_can_control_effect_and_nested_visits_skip_borrowed_output()
             with_prepared_effect(&effect, |_| panic!("Output already borrowed"));
             output.instances_mut::<TestParticle>().nth(0).unwrap().render.depth = 7.0;
         });
-    with_prepared_effect(&effect, |output| assert_eq!(output.instances::<TestParticle>().nth(0).unwrap().render.depth, 7.0));
+    with_prepared_effect(&effect, |
+            output
+        | assert_eq!(output.instances::<TestParticle>().nth(0).unwrap().render.depth, 7.0));
 }
 
 #[test]
@@ -265,16 +267,17 @@ fn particle_metrics_sample_each_effect()
 {
     use crate::profiling::{self, metrics};
     let mut session = profiling::create_session(profiling::ProfilingConfig::FULL);
-    let a = create_effect(description(), [0.0; 2]);
-    let b = create_effect(description(), [0.0; 2]);
-    profiling::with_context(profiling::session_context(&session), || {
-        update_effect(&a, 0.5);
-        update_effect(&b, 0.5);
-        update_effect(&a, 2.0);
-    });
+    let a           = create_effect(description(), [0.0; 2]);
+    let b           = create_effect(description(), [0.0; 2]);
+    profiling::with_context(profiling::session_context(&session), ||
+        {
+            update_effect(&a, 0.5);
+            update_effect(&b, 0.5);
+            update_effect(&a, 2.0);
+        });
     profiling::publish_current();
     profiling::collect(&mut session);
-    let m = metrics::builtin::catalog().unwrap();
+    let m        = metrics::builtin::catalog().unwrap();
     let snapshot = metrics::snapshot(&session);
     assert_eq!(snapshot.exact_counter(m.spawned), Some(metrics::elements(4)));
     assert_eq!(snapshot.exact_counter(m.expired), Some(metrics::elements(2)));

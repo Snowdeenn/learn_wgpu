@@ -4,6 +4,7 @@ use velum::{
     validation::{Add, Const, Proof},
     ScratchBuffer,
 };
-fn main() {
+fn main()
+{
     AlignedLayout::<TypeLayout<u64>, Const<1>>::validate();
 }

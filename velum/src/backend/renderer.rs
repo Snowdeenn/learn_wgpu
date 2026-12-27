@@ -332,8 +332,8 @@ impl Renderer
 struct FrameCleanup
 {
     report_id: Option<u64>,
-    uploads: Option<crate::profiling::UploadStatistics>,
-    context: Context,
+    uploads:   Option<crate::profiling::UploadStatistics>,
+    context:   Context,
     #[cfg(feature = "profiling")]
     profiling: Option<FrameProfiling>,
 }
@@ -352,8 +352,8 @@ impl FrameCleanup
         Self
         {
             report_id: Some(super::report::current_id()),
-            uploads: None,
-            context: context.clone(),
+            uploads:   None,
+            context:   context.clone(),
             #[cfg(feature = "profiling")]
             profiling,
         }
@@ -365,7 +365,10 @@ impl FrameCleanup
 
     fn close(&mut self, outcome: super::report::FrameOutcome)
     {
-        let Some(id) = self.report_id.take() else { return };
+        let Some(id) = self.report_id.take() else
+        {
+            return
+        };
         let uploads = self.capture_uploads();
         super::report::publish(id, outcome, uploads);
         #[cfg(feature = "profiling")]

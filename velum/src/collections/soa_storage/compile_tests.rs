@@ -13,7 +13,7 @@ impl CompileFixture
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let directory = std::env::temp_dir()
             .join(format!("velum-soa-{}-{nonce}", std::process::id()));
-        let fixture = Self(directory);
+        let fixture     = Self(directory);
         let collections = fixture.0.join("collections");
         fs::create_dir_all(collections.join("soa_storage")).unwrap();
         let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/collections");

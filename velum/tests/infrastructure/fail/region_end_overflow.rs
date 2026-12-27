@@ -4,6 +4,10 @@ use velum::{
     validation::{Add, Const, Proof},
     ScratchBuffer,
 };
-fn main() {
-    let _ = Proof::<ValidRegion<ByteRegion<Const<{ usize::MAX }>, Const<1>>>>::verify();
+fn main()
+{
+    let _ = Proof::<ValidRegion<ByteRegion<Const<
+    {
+        usize::MAX
+    }>, Const<1>>>>::verify();
 }

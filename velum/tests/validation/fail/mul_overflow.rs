@@ -3,6 +3,11 @@ mod support;
 
 use support::validation::*;
 
-const _: usize = Mul::<Const<{ usize::MAX }>, Const<2>>::VALUE;
+const _: usize = Mul::<Const<
+{
+    usize::MAX
+}>, Const<2>>::VALUE;
 
-fn main() {}
+fn main()
+{
+}

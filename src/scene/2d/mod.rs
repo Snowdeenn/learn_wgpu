@@ -18,7 +18,7 @@ use winit::{event::{MouseScrollDelta, WindowEvent}, keyboard::PhysicalKey};
 pub struct Scene2D
 {
     controller: Camera2DController,
-    input: Input,
+    input:      Input,
 }
 
 impl Default for Scene2D
@@ -28,7 +28,7 @@ impl Default for Scene2D
         Self
         {
             controller: Camera2DController::new(250.0),
-            input: Input::new(),
+            input:      Input::new(),
         }
     }
 }
@@ -60,7 +60,7 @@ impl AppScene for Scene2D
         {
             let rendering = resources.read_resource::<SceneRendering>();
             let mut velum = resources.write_resource::<Velum>();
-            let scene = velum.scene_mut(rendering.scene).unwrap();
+            let scene     = velum.scene_mut(rendering.scene).unwrap();
             particle::update_effects(scene.data.get_mut(rendering.particles).unwrap(), dt);
         }
         self.controller.update(&mut resources.write_resource::<Camera2D>(), &self.input, dt);
@@ -102,8 +102,9 @@ impl AppScene for Scene2D
             }
             WindowEvent::MouseWheel { delta, .. } =>
             {
-                let lines = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => *y,
+                let lines = match delta
+                {
+                    MouseScrollDelta::LineDelta(_, y)      => *y,
                     MouseScrollDelta::PixelDelta(position) => position.y as f32 / 40.0,
                 };
                 self.input.add_scroll_delta(lines);
@@ -115,9 +116,14 @@ impl AppScene for Scene2D
         }
     }
 
-    fn resize(&mut self, resources: &Resources, resolution: [u32; 2]) {
-        if resolution.contains(&0) { return; }
-        for target in &resources.read_resource::<SceneRendering>().window_targets {
+    fn resize(&mut self, resources: &Resources, resolution: [u32; 2])
+    {
+        if resolution.contains(&0)
+        {
+            return;
+        }
+        for target in &resources.read_resource::<SceneRendering>().window_targets
+        {
             backend::target::resize(target, resolution[0], resolution[1]).expect("Unable to resize scene target");
         }
     }

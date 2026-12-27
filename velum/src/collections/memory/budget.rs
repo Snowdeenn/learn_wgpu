@@ -2,66 +2,98 @@
 use super::*;
 use crate::validation::{Le, Nat, Proof, Proposition, Sub};
 use core::marker::PhantomData;
-pub trait CountQuantity: Quantity<Unit: CountUnit> + sealed::Count {}
-pub trait CountUnit {
+pub trait CountQuantity: Quantity<Unit: CountUnit> + sealed::Count
+{
+}
+pub trait CountUnit
+{
     type Valid<N: Nat, A: Nat>: Proposition;
 }
 pub struct ByteAllocation<N, A>(PhantomData<(N, A)>);
 pub struct ElementAllocation<N, A>(PhantomData<(N, A)>);
-impl<N: Nat, A: Nat> Proposition for ByteAllocation<N, A> {
+impl<N: Nat, A: Nat> Proposition for ByteAllocation<N, A>
+{
     const VALUE: bool = core::alloc::Layout::from_size_align(N::VALUE, A::VALUE).is_ok();
 }
-impl<N: Nat, A: Nat> Proposition for ElementAllocation<N, A> {
-    const VALUE: bool = {
+impl<N: Nat, A: Nat> Proposition for ElementAllocation<N, A>
+{
+    const VALUE: bool =
+    {
         let _ = N::VALUE;
         A::VALUE == 1
     };
 }
-impl CountUnit for ByteUnit {
+impl CountUnit for ByteUnit
+{
     type Valid<N: Nat, A: Nat> = ByteAllocation<N, A>;
 }
-impl CountUnit for ElementUnit {
+impl CountUnit for ElementUnit
+{
     type Valid<N: Nat, A: Nat> = ElementAllocation<N, A>;
 }
-impl<N: Nat> sealed::Count for Bytes<N> {}
-impl<N: Nat> CountQuantity for Bytes<N> {}
-impl<N: Nat> sealed::Count for Elements<N> {}
-impl<N: Nat> CountQuantity for Elements<N> {}
+impl<N: Nat> sealed::Count for Bytes<N>
+{
+}
+impl<N: Nat> CountQuantity for Bytes<N>
+{
+}
+impl<N: Nat> sealed::Count for Elements<N>
+{
+}
+impl<N: Nat> CountQuantity for Elements<N>
+{
+}
 pub struct Budget<Q: CountQuantity>(PhantomData<Q>);
 pub struct Requirement<Q: CountQuantity>(PhantomData<Q>);
-pub trait MemoryBudget: sealed::Budget {
+pub trait MemoryBudget: sealed::Budget
+{
     type Quantity: CountQuantity;
 }
-pub trait MemoryRequirement: sealed::Requirement {
+pub trait MemoryRequirement: sealed::Requirement
+{
     type Quantity: CountQuantity;
 }
-impl<Q: CountQuantity> sealed::Budget for Budget<Q> {}
-impl<Q: CountQuantity> MemoryBudget for Budget<Q> {
+impl<Q: CountQuantity> sealed::Budget for Budget<Q>
+{
+}
+impl<Q: CountQuantity> MemoryBudget for Budget<Q>
+{
     type Quantity = Q;
 }
-impl<Q: CountQuantity> sealed::Requirement for Requirement<Q> {}
-impl<Q: CountQuantity> MemoryRequirement for Requirement<Q> {
+impl<Q: CountQuantity> sealed::Requirement for Requirement<Q>
+{
+}
+impl<Q: CountQuantity> MemoryRequirement for Requirement<Q>
+{
     type Quantity = Q;
 }
-impl<Q: CountQuantity> Budget<Q> {
-    pub const fn new() -> Self {
-        const {
+impl<Q: CountQuantity> Budget<Q>
+{
+    pub const fn new() -> Self
+    {
+        const
+        {
             let _ = Q::VALUE;
         }
         Self(PhantomData)
     }
 }
-impl<Q: CountQuantity> Requirement<Q> {
-    pub const fn new() -> Self {
-        const {
+impl<Q: CountQuantity> Requirement<Q>
+{
+    pub const fn new() -> Self
+    {
+        const
+        {
             let _ = Q::VALUE;
         }
         Self(PhantomData)
     }
 }
-pub trait FitsIn<B: MemoryBudget>: MemoryRequirement {
+pub trait FitsIn<B: MemoryBudget>: MemoryRequirement
+{
     type Condition: Proposition;
-    fn verify() {
+    fn verify()
+    {
         let _ = Proof::<Self::Condition>::verify();
     }
 }
@@ -71,7 +103,8 @@ where
 {
     type Condition = Le<<R::Quantity as Quantity>::Magnitude, B::Magnitude>;
 }
-pub trait Remaining<R: MemoryRequirement>: MemoryBudget {
+pub trait Remaining<R: MemoryRequirement>: MemoryBudget
+{
     type Output: MemoryBudget;
     fn remaining() -> Self::Output;
 }
@@ -81,20 +114,25 @@ where
     B::Rebind<Sub<B::Magnitude, <R::Quantity as Quantity>::Magnitude>>: CountQuantity,
 {
     type Output = Budget<B::Rebind<Sub<B::Magnitude, <R::Quantity as Quantity>::Magnitude>>>;
-    fn remaining() -> Self::Output {
+    fn remaining() -> Self::Output
+    {
         Self::Output::new()
     }
 }
-pub trait AddRequirement<R: MemoryRequirement>: MemoryRequirement {
+pub trait AddRequirement<R: MemoryRequirement>: MemoryRequirement
+{
     type Output: MemoryRequirement;
 }
-pub trait MinRequirement<R: MemoryRequirement>: MemoryRequirement {
+pub trait MinRequirement<R: MemoryRequirement>: MemoryRequirement
+{
     type Output: MemoryRequirement;
 }
-pub trait MaxRequirement<R: MemoryRequirement>: MemoryRequirement {
+pub trait MaxRequirement<R: MemoryRequirement>: MemoryRequirement
+{
     type Output: MemoryRequirement;
 }
-pub trait ScaleRequirement<N: Nat>: MemoryRequirement {
+pub trait ScaleRequirement<N: Nat>: MemoryRequirement
+{
     type Output: MemoryRequirement;
 }
 macro_rules! binary {
@@ -119,19 +157,23 @@ where
     type Output = Requirement<<R::Quantity as Scale<N>>::Output>;
 }
 /// Conversion policies for limits and needs are explicit, just as for quantities.
-pub trait ConvertBytes<T> {
+pub trait ConvertBytes<T>
+{
     type Output;
     fn convert_bytes() -> Self::Output;
 }
-pub trait ConvertFloor<T> {
+pub trait ConvertFloor<T>
+{
     type Output;
     fn convert_floor() -> Self::Output;
 }
-pub trait ConvertCeil<T> {
+pub trait ConvertCeil<T>
+{
     type Output;
     fn convert_ceil() -> Self::Output;
 }
-pub trait ConvertExact<T> {
+pub trait ConvertExact<T>
+{
     type Output;
     fn convert_exact() -> Self::Output;
 }

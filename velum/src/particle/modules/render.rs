@@ -32,9 +32,14 @@ impl<T: GpuInstance, F: Fn(ParticleSample) -> T + Send + Sync> RenderModule for 
         {
             output.push(ParticleRenderInstance
                 {
-                    render: (self.encode)(ParticleSample {
-                        position: position.0, scale: scale.0, color: color.0, rotation: rotation.0, layer: 0,
-                    }),
+                    render: (self.encode)(ParticleSample
+                        {
+                            position: position.0,
+                            scale:    scale.0,
+                            color:    color.0,
+                            rotation: rotation.0,
+                            layer:    0,
+                        }),
                     object: self.object.clone(),
                 });
         }

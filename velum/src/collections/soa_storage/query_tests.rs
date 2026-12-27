@@ -86,7 +86,7 @@ fn fetch_tuple_combines_shared_and_distinct_mutable_columns()
 #[test]
 fn fetch_tuple_allows_repeated_shared_access_to_a_column()
 {
-    let mut storage = sample_storage();
+    let mut storage     = sample_storage();
     let (first, second) = Query::<(&u32, &u32)>::new().fetch(&mut storage);
 
     assert_eq!(first, &[10, 20, 30]);
@@ -97,7 +97,7 @@ fn fetch_tuple_allows_repeated_shared_access_to_a_column()
 fn fetch_single_element_tuple_mutates_its_column()
 {
     let mut storage = sample_storage();
-    let (ids,) = Query::<(&mut u32,)>::new().fetch(&mut storage);
+    let (ids,)      = Query::<(&mut u32,)>::new().fetch(&mut storage);
     ids[0] = 42;
 
     assert_eq!(storage.column::<0>(), &[42, 20, 30]);
@@ -106,8 +106,8 @@ fn fetch_single_element_tuple_mutates_its_column()
 #[test]
 fn shared_queries_can_keep_results_alive_together()
 {
-    let storage = sample_storage();
-    let ids = Query::<&u32>::new().fetch(&storage);
+    let storage                  = sample_storage();
+    let ids                      = Query::<&u32>::new().fetch(&storage);
     let (names, flags, same_ids) = Query::<(&String, &bool, &u32)>::new().fetch(&storage);
 
     assert_eq!(ids, &[10, 20, 30]);
@@ -135,7 +135,7 @@ fn shared_tuple_results_outlive_the_query()
 #[test]
 fn shared_tuple_allows_repeated_reads_in_query_order()
 {
-    let storage = sample_storage();
+    let storage                  = sample_storage();
     let (flags, ids, same_flags) = Query::<(&bool, &u32, &bool)>::new().fetch(&storage);
 
     assert_eq!(flags, &[true, false, true]);
@@ -146,7 +146,7 @@ fn shared_tuple_allows_repeated_reads_in_query_order()
 #[test]
 fn tuples_return_empty_slices_for_empty_storage()
 {
-    let mut storage = SoaStorage::<TestRow>::new();
+    let mut storage  = SoaStorage::<TestRow>::new();
     let (names, ids) = Query::<(&String, &u32)>::new().fetch(&storage);
     assert!(names.is_empty());
     assert!(ids.is_empty());
@@ -164,7 +164,7 @@ fn explicit_indices_distinguish_columns_with_the_same_type()
     let (second, first) = Query::<(&mut u32, &mut u32)>::new()
         .fetch::<_, (Index<1>, Index<0>)>(&mut storage);
     second[0] += 2;
-    first[0] += 1;
+    first[0]  += 1;
 
     let (second, first) = Query::<(&u32, &u32)>::new()
         .fetch::<_, (Index<1>, Index<0>)>(&storage);
@@ -175,8 +175,8 @@ fn explicit_indices_distinguish_columns_with_the_same_type()
 #[test]
 fn tuple_query_can_be_reused_after_storage_changes()
 {
-    let mut storage = sample_storage();
-    let query = Query::<(&mut String, &u32)>::new();
+    let mut storage  = sample_storage();
+    let query        = Query::<(&mut String, &u32)>::new();
     let (names, ids) = query.fetch(&mut storage);
     names[0] = ids[0].to_string();
     storage.clear();

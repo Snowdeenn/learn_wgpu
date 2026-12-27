@@ -126,26 +126,35 @@ mod tests
     use super::*;
 
     #[test]
-    fn explicit_context_and_owned_inputs_do_not_need_a_registry() {
+    fn explicit_context_and_owned_inputs_do_not_need_a_registry()
+    {
         let (device, queue) = wgpu::Device::noop(&Default::default());
-        let context = backend::context::from_raw(device, queue);
-        let mut blur = BlurEffect::new(&context, wgpu::TextureFormat::Rgba8Unorm, [4, 4]);
-        let source = target::create_target(&context, &RenderTargetDescriptor {
-            label: "Owned source", size: TargetSize::Fixed { width: 4, height: 4 },
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
-            sample_count: 1,
-        }).unwrap();
+        let context         = backend::context::from_raw(device, queue);
+        let mut blur        = BlurEffect::new(&context, wgpu::TextureFormat::Rgba8Unorm, [4, 4]);
+        let source = target::create_target(&context, &RenderTargetDescriptor
+            {
+                label: "Owned source",
+                size: TargetSize::Fixed
+                {
+                    width:  4,
+                    height: 4
+                },
+                format:       wgpu::TextureFormat::Rgba8Unorm,
+                usage:        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                sample_count: 1,
+            })
+            .unwrap();
         let weak = source.downgrade();
         blur.set_input(BlurEffect::SOURCE, source).unwrap();
         drop(context);
         assert!(weak.upgrade().is_some());
         blur.prepare().unwrap();
         let (device, queue) = wgpu::Device::noop(&Default::default());
-        let foreign = backend::context::from_raw(device, queue);
-        let invalid = target::create_target(&foreign, &weak.upgrade().unwrap().descriptor()).unwrap();
+        let foreign         = backend::context::from_raw(device, queue);
+        let invalid         = target::create_target(&foreign, &weak.upgrade().unwrap().descriptor()).unwrap();
         assert!(matches!(blur.set_input(BlurEffect::SOURCE, invalid), Err(EffectError::IncompatibleInput { .. })));
-        blur.prepare().unwrap(); // Rejected input leaves the previous connection intact.
+        blur.prepare().unwrap();
+        // Rejected input leaves the previous connection intact.
         drop(blur);
         assert!(weak.upgrade().is_none());
     }
@@ -229,7 +238,8 @@ impl BlurEffect
                        | wgpu::TextureUsages::COPY_SRC,
                 sample_count: 1,
                 // jsp combien et ce que ça modifie
-            }).expect("Invalid render target");
+            })
+            .expect("Invalid render target");
 
         let blur_target_b = target::create_target(context, &RenderTargetDescriptor
             {
@@ -245,7 +255,8 @@ impl BlurEffect
                        | wgpu::TextureUsages::COPY_SRC,
                 sample_count: 1,
                 // jsp combien et ce que ça modifie
-            }).expect("Invalid render target");
+            })
+            .expect("Invalid render target");
 
         let blur_sampler = backend::sampler::filtering(
             context,
@@ -453,12 +464,13 @@ impl BlurEffect
                     "Source must be distinct from both private blur targets",
                 ));
         }
-        if !input.context().same_device(self.target_a.context()) {
+        if !input.context().same_device(self.target_a.context())
+        {
             return Err(incompatible("Source belongs to another device"));
         }
-        let source = input;
+        let source         = input;
         let source_texture = source.texture();
-        let texture = source_texture.as_raw();
+        let texture        = source_texture.as_raw();
         if texture.dimension()                 != wgpu::TextureDimension::D2
             || texture.depth_or_array_layers() != 1
             || texture.sample_count()          != 1

@@ -4,7 +4,8 @@ use velum::{
     validation::{Add, Const, Proof},
     ScratchBuffer,
 };
-fn main() {
+fn main()
+{
     type P = LayoutPlan<AlignedLayout<TypeLayout<u32>, Const<64>>>;
     let _ = ScratchBuffer::<u32, Elements<Const<16>>>::try_new_for::<P>();
 }

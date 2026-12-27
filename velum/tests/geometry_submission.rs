@@ -6,42 +6,53 @@ use velum::backend::{
 };
 
 #[derive(Clone)]
-struct Item {
+struct Item
+{
     geometry: Arc<Geometry>,
     material: Material,
-    color: [f32; 4],
+    color:    [f32; 4],
 }
-impl instances::Instance for Item {}
-impl InstanceSource for Item {
+impl instances::Instance for Item
+{
+}
+impl InstanceSource for Item
+{
     type Gpu = [f32; 4];
-    fn gpu_data(&self) -> Self::Gpu {
+    fn gpu_data(&self) -> Self::Gpu
+    {
         self.color
     }
-    fn binding() -> InstanceBinding {
-        InstanceBinding::Storage {
-            group: 0,
+    fn binding() -> InstanceBinding
+    {
+        InstanceBinding::Storage
+        {
+            group:   0,
             binding: 0,
         }
     }
 }
-impl ObjectInstance for Item {
-    fn geometry(&self) -> Arc<Geometry> {
+impl ObjectInstance for Item
+{
+    fn geometry(&self) -> Arc<Geometry>
+    {
         self.geometry.clone()
     }
-    fn material(&self) -> Material {
+    fn material(&self) -> Material
+    {
         self.material.clone()
     }
 }
 
 #[test]
-fn geometry_is_owned_and_submission_is_shared_and_transactional() {
+fn geometry_is_owned_and_submission_is_shared_and_transactional()
+{
     let (device, queue) = wgpu::Device::noop(&Default::default());
-    let gpu = context::from_raw(device, queue);
-    let allocator = buffer::BufferAllocator::new(&gpu);
-    let mesh = velum::geometry::create_triangle_vertices().0;
-    let geometry = Arc::new(geometry::from_mesh(&allocator, &mesh).unwrap());
-    let weak = Arc::downgrade(&geometry);
-    let mut slice = geometry.as_ref().clone();
+    let gpu             = context::from_raw(device, queue);
+    let allocator       = buffer::BufferAllocator::new(&gpu);
+    let mesh            = velum::geometry::create_triangle_vertices().0;
+    let geometry        = Arc::new(geometry::from_mesh(&allocator, &mesh).unwrap());
+    let weak            = Arc::downgrade(&geometry);
+    let mut slice       = geometry.as_ref().clone();
     slice.elements = 1..3;
     let slice = Arc::new(slice);
     let shader = shader::from_wgsl(
@@ -56,7 +67,7 @@ fn geometry_is_owned_and_submission_is_shared_and_transactional() {
         @fragment fn fs_main(input: Out) -> @location(0) vec4f { return input.color; }
     "#,
     )
-    .unwrap();
+        .unwrap();
     use velum::geometry::VertexFormat;
     let mut description =
         pipeline::PipelineDescriptor::new(shader, wgpu::TextureFormat::Rgba8Unorm);
@@ -95,10 +106,11 @@ fn geometry_is_owned_and_submission_is_shared_and_transactional() {
         _,
         velum::memory::Elements<velum::validation::Const<1>>,
     >::new(&allocator);
-    let prepared = instances::prepare_with(&mut uploader, &items, |item| {
-        Ok(RenderObject::new(item.geometry(), item.material()))
-    })
-    .unwrap();
+    let prepared = instances::prepare_with(&mut uploader, &items, |item|
+        {
+            Ok(RenderObject::new(item.geometry(), item.material()))
+        })
+        .unwrap();
     let mut prepared_phase = RenderPhase::new(PhaseId::OPAQUE, SortPolicy::PreserveOrder);
     instances::submit_prepared(prepared, &mut prepared_phase);
     assert_eq!(prepared_phase.objects().len(), 2);
@@ -109,7 +121,7 @@ fn geometry_is_owned_and_submission_is_shared_and_transactional() {
             .all(|object| object.instances == (0..1))
     );
     drop(prepared_phase);
-    let reference = RenderObject::new(geometry.clone(), items[0].material());
+    let reference   = RenderObject::new(geometry.clone(), items[0].material());
     let batch_items = vec![items[0].clone(); 5];
     let mut batch_uploader = instances::InstanceUploader::<
         _,
@@ -140,10 +152,10 @@ fn geometry_is_owned_and_submission_is_shared_and_transactional() {
         reference.clone(),
         &mut batch_phase,
     )
-    .unwrap();
+        .unwrap();
     assert!(batch_phase.objects().is_empty());
     let (device, queue) = wgpu::Device::noop(&Default::default());
-    let foreign = context::from_raw(device, queue);
+    let foreign         = context::from_raw(device, queue);
     let mut foreign_uploader = instances::InstanceUploader::<
         _,
         velum::memory::Elements<velum::validation::Const<2>>,
@@ -164,7 +176,7 @@ fn geometry_is_owned_and_submission_is_shared_and_transactional() {
         reference,
         &mut batch_phase,
     )
-    .unwrap();
+        .unwrap();
     assert_eq!(batch_phase.objects().len(), 3);
     drop(batch_phase);
     drop(batch_items);

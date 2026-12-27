@@ -656,8 +656,8 @@ impl<'a> RenderPipelineBuilder<'a>
     pub fn build(self, context: &gpu_context::Context) -> wgpu::RenderPipeline
     {
         #[cfg(feature="profiling-metrics")]
-    let _metrics=crate::profiling::mask_foreign(context);
-    let device = context.device();
+        let _metrics =crate::profiling::mask_foreign(context);
+        let device   = context.device();
         match self.layout
         {
             Layout::Descriptor(ref desc) =>
@@ -762,8 +762,8 @@ fn build(builder: RenderPipelineBuilder, layout: &wgpu::PipelineLayout, device: 
     };
 
     #[cfg(feature="profiling-metrics")]
-    let metric_start=crate::profiling::metrics::builtin::start();
-    let result=device.create_render_pipeline(&pipeline_desc);
+    let metric_start =crate::profiling::metrics::builtin::start();
+    let result       =device.create_render_pipeline(&pipeline_desc);
     #[cfg(feature="profiling-metrics")]
     crate::profiling::metrics::builtin::elapsed(metric_start, |b| b.render_creation);
     crate::velum_operation!(render_pipelines);

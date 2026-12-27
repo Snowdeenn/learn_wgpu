@@ -84,7 +84,6 @@ fn validate_vertex_format(types: &ShaderTypes, input: &ShaderIo, format: wgpu::V
 
     // wgpu-core 30 compares scalar kinds only; drivers fill missing components.
     if expected_kind != provided_kind
-        
     {
         return Err(RenderError::new(
                 "vertex layout",

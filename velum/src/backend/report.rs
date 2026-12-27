@@ -14,7 +14,7 @@ use crate::profiling::{FrameStatistics, UploadStatistics};
 #[derive(Debug, Default)]
 pub(crate) struct UploadPeriod
 {
-    current: UploadStatistics,
+    current:  UploadStatistics,
     previous: UploadStatistics,
 }
 
@@ -37,15 +37,15 @@ pub fn delta_uploads(previous: &UploadStatistics, current: &UploadStatistics) ->
 {
     UploadStatistics
     {
-        buffer_writes: current.buffer_writes.wrapping_sub(previous.buffer_writes),
-        buffer_bytes: current.buffer_bytes.wrapping_sub(previous.buffer_bytes),
-        texture_writes: current.texture_writes.wrapping_sub(previous.texture_writes),
-        texture_bytes: current.texture_bytes.wrapping_sub(previous.texture_bytes),
+        buffer_writes:        current.buffer_writes.wrapping_sub(previous.buffer_writes),
+        buffer_bytes:         current.buffer_bytes.wrapping_sub(previous.buffer_bytes),
+        texture_writes:       current.texture_writes.wrapping_sub(previous.texture_writes),
+        texture_bytes:        current.texture_bytes.wrapping_sub(previous.texture_bytes),
         instance_allocations: current.instance_allocations.wrapping_sub(previous.instance_allocations),
-        instance_writes: current.instance_writes.wrapping_sub(previous.instance_writes),
-        uploaded_instances: current.uploaded_instances.wrapping_sub(previous.uploaded_instances),
-        instance_bytes: current.instance_bytes.wrapping_sub(previous.instance_bytes),
-        external_bytes: current.external_bytes.wrapping_sub(previous.external_bytes),
+        instance_writes:      current.instance_writes.wrapping_sub(previous.instance_writes),
+        uploaded_instances:   current.uploaded_instances.wrapping_sub(previous.uploaded_instances),
+        instance_bytes:       current.instance_bytes.wrapping_sub(previous.instance_bytes),
+        external_bytes:       current.external_bytes.wrapping_sub(previous.external_bytes),
     }
 }
 
@@ -54,7 +54,7 @@ pub fn delta_uploads(previous: &UploadStatistics, current: &UploadStatistics) ->
 pub(crate) fn collect_uploads(context: &Context) -> UploadStatistics
 {
     let mut state = period(context);
-    let delta = delta_uploads(&state.previous, &state.current);
+    let delta     = delta_uploads(&state.previous, &state.current);
     state.previous = state.current;
     delta
 }
@@ -127,11 +127,11 @@ pub(crate) fn current_id() -> u64
 pub(crate) fn publish(id: u64, outcome: FrameOutcome, uploads: UploadStatistics)
 {
     FRAME.with_borrow_mut(|report|
-    {
-        report.frame_id = id;
-        report.outcome = outcome;
-        report.statistics.uploads = uploads;
-    });
+        {
+            report.frame_id           = id;
+            report.outcome            = outcome;
+            report.statistics.uploads = uploads;
+        });
 }
 pub fn diagnostic(context: impl Into<String>, message: impl Into<String>)
 {
@@ -184,7 +184,7 @@ pub fn record_buffer_write(context: &Context, bytes: u64)
     let _metrics = crate::profiling::mask_foreign(context);
     if bytes != 0
     {
-    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+        crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
             use crate::profiling::metrics::{counter,Quantity};
             counter::increment(b.buffer_writes,Quantity::new(1));
             counter::increment(b.buffer_bytes,Quantity::new(bytes));
@@ -192,7 +192,7 @@ pub fn record_buffer_write(context: &Context, bytes: u64)
         }));
         let u = &mut period(context).current;
         u.buffer_writes = u.buffer_writes.wrapping_add(1);
-        u.buffer_bytes = u.buffer_bytes.wrapping_add(bytes);
+        u.buffer_bytes  = u.buffer_bytes.wrapping_add(bytes);
     }
 }
 /// Declares one successful texture write outside the instrumented Velum helpers.
@@ -202,7 +202,7 @@ pub fn record_texture_write(context: &Context, bytes: u64)
     let _metrics = crate::profiling::mask_foreign(context);
     if bytes != 0
     {
-    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+        crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
             use crate::profiling::metrics::{counter,Quantity};
             counter::increment(b.texture_writes,Quantity::new(1));
             counter::increment(b.texture_bytes,Quantity::new(bytes));
@@ -210,7 +210,7 @@ pub fn record_texture_write(context: &Context, bytes: u64)
         }));
         let u = &mut period(context).current;
         u.texture_writes = u.texture_writes.wrapping_add(1);
-        u.texture_bytes = u.texture_bytes.wrapping_add(bytes);
+        u.texture_bytes  = u.texture_bytes.wrapping_add(bytes);
     }
 }
 /// Instance bytes belong exclusively to the instance category.
@@ -230,7 +230,7 @@ fn record_instances_upload(context: &Context, instances: u64, bytes: u64, alloca
     let _metrics = crate::profiling::mask_foreign(context);
     if bytes != 0
     {
-    crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
+        crate::record_metric!(crate::profiling::metrics::builtin::record(|b| {
             use crate::profiling::metrics::{counter,Quantity};
             counter::increment(b.instance_allocations,Quantity::new(u64::from(allocated)));
             counter::increment(b.instance_writes,Quantity::new(1));
@@ -240,9 +240,9 @@ fn record_instances_upload(context: &Context, instances: u64, bytes: u64, alloca
         }));
         let u = &mut period(context).current;
         u.instance_allocations = u.instance_allocations.wrapping_add(u64::from(allocated));
-        u.instance_writes = u.instance_writes.wrapping_add(1);
-        u.uploaded_instances = u.uploaded_instances.wrapping_add(instances);
-        u.instance_bytes = u.instance_bytes.wrapping_add(bytes);
+        u.instance_writes      = u.instance_writes.wrapping_add(1);
+        u.uploaded_instances   = u.uploaded_instances.wrapping_add(instances);
+        u.instance_bytes       = u.instance_bytes.wrapping_add(bytes);
     }
 }
 pub fn record_dispatch()

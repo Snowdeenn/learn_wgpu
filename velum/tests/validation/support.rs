@@ -6,15 +6,19 @@
 pub mod validation;
 
 // Also load the private aliases with the same arithmetic and predicate types.
-mod arithmetic {
+mod arithmetic
+{
     pub use super::validation::{Const, Rem, Sub};
 }
 
-mod logic {
+mod logic
+{
     use super::validation::{And, Eq, Gt, Le, Or};
 
-    pub mod propositions {
-        include!("../../src/collections/validation/logic/propostion.rs");
+    pub mod propositions
+    {
+        include!("../../src/collections/validation/logic/propostion.rs")
+        ;
     }
 }
 

@@ -186,15 +186,19 @@ impl SceneRenderer
                     ..
                 }) = entry.effect.passes().get(*pass_id)
                 {
-                    if attachement.colors.iter().flatten().any(|color|
-                    {
-                        match &color.target
+                    if attachement
+                        .colors
+                        .iter()
+                        .flatten()
+                        .any(|color|
                         {
-                            crate::backend::target::PassTarget::Offscreen(output) =>
+                            match &color.target
+                            {
+                                crate::backend::target::PassTarget::Offscreen(output) =>
                                 resolved.iter().any(|(_, input)| input.same_target(output)),
-                            crate::backend::target::PassTarget::Surface => false,
-                        }
-                    })
+                                crate::backend::target::PassTarget::Surface => false,
+                            }
+                        })
                     {
                         return Err(ScheduleError(
                                 "Effect writes to one of its input targets".into(),

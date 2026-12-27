@@ -60,7 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>
 {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter  = pollster::block_on(instance.request_adapter(&Default::default()))?;
-    let gpu = &pollster::block_on(context::create(&adapter, &Default::default()))?;
+    let gpu      = &pollster::block_on(context::create(&adapter, &Default::default()))?;
     let shader = shader::from_wgsl(
         gpu,
         Some("application payload"),
@@ -112,7 +112,8 @@ struct Out { @builtin(position) p:vec4f, @location(0) color:vec4f }
         },
     },
     ];
-    let output = gpu.device()
+    let output = gpu
+        .device()
         .create_texture(&wgpu::TextureDescriptor
         {
             label: Some("custom instance output"),

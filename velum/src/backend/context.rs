@@ -30,10 +30,10 @@ pub struct ContextInner
     #[cfg(feature="profiling-metrics")]
     pub(super) allocators:Mutex<Vec<std::sync::Weak<std::sync::RwLock<super::buffer::BufferArena>>>>,
     #[cfg(feature = "profiling-gpu")]
-    pub(crate) gpu: crate::profiling::gpu::GpuProfilingState,
+    pub(crate) gpu:     crate::profiling::gpu::GpuProfilingState,
     pub(crate) uploads: Mutex<super::report::UploadPeriod>,
-    pub device:     wgpu::Device,
-    pub queue:      wgpu::Queue,
+    pub device:         wgpu::Device,
+    pub queue:          wgpu::Queue,
     #[cfg(feature = "profiling")]
     pub(crate) profiling: Mutex<ContextProfiling>,
 }

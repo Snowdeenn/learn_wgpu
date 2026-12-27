@@ -29,7 +29,13 @@ use crate::{
     },
 };
 
-pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut Resources, format: wgpu::TextureFormat, resolution: [u32; 2],)
+pub fn initialize(
+    context: &context::Context,
+    velum: &mut Velum,
+    resources: &mut Resources,
+    format: wgpu::TextureFormat,
+    resolution: [u32; 2],
+)
 {
     let mut data           = RenderData::new();
     let mut scene_textures = Vec::new();
@@ -375,7 +381,8 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
             format,
             usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             sample_count: 1,
-        }).expect("Invalid render target");
+        })
+        .expect("Invalid render target");
 
 
     let particle_target = target::create_target(context, &RenderTargetDescriptor
@@ -389,7 +396,8 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
             format,
             usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             sample_count: 1,
-        }).expect("Invalid render target");
+        })
+        .expect("Invalid render target");
 
     let mut blur        = crate::effects::blur::BlurEffect::new(context, format, resolution);
     blur
@@ -408,11 +416,11 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
         ),
         mode,
         materials,
-        mesh_uploader: SceneUploader::new(&allocator),
+        mesh_uploader:   SceneUploader::new(&allocator),
         sprite_uploader: SceneUploader::new(&allocator),
-        array_uploader: SceneUploader::new(&allocator),
-        geometry:  geometry.clone(),
-        instances: instances,
+        array_uploader:  SceneUploader::new(&allocator),
+        geometry:        geometry.clone(),
+        instances:       instances,
     };
 
     let present_operation = PresentOperation
@@ -427,7 +435,7 @@ pub fn initialize(context: &context::Context, velum: &mut Velum, resources: &mut
     let particle_op = ParticleOperation
     {
         system: particles,
-        phase: backend::RenderPhase::new(backend::PhaseId::TRANSPARENT, backend::SortPolicy::PreserveOrder),
+        phase:  backend::RenderPhase::new(backend::PhaseId::TRANSPARENT, backend::SortPolicy::PreserveOrder),
     };
 
     let composition_op = CompositionOperation
@@ -615,9 +623,13 @@ fn scene_context(
 
 fn particle_gpu_data(sample: particle::modules::ParticleSample) -> standard::mesh::MeshInstance
 {
-    standard::mesh::MeshInstance {
-        color: sample.color, offset: sample.position, scale: sample.scale,
-        rotation: sample.rotation, depth: 0.0,
+    standard::mesh::MeshInstance
+    {
+        color:    sample.color,
+        offset:   sample.position,
+        scale:    sample.scale,
+        rotation: sample.rotation,
+        depth:    0.0,
         _padding: [0; 2],
     }
 }

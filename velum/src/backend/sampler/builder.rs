@@ -169,7 +169,6 @@ impl<'a> SamplerBuilder<'a>
     {
         context.device().create_sampler(&self.descriptor)
     }
-
 }
 
 impl<'a> Default for SamplerBuilder<'a>

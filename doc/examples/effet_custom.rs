@@ -45,7 +45,8 @@ impl OverlayEffect
                 usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 sample_count: 1,
             },
-        ).unwrap();
+        )
+            .unwrap();
         // Temporary binding. prepare() must reconnect it before this pass executes.
         let composition = CompositeEffect::new(output.clone(), format);
         let mut passes  = PassList::new();
@@ -80,7 +81,7 @@ impl OverlayEffect
             return Err(incompatible("Cannot read and write the same target"));
         }
         let source_texture = source.texture();
-        let texture = source_texture.as_raw();
+        let texture        = source_texture.as_raw();
         if texture.dimension()                          != wgpu::TextureDimension::D2
             || texture.depth_or_array_layers()          != 1
             || texture.sample_count()                   != 1

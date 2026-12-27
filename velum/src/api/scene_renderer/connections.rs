@@ -32,7 +32,9 @@ impl SceneRenderer
             {
                 self.entry(*producer)?;
             }
-            EffectSource::Target(_) => {}
+            EffectSource::Target(_) =>
+            {
+            }
         }
         let old = self
             .effects
@@ -90,7 +92,8 @@ impl SceneRenderer
                     let input = entry
                         .inputs
                         .get(name)
-                        .ok_or_else(|| ScheduleError("Missing bypass input".into()))?.clone();
+                        .ok_or_else(|| ScheduleError("Missing bypass input".into()))?
+                        .clone();
                     self.resolve(input, path)
                 };
                 path.pop();

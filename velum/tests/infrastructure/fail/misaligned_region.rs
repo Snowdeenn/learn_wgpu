@@ -4,6 +4,7 @@ use velum::{
     validation::{Add, Const, Proof},
     ScratchBuffer,
 };
-fn main() {
+fn main()
+{
     let _ = Proof::<ValidRegion<ByteRegion<Const<1>, Const<4>, Const<4>>>>::verify();
 }

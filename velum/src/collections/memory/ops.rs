@@ -2,28 +2,36 @@
 use super::*;
 use crate::validation::{Add, Div, Le, Max, Min, Mul, Nat, Proposition, Sub};
 use core::marker::PhantomData;
-pub trait QAdd<R: Quantity>: Quantity {
+pub trait QAdd<R: Quantity>: Quantity
+{
     type Output: Quantity;
 }
-pub trait QSub<R: Quantity>: Quantity {
+pub trait QSub<R: Quantity>: Quantity
+{
     type Output: Quantity;
 }
-pub trait QMin<R: Quantity>: Quantity {
+pub trait QMin<R: Quantity>: Quantity
+{
     type Output: Quantity<Unit = Self::Unit>;
 }
-pub trait QMax<R: Quantity>: Quantity {
+pub trait QMax<R: Quantity>: Quantity
+{
     type Output: Quantity<Unit = Self::Unit>;
 }
-pub trait Scale<N: Nat>: Quantity {
+pub trait Scale<N: Nat>: Quantity
+{
     type Output: Quantity<Unit = Self::Unit>;
 }
-pub trait Divide<N: Nat>: Quantity {
+pub trait Divide<N: Nat>: Quantity
+{
     type Output: Quantity<Unit = Self::Unit>;
 }
-pub trait Compare<R: Quantity<Unit = Self::Unit>>: Quantity {
+pub trait Compare<R: Quantity<Unit = Self::Unit>>: Quantity
+{
     type Condition: Proposition;
 }
-impl<Q: Quantity, R: Quantity<Unit = Q::Unit>> Compare<R> for Q {
+impl<Q: Quantity, R: Quantity<Unit = Q::Unit>> Compare<R> for Q
+{
     type Condition = Le<Q::Magnitude, R::Magnitude>;
 }
 macro_rules! counts {
@@ -75,6 +83,14 @@ offsets!(ByteOffset, Bytes);
 offsets!(ElementOffset, Elements);
 /// Select zero without evaluating an unused repeated magnitude.
 pub struct IfNonZero<N, A>(PhantomData<(N, A)>);
-impl<N: Nat, A: Nat> Nat for IfNonZero<N, A> {
-    const VALUE: usize = if N::VALUE == 0 { 0 } else { A::VALUE };
+impl<N: Nat, A: Nat> Nat for IfNonZero<N, A>
+{
+    const VALUE: usize = if N::VALUE == 0
+    {
+        0
+    }
+    else
+    {
+        A::VALUE
+    };
 }

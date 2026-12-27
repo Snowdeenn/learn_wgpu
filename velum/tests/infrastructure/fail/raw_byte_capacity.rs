@@ -4,6 +4,7 @@ use velum::{
     validation::{Add, Const, Proof},
     ScratchBuffer,
 };
-fn main() {
+fn main()
+{
     let _ = ScratchBuffer::<u32, Bytes<Const<16>>>::try_new();
 }

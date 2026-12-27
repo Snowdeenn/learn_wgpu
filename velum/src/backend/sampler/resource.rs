@@ -45,7 +45,10 @@ impl<K: SamplingKind> Bindable for Sampler<K>
     }
 }
 
-pub(super) fn create<K: SamplingKind>(context: &Context, desc: &wgpu::SamplerDescriptor<'_>) -> Result<Sampler<K>, SamplerError>
+pub(super) fn create<K: SamplingKind>(
+    context: &Context,
+    desc: &wgpu::SamplerDescriptor<'_>
+) -> Result<Sampler<K>, SamplerError>
 {
     K::validate(desc)?;
 

@@ -4,7 +4,8 @@ use velum::{
     validation::{Add, Const, Proof},
     ScratchBuffer,
 };
-fn main() {
+fn main()
+{
     let _ = velum::collections::scratch::PlanProof::<u32, Empty, Elements<Const<0>>>(
         core::marker::PhantomData,
     );

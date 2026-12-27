@@ -5,12 +5,14 @@ use crate::validation::Nat;
 use super::sealed;
 
 /// A sealed dimensional quantity whose magnitude is a symbolic `Nat` expression.
-pub trait Quantity: sealed::Quantity {
+pub trait Quantity: sealed::Quantity
+{
     type Unit;
     type Magnitude: Nat;
     type Rebind<N: Nat>: Quantity<Unit = Self::Unit, Magnitude = N>;
 
     /// Evaluates the magnitude using CTFE, rejecting invalid arithmetic.
+
     const VALUE: usize = Self::Magnitude::VALUE;
 }
 
@@ -62,10 +64,12 @@ pub struct SizeOf<T>(PhantomData<T>);
 /// The compilation target's alignment of `T`, in bytes.
 pub struct AlignOf<T>(PhantomData<T>);
 
-impl<T> Nat for SizeOf<T> {
+impl<T> Nat for SizeOf<T>
+{
     const VALUE: usize = core::mem::size_of::<T>();
 }
 
-impl<T> Nat for AlignOf<T> {
+impl<T> Nat for AlignOf<T>
+{
     const VALUE: usize = core::mem::align_of::<T>();
 }
