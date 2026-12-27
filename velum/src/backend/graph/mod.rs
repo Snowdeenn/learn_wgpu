@@ -11,6 +11,7 @@ mod resources;
 mod error;
 mod operation;
 mod validation;
+mod access;
 
 pub use node::RenderNode;
 pub use resources::{GraphResources, ResourceId, CompiledResource, GraphResource, GraphResourceVersion};
