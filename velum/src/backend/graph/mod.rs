@@ -2,16 +2,18 @@ use std::collections::{HashMap, VecDeque};
 
 use crate::{
     backend::{
-        buffer::BufferAllocator, context::Context, encoder::CommandEncoder, graph::resources::{GraphResourceLifeTime}, pass::{self, PassContext}, texture,
+        buffer::BufferAllocator, context::Context, encoder::CommandEncoder, graph::{node::CompiledNode, resources::GraphResourceLifeTime}, pass::{self, PassContext}, texture,
     }, collections::{DenseArena, Handle},
 };
 
 mod node;
 mod resources;
 mod error;
+mod operation;
 
 pub use node::RenderNode;
-pub use resources::{CompiledResource, GraphResource, GraphResourceKind, GraphResourceOrigin, GraphResourceVersion, ImportedResource};
+pub use resources::{GraphResources, ResourceId, CompiledResource, GraphResource, GraphResourceVersion};
+pub use operation::{GraphOperation, OperationFactory};
 pub use error::GraphError;
 
 pub struct RenderGraph
@@ -42,7 +44,31 @@ impl RenderGraph
         self.nodes.insert(node)
     }
 
-    pub fn add_resource(&mut self, resource: GraphResource) -> Handle<GraphResourceVersion>
+    /// Declares a texture allocated when the graph is compiled.
+
+    pub fn create_texture(&mut self, desc: wgpu::TextureDescriptor<'static>) -> ResourceId
+    {
+        self.add_resource(GraphResource::TransientTexture(desc))
+    }
+
+    /// Declares a buffer region allocated when the graph is compiled.
+
+    pub fn create_buffer(&mut self, desc: crate::backend::buffer::BufferDescriptor) -> ResourceId
+    {
+        self.add_resource(GraphResource::TransientBuffer(desc))
+    }
+
+    pub fn import_texture(&mut self, texture: texture::Texture) -> ResourceId
+    {
+        self.add_resource(GraphResource::ImportedTexture(texture))
+    }
+
+    pub fn import_buffer(&mut self, region: crate::backend::BufferRegion) -> ResourceId
+    {
+        self.add_resource(GraphResource::ImportedBuffer(region))
+    }
+
+    fn add_resource(&mut self, resource: GraphResource) -> ResourceId
     {
         let handle = self.resources.insert(resource);
         self
@@ -77,16 +103,24 @@ impl RenderGraph
 
     pub fn compile(self) -> Result<CompiledGraph, GraphError>
     {
-        let dep       = build_dependency(&self)?;
-        let order     = build_topological(&dep)?;
-        let lifetime  = compute_resource_lifetime(&self, &order);
-        let resources = build_physical_resource(&self)?;
+        let dep      = build_dependency(&self)?;
+        let order    = build_topological(&dep)?;
+        let lifetime = compute_resource_lifetime(&self, &order);
+        let physical = build_physical_resource(&self)?;
+        let resources = GraphResources::new(
+            self.versions,
+            physical,
+        );
+        let nodes = self
+            .nodes
+            .try_map(
+            |node| node.compile(&resources)
+        )?;
 
         Ok(CompiledGraph
             {
-                nodes:    self.nodes,
-                versions: self.versions,
-                output:   self.output,
+                nodes:  nodes,
+                output: self.output,
                 order,
                 lifetime,
                 resources
@@ -217,41 +251,14 @@ pub(super) fn build_physical_resource(graph: &RenderGraph)
     let mut compiled_resources = HashMap::new();
     for (handle, resource) in graph.resources.entries()
     {
-        let compiled_resource = match &resource.origin
+        let compiled_resource = match resource
         {
-            GraphResourceOrigin::Imported(r) =>
-            {
-                match r
-                {
-                    ImportedResource::Buffer(b) =>
-                    {
-                        CompiledResource::Buffer(b.clone())
-                    },
-                    ImportedResource::Texture(t) =>
-                    {
-                        CompiledResource::Texture(t.clone())
-                    },
-                }
-            },
-            GraphResourceOrigin::Transient =>
-            {
-                let context = graph.allocator.context();
-                match &resource.kind
-                {
-                    GraphResourceKind::Buffer(desc) =>
-                    {
-                        CompiledResource::Buffer(graph
-                            .allocator
-                            .allocate_region(desc)
-                            .map_err(|e| GraphError::Allocation(e))?)
-                    },
-                    GraphResourceKind::Texture(desc) =>
-                    {
-                        let texture = texture::create(context, &desc);
-                        CompiledResource::Texture(texture)
-                    },
-                }
-            },
+            GraphResource::ImportedBuffer(buffer)   => CompiledResource::Buffer(buffer.clone()),
+            GraphResource::ImportedTexture(texture) => CompiledResource::Texture(texture.clone()),
+            GraphResource::TransientBuffer(desc) =>
+                CompiledResource::Buffer(graph.allocator.allocate_region(desc)?),
+            GraphResource::TransientTexture(desc) =>
+                CompiledResource::Texture(texture::create(graph.allocator.context(), desc)),
         };
         compiled_resources.insert(handle, compiled_resource);
     }
@@ -260,19 +267,18 @@ pub(super) fn build_physical_resource(graph: &RenderGraph)
 
 pub struct CompiledGraph
 {
-    nodes:        DenseArena<RenderNode>,
+    nodes:        DenseArena<CompiledNode, RenderNode>,
     pub order:    Vec<Handle<RenderNode>>,
-    pub lifetime: HashMap<Handle<GraphResourceVersion>, GraphResourceLifeTime>,
-    versions:     DenseArena<GraphResourceVersion>,
-    output:       Vec<Handle<GraphResourceVersion>>,
-    resources:    HashMap<Handle<GraphResource>, CompiledResource>,
+    pub lifetime: HashMap<ResourceId, GraphResourceLifeTime>,
+    output:       Vec<ResourceId>,
+    resources:    GraphResources,
 }
 
 impl CompiledGraph
 {
     pub fn resource(&self, version: Handle<GraphResourceVersion>) -> Option<&CompiledResource>
     {
-        self.resources.get(&self.versions.get(version)?.handle)
+        self.resources.resource(version)
     }
 
     pub fn execute(
@@ -286,7 +292,6 @@ impl CompiledGraph
         {
             nodes,
             order,
-            versions,
             resources,
             ..
         } = self;
@@ -299,30 +304,30 @@ impl CompiledGraph
                 crate::backend::RenderError::new("render graph", "unknown node in execution order")
             )?;
             let resolve_texture = |id: &Handle<GraphResourceVersion>|
+            {
+                let resource = resources.resource(*id);
+                let Some(CompiledResource::Texture(texture)) = resource else
                 {
-                    let resource = versions.get(*id).and_then(|version| resources.get(&version.handle));
-                    let Some(CompiledResource::Texture(texture)) = resource else
-                    {
-                        return Err(crate::backend::RenderError::new(
-                                "render graph", "attachment version must reference a texture",
-                            )
-                            .into());
-                    };
-                    if !context.same_device(texture.context())
-                    {
-                        return Err(crate::backend::RenderError::new(
-                                "render graph", "attachment belongs to a different GPU device",
-                            )
-                            .into());
-                    }
-                    Ok(texture.view().clone())
+                    return Err(crate::backend::RenderError::new(
+                            "render graph", "attachment version must reference a texture",
+                        )
+                        .into());
                 };
+                if !context.same_device(texture.context())
+                {
+                    return Err(crate::backend::RenderError::new(
+                            "render graph", "attachment belongs to a different GPU device",
+                        )
+                        .into());
+                }
+                Ok(texture.view().clone())
+            };
             match &mut node.pass
             {
                 PassContext::Render { label, attachement, operation } =>
                 {
                     let resolved = pass::attachement::resolve(attachement, surface_view, resolve_texture)?;
-                    let colors = resolved.color_descriptors();
+                    let colors   = resolved.color_descriptors();
                     pass::execution::execute(
                         pass::execution::ResolvedPass::Render(
                             resolved.descriptor(*label, &colors),
@@ -334,10 +339,10 @@ impl CompiledGraph
                 }
                 PassContext::Compute { label, operation } =>
                     pass::execution::execute(
-                        pass::execution::ResolvedPass::Compute(*label, operation.as_mut()),
-                        encoder,
-                        data,
-                    )?,
+                    pass::execution::ResolvedPass::Compute(*label, operation.as_mut()),
+                    encoder,
+                    data,
+                )?,
             }
         }
         Ok(())

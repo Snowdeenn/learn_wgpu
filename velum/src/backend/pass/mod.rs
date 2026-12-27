@@ -145,33 +145,41 @@ impl<'a> DerefMut for ComputePass<'a>
     }
 }
 
-pub enum PassContext<T = RenderTarget>
+pub enum PassContext<
+    T = RenderTarget,
+    R = Box<dyn RenderOperation>,
+    C = Box<dyn ComputeOperation>,
+>
 {
     Render
     {
         label:       Option<&'static str>,
         attachement: RenderAttachement<T>,
-        operation:   Box<dyn RenderOperation>,
-
+        operation:   R,
     },
-    #[allow(
-        dead_code,
-        reason = "API du moteur conservee pour les autres scenes et modules."
-    )]
+
     Compute
     {
         label:     Option<&'static str>,
-        operation: Box<dyn ComputeOperation>,
-
+        operation: C,
     },
 }
+
+use crate::backend::graph::ResourceId;
+use crate::backend::graph::GraphOperation;
+pub type GraphPassContext = PassContext<
+    ResourceId,
+    GraphOperation<dyn RenderOperation>,
+    GraphOperation<dyn ComputeOperation>,
+>;
+
+pub type CompiledPassContext = PassContext<ResourceId>;
 
 pub fn render(
     label: Option<&'static str>,
     target: impl Into<PassTarget>,
     load: wgpu::LoadOp<wgpu::Color>,
     operation: impl RenderOperation + 'static,
-
 ) -> PassContext
 {
     PassContext::Render
@@ -187,7 +195,6 @@ pub fn render(
             depth: None,
         },
         operation: Box::new(operation),
-
     }
 }
 
@@ -201,7 +208,6 @@ pub fn compute(label: Option<&'static str>, operation: impl ComputeOperation + '
     {
         label,
         operation: Box::new(operation),
-
     }
 }
 

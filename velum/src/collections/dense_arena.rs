@@ -313,7 +313,31 @@ impl<D, Tag> DenseArena<D, Tag>
 
         Some(data)
     }
+    pub fn try_map<U, E>(self, f: impl FnMut(D) -> Result<U, E>,) -> Result<DenseArena<U, Tag>, E>
+    {
+        let Self
+        {
+            sparse,
+            dense,
+            dense_to_sparse,
+            free_head,
+            _marker,
+        } = self;
 
+        let dense = dense
+            .into_iter()
+            .map(f)
+            .collect::<Result<Vec<U>, E>>()?;
+
+        Ok(DenseArena
+            {
+                sparse,
+                dense,
+                dense_to_sparse,
+                free_head,
+                _marker,
+            })
+    }
     pub const fn get(&self, handle: Handle<Tag>) -> Option<&D>
     {
         if !self.is_handle_valid(handle)
@@ -811,5 +835,3 @@ mod tests
         }
     }
 }
-
-
