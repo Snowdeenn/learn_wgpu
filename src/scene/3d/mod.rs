@@ -143,12 +143,6 @@ impl AppScene for Scene3D
         if resolution[0]     > 0
             && resolution[1] > 0
         {
-            crate::backend::target::resize(
-                &resources.read_resource::<Scene3dData>().depth,
-                resolution[0],
-                resolution[1],
-            )
-                .expect("Unable to resize scene depth");
             resources.write_resource::<Scene3dData>().cam.aspect = resolution[0] as f32 / resolution[1] as f32;
         }
     }

@@ -3,8 +3,11 @@ use velum::{backend::{InstanceSource, buffer::StorageRead, shader}, camera::Came
 use new_collection::Id;
 use super::render::CubeOperation;
 use velum::{
-    RenderData, backend::{self, context, PhaseId, buffer::{self, BufferRegion, Uniform}, pass::{self, PassTarget}}, geometry::{Mesh, Vertex3D, VertexFormat}, scene_renderer::PassId
+    RenderData, backend::{self, context, PhaseId, buffer::{self, BufferRegion, Uniform},
+    pass::{PassTarget, RenderAttachement, ColorAttachement, DepthAttachement, PassContext}}, geometry::{Mesh, Vertex3D, VertexFormat}
 };
+use velum::backend::graph::{RenderGraph, RenderNode, GraphOperation};
+
 use crate::{core::Resources, scene::SceneResult};
 
 // Cube centré à l'origine, de côté 1. Quatre sommets par face pour les normales et UV.
@@ -190,14 +193,15 @@ const NUM_CUBE_VERTICES: usize = CUBE_VERTICES.len();
 
 pub struct Scene3dData
 {
-    pub depth:           backend::target::RenderTarget,
-    pub scene_id:        Id<velum::Scene>,
-    pub pass_id:         PassId,
-    pub cam:             Camera3d,
-    pub cam_uniform:     buffer::Buffer<Mat4, Uniform>,
-    pub cube_transforms: buffer::Buffer<Mat4, StorageRead>,
-    pub cube_angle:      f32,
-    pub cube_pos:        Vec3,
+    pub(super) cube:       backend::RenderObject,
+    pub(super) format:     wgpu::TextureFormat,
+    pub(super) resolution: [u32; 2],
+    pub scene_id:          Id<velum::Scene>,
+    pub cam:               Camera3d,
+    pub cam_uniform:       buffer::Buffer<Mat4, Uniform>,
+    pub cube_transforms:   buffer::Buffer<Mat4, StorageRead>,
+    pub cube_angle:        f32,
+    pub cube_pos:          Vec3,
 }
 
 pub struct GpuCube
@@ -232,9 +236,8 @@ pub fn setup_3d_scene(
     resolution: [u32; 2]
 ) -> SceneResult
 {
-    let mut data        = RenderData::new();
-    let mut cube_mesh   = Mesh::<Vertex3D>::new();
-    let mut sc_renderer = velum::scene_renderer::renderer();
+    let mut data      = RenderData::new();
+    let mut cube_mesh = Mesh::<Vertex3D>::new();
 
     CUBE_VERTICES
         .into_iter()
@@ -335,35 +338,22 @@ pub fn setup_3d_scene(
         }
     };
 
-    let cube_op = CubeOperation
-    {
-        object: cube_objet
-    };
-
-
-    let depth_target = backend::depth::DepthTarget::new(context, resolution);
-    let pass = pass::render(Some("Cube Pass"),
-        PassTarget::Surface,
-        wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-        cube_op,
-    )
-        .with_depth(depth_target.target());
-    let pass_id = sc_renderer.add_pass(pass);
-    let depth   = depth_target.target();
+    let renderer = build_renderer(context, format, resolution, cube_objet.clone())?;
 
     let cube_scene = velum.add_scene(velum::Scene
         {
-            renderer: sc_renderer.build(),
-            data
+            renderer,
+            data,
         });
 
     velum.activate(cube_scene)?;
 
     resources.insert(Scene3dData
         {
-            depth,
+            cube: cube_objet,
+            format,
+            resolution,
             scene_id: cube_scene,
-            pass_id,
             cam,
             cam_uniform,
             cube_transforms: transform_storage,
@@ -372,4 +362,139 @@ pub fn setup_3d_scene(
         });
 
     Ok(())
+}
+
+pub(super) fn build_renderer(
+    context: &context::Context,
+    format: wgpu::TextureFormat,
+    resolution: [u32; 2],
+    cube_objet: backend::RenderObject,
+) -> Result<velum::SceneRenderer, Box<dyn std::error::Error>>
+{
+    let present_shader = shader::from_wgsl(
+        context,
+        Some("Present 3D"),
+        include_str!("../../../velum/assets/shaders/present.wgsl"),
+    )?;
+    let present_pipeline = backend::pipeline::create_render(
+        context,
+        backend::PipelineDescriptor::new(present_shader, format),
+    )?;
+    let sampler = backend::sampler::filtering(context, "3D presentation sampler")
+        .map_err(|error| backend::RenderError::new("3D presentation sampler", format!("{error:?}")))?
+        .as_raw()
+        .clone();
+
+    let cube_op = CubeOperation
+    {
+        object: cube_objet
+    };
+
+
+    let mut graph       = RenderGraph::new(context);
+
+    let [width, height] = resolution;
+    let size = wgpu::Extent3d
+    {
+        width,
+        height,
+        depth_or_array_layers: 1
+    };
+    let depth = graph.create_texture(wgpu::TextureDescriptor
+        {
+            label: Some("3D depth"),
+            size,
+            mip_level_count: 1,
+            sample_count:    1,
+            dimension:       wgpu::TextureDimension::D2,
+            format:          backend::depth::FORMAT,
+            usage:           wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats:    &[],
+        });
+    let interm_texture = graph.create_texture(wgpu::TextureDescriptor
+        {
+            label: None,
+            format,
+            dimension:       wgpu::TextureDimension::D2,
+            sample_count:    1,
+            usage:           wgpu::TextureUsages::RENDER_ATTACHMENT |wgpu::TextureUsages::TEXTURE_BINDING,
+            mip_level_count: 1,
+            size,
+            view_formats: &[],
+        });
+
+    graph.add(RenderNode
+        {
+            label:          "Cube Pass".into(),
+            read:           vec![],
+            write:          vec![interm_texture, depth],
+            always_execute: false,
+            pass: PassContext::Render
+            {
+                label: Some("Cube Pass"),
+                attachement: RenderAttachement
+                {
+                    colors: vec![Some(ColorAttachement {
+                    target: PassTarget::Offscreen(interm_texture),
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                    depth: Some(DepthAttachement
+                        {
+                            target: depth,
+                            ops: wgpu::Operations
+                            {
+                                load:  wgpu::LoadOp::Clear(1.0),
+                                store: wgpu::StoreOp::Store,
+                            },
+                        }),
+                },
+                operation: GraphOperation::Ready(Box::new(cube_op)),
+            },
+        });
+    graph.add(RenderNode
+        {
+            label: "Present 3D".into(),
+            write: vec![],
+            read:  vec![interm_texture],
+            pass:           PassContext::Render
+            {
+                label:       Some("Present 3D"),
+                attachement: RenderAttachement
+                {
+                    colors: vec![Some(ColorAttachement {
+                target: PassTarget::Surface,
+                ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+                }
+                })],
+                    depth: None
+                },
+                operation:  GraphOperation::Deferred(Box::new(move |resources|
+                        {
+                            let source = resources.texture(interm_texture)?;
+                            let bindings  = velum::binding_set! {
+                                context: present_pipeline.context(),
+                              group: 0,
+                              entries: [
+                                  0 => backend::BindingResource::Texture(backend::texture::view(
+                                      source,
+                                      &wgpu::TextureViewDescriptor::default(),
+                                  )),
+                                  1 => backend::BindingResource::Sampler(sampler),
+                              ],
+                            };
+                            Ok(Box::new(velum::effects::present::PresentOperation
+                                    {
+                                        pipeline: present_pipeline,
+                                        source:   bindings,
+                                    }))
+                        }))
+            },
+            always_execute: false,
+        });
+    Ok(velum::SceneRenderer::from_graph(graph.compile()?))
 }
