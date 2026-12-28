@@ -2,7 +2,7 @@ use std::collections::{HashMap, VecDeque};
 
 use crate::{
     backend::{
-        buffer::BufferAllocator, context::Context, encoder::CommandEncoder, graph::{node::CompiledNode, resources::GraphResourceLifeTime}, pass::{self, PassContext}, texture,
+        buffer::BufferAllocator, context::Context, encoder::CommandEncoder, graph::{access::ResourceAccess, node::CompiledNode, resources::GraphResourceLifeTime}, pass::{self, PassContext}, texture,
     }, collections::{DenseArena, Handle},
 };
 
@@ -12,6 +12,7 @@ mod error;
 mod operation;
 mod validation;
 mod access;
+mod versioning;
 
 pub use node::RenderNode;
 pub use resources::{GraphResources, ResourceId, CompiledResource, GraphResource, GraphResourceVersion};
@@ -107,7 +108,10 @@ impl RenderGraph
     {
         validation::validate_graph(&self)?;
 
-        let dep      = build_dependency(&self)?;
+        let accesses = access::collect_accesses(&self)?;
+        validation::validate_accesses(&self, &accesses)?;
+
+        let dep      = build_dependency(&self, &accesses);
         let order    = build_topological(&dep)?;
         let lifetime = compute_resource_lifetime(&self, &order);
         let physical = build_physical_resource(&self)?;
@@ -138,50 +142,103 @@ pub struct DependencyGraph
     pub predecessor: HashMap<Handle<RenderNode>, Vec<Handle<RenderNode>>>,
 }
 
-pub(super) fn build_dependency(graph: &RenderGraph) -> Result<DependencyGraph, GraphError>
+pub(super) fn build_dependency(graph: &RenderGraph, access: &ResourceAccess) -> DependencyGraph
 {
-    let mut producers = HashMap::new();
-    let mut successor:   HashMap<Handle<RenderNode>, Vec<Handle<RenderNode>>> = HashMap::new();
-    let mut predecessor: HashMap<Handle<RenderNode>, Vec<Handle<RenderNode>>> = HashMap::new();
-
-    for (handle, node) in graph.nodes.entries()
+    let mut dependencies = DependencyGraph
     {
-        for write_resource in &node.write
-        {
-            if producers.get(write_resource).is_some()
-            {
-                return Err(GraphError::MultipleProducer);
-            }
-            producers.insert(*write_resource, handle);
-        }
-    }
-    for (consumer, node) in graph.nodes.entries()
-    {
-        for read_resource in &node.read
-        {
-            if let Some(&producer) = producers.get(read_resource)
-            {
-                let successors = successor.entry(producer).or_default();
-
-                if !successors.contains(&consumer)
-                {
-                    successors.push(consumer);
-                    predecessor.entry(consumer).or_default().push(producer);
-                }
-            }
-        }
-    }
+        successor: HashMap::new(),
+        predecessor: HashMap::new(),
+    };
     for (handle, _) in graph.nodes.entries()
     {
-        successor.entry(handle).or_default();
-        predecessor.entry(handle).or_default();
+        dependencies.successor.entry(handle).or_default();
+        dependencies.predecessor.entry(handle).or_default();
     }
 
-    Ok(DependencyGraph
+    let histories = versioning::build_histories(graph);
+    add_raw_dependencies(&mut dependencies, access);
+    add_war_dependencies(&mut dependencies, &histories, access);
+    add_waw_dependencies(&mut dependencies, &histories, access);
+    dependencies
+}
+
+fn add_edge(graph: &mut DependencyGraph, before: Handle<RenderNode>, after: Handle<RenderNode>)
+{
+    if before == after
+    {
+        return;
+    }
+    let successors = graph.successor.entry(before).or_default();
+    if !successors.contains(&after)
+    {
+        successors.push(after);
+        graph.predecessor.entry(after).or_default().push(before);
+    }
+}
+
+fn add_raw_dependencies(graph: &mut DependencyGraph, access: &ResourceAccess)
+{
+    for version in access.versions.values()
+    {
+        let Some(producer) = version.producer else
         {
-            successor,
-            predecessor
-        })
+            continue;
+        };
+        for &consumer in &version.consumers
+        {
+            add_edge(graph, producer, consumer);
+        }
+    }
+}
+
+fn add_war_dependencies(
+    graph: &mut DependencyGraph,
+    histories: &versioning::ResourceHistories,
+    access: &ResourceAccess,
+)
+{
+    for history in histories.resources.values()
+    {
+        let mut next_writer = None;
+        for id in history.versions.iter().rev()
+        {
+            let Some(version) = access.versions.get(id) else
+            {
+                continue;
+            };
+            if let Some(writer) = next_writer
+            {
+                for &reader in &version.consumers
+                {
+                    add_edge(graph, reader, writer);
+                }
+            }
+            if let Some(writer) = version.producer
+            {
+                next_writer = Some(writer);
+            }
+        }
+    }
+}
+
+fn add_waw_dependencies(
+    graph: &mut DependencyGraph,
+    histories: &versioning::ResourceHistories,
+    access: &ResourceAccess,
+)
+{
+    for history in histories.resources.values()
+    {
+        let mut previous_writer = None;
+        for writer in history.versions.iter().filter_map(|id| access.versions.get(id)?.producer)
+        {
+            if let Some(previous) = previous_writer
+            {
+                add_edge(graph, previous, writer);
+            }
+            previous_writer = Some(writer);
+        }
+    }
 }
 pub(super) fn build_topological(graph: &DependencyGraph) -> Result<Vec<Handle<RenderNode>>, GraphError>
 {

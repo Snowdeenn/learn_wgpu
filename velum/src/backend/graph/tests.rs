@@ -1,6 +1,24 @@
 use super::*;
 
 #[test]
+fn versions_sharing_storage_order_readers_before_overwrites()
+{
+    let mut g = graph();
+    let first = resource(&mut g);
+    let later = g.version(first, 3);
+    let overwrite = node(&mut g, vec![], vec![later]);
+    let read = node(&mut g, vec![first], vec![]);
+    let write = node(&mut g, vec![], vec![first]);
+
+    let accesses = access::collect_accesses(&g).unwrap();
+    let dependencies = build_dependency(&g, &accesses);
+    assert!(dependencies.successor[&write].contains(&read)); // RAW
+    assert!(dependencies.successor[&read].contains(&overwrite)); // WAR
+    assert!(dependencies.successor[&write].contains(&overwrite)); // WAW
+    assert_eq!(build_topological(&dependencies).unwrap(), [write, read, overwrite]);
+}
+
+#[test]
 fn rejects_buffer_attachment_before_running_factory()
 {
     use pass::{ColorAttachement, PassTarget, RenderAttachement};
@@ -393,7 +411,7 @@ fn dependencies_order_diamond_and_preserve_isolated_nodes()
     let b            = node(&mut g, vec![x, x], vec![y]);
     let c            = node(&mut g, vec![x], vec![z]);
     let isolated     = node(&mut g, vec![], vec![]);
-    let dependencies = build_dependency(&g).ok().unwrap();
+    let dependencies = build_dependency(&g, &access::collect_accesses(&g).unwrap());
     assert_eq!(dependencies.predecessor[&b], vec![a]);
     assert_eq!(dependencies.successor[&a].len(), 2);
     let order = build_topological(&dependencies).ok().unwrap();
@@ -414,14 +432,14 @@ fn cycles_and_multiple_producers_are_rejected()
     let y     = resource(&mut g);
     node(&mut g, vec![y], vec![x]);
     node(&mut g, vec![x], vec![y]);
-    let dependencies = build_dependency(&g).ok().unwrap();
+    let dependencies = build_dependency(&g, &access::collect_accesses(&g).unwrap());
     assert!(matches!(
         build_topological(&dependencies),
         Err(GraphError::CycleDetected)
     ));
     node(&mut g, vec![], vec![x]);
     assert!(matches!(
-        build_dependency(&g),
+        access::collect_accesses(&g),
         Err(GraphError::MultipleProducer)
     ));
 }
@@ -429,6 +447,7 @@ fn cycles_and_multiple_producers_are_rejected()
 #[test]
 fn empty_graph_has_empty_order()
 {
-    let dependencies = build_dependency(&graph()).ok().unwrap();
+    let graph = graph();
+    let dependencies = build_dependency(&graph, &access::collect_accesses(&graph).unwrap());
     assert!(build_topological(&dependencies).ok().unwrap().is_empty());
 }

@@ -1,4 +1,5 @@
 use super::RenderGraph;
+use super::access::ResourceAccess;
 use super::RenderNode;
 use super::GraphError;
 use super::GraphResource;
@@ -153,6 +154,45 @@ fn validate_outputs(graph: &RenderGraph) -> Result<(), GraphError>
         }
     }
 
+    Ok(())
+}
+pub(super) fn validate_accesses(graph: &RenderGraph, accesses: &ResourceAccess) -> Result<(), GraphError>
+{
+    let is_imported_initial_version = |id: ResourceId|
+    {
+        let version = &graph.versions[id];
+        version.version == 0 && graph.resources[version.handle].is_imported()
+    };
+    for (&resource, access) in &accesses.versions
+    {
+        if let Some(node) = access.producer
+        {
+            if access.consumers.contains(&node)
+            {
+                return Err(GraphError::ReadWriteSameVersion
+                    {
+                        node,
+                        resource
+                    });
+            }
+        }
+        else if !access.consumers.is_empty()
+            && !is_imported_initial_version(resource)
+        {
+            return Err(GraphError::UninitializedResource(resource));
+        }
+    }
+    for &output in &graph.output
+    {
+        if !accesses
+            .versions
+            .get(&output)
+            .is_some_and(|access| access.producer.is_some())
+            && !is_imported_initial_version(output)
+        {
+            return Err(GraphError::UninitializedResource(output));
+        }
+    }
     Ok(())
 }
 

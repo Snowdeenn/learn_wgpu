@@ -21,6 +21,8 @@ pub enum GraphError
     InvalidResource(Handle<GraphResource>),
     InvalidVersion(ResourceId),
     InvalidOutput(ResourceId),
+    UninitializedResource(ResourceId),
+    ReadWriteSameVersion { node: Handle<RenderNode>, resource: ResourceId },
     InvalidResourceReference
     {
         version:  ResourceId,
@@ -82,6 +84,10 @@ impl fmt::Display for GraphError
             Self::InvalidResource(id) => write!(formatter, "Unknown graph resource {id:?}"),
             Self::InvalidVersion(id)  => write!(formatter, "Unknown graph resource version {id:?}"),
             Self::InvalidOutput(id)   => write!(formatter, "Graph output references unknown resource version {id:?}"),
+            Self::UninitializedResource(id) =>
+                write!(formatter, "Graph uses uninitialized resource version {id:?}"),
+            Self::ReadWriteSameVersion { node, resource } =>
+                write!(formatter, "Node {node:?} reads and writes resource version {resource:?}"),
             Self::InvalidResourceReference { version, resource } =>
                 write!(formatter, "Version {version:?} references unknown resource {resource:?}"),
             Self::DuplicateVersion { resource, version } =>
