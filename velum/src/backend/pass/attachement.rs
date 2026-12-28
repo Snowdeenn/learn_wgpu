@@ -108,3 +108,49 @@ impl ResolvedAttachments
         }
     }
 }
+
+/// Maximum number of color slots supported by wgpu's native render pass.
+pub(crate) const COLOR_SLOTS: usize = 8;
+
+impl RenderAttachement<wgpu::TextureView>
+{
+    pub(crate) fn descriptor<'a>(
+        &'a self,
+        label: Option<&'a str>,
+        surface: &'a wgpu::TextureView,
+        slots: &'a mut [Option<wgpu::RenderPassColorAttachment<'a>>; COLOR_SLOTS],
+    ) -> wgpu::RenderPassDescriptor<'a>
+    {
+        for (slot, color) in slots.iter_mut().zip(&self.colors)
+        {
+            *slot = color
+                .as_ref()
+                .map(|color| wgpu::RenderPassColorAttachment
+                {
+                    view: match &color.target
+                    {
+                        PassTarget::Surface         => surface,
+                        PassTarget::Offscreen(view) => view,
+                    },
+                    ops:            color.ops,
+                    resolve_target: None,
+                    depth_slice:    None,
+                });
+        }
+        wgpu::RenderPassDescriptor
+        {
+            label,
+            color_attachments: &slots[..self.colors.len()],
+            depth_stencil_attachment: self
+                .depth
+                .as_ref()
+                .map(|depth| wgpu::RenderPassDepthStencilAttachment
+                {
+                    view:        &depth.target,
+                    depth_ops:   Some(depth.ops),
+                    stencil_ops: None,
+                }),
+            ..Default::default()
+        }
+    }
+}

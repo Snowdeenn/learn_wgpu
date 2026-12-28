@@ -78,6 +78,34 @@ impl SceneRenderer
             ..Self::new()
         }
     }
+    pub fn graph(&self) -> Option<&crate::backend::graph::CompiledGraph>
+    {
+        self.graph.as_ref()
+    }
+
+    pub fn replace_graph(&mut self, graph: crate::backend::graph::CompiledGraph)
+    {
+        self.graph = Some(graph);
+    }
+
+    /// Build fresh factories only when the nonzero surface changes.
+
+    pub fn resize_graph(
+        &mut self,
+        size: [u32;2],
+        build: impl FnOnce() -> Result<crate::backend::graph::RenderGraph, crate::backend::graph::GraphError>
+    )
+        -> Result<bool, crate::backend::graph::GraphError>
+    {
+        if size.contains(&0)
+            || self.graph.as_ref().is_some_and(|g| g.surface == Some(size))
+        {
+            return Ok(false);
+        }
+        self.replace_graph(build()?.compile_for(size)?);
+        Ok(true)
+    }
+
     /// Consulte l’ordre effectif des passes locales et des passes d’effets.
 
     pub fn schedule(&self) -> &[ScheduledPass]

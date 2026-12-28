@@ -1,11 +1,19 @@
+#![doc = include_str!("README.md")]
 use std::collections::HashMap;
 
 use crate::{
     backend::{
-        buffer::BufferAllocator, context::Context, encoder::CommandEncoder, graph::{access::ResourceAccess, culling::CullingResult, node::CompiledNode, resources::GraphResourceLifeTime}, pass::{self, PassContext}, texture,
+        buffer::BufferAllocator, context::Context, encoder::CommandEncoder, graph::{access::ResourceAccess, culling::CullingResult, node::CompiledNode}, pass::{self, PassContext}, texture,
     }, collections::{DenseArena, Handle},
 };
 
+mod extent;
+mod stats;
+pub use crate::profiling::statistics::GraphCompilationStats;
+mod lifetime;
+mod allocation;
+pub use lifetime::{GraphResourceLifeTime, ResourceLifeTimes};
+pub use allocation::PhysicalAllocationPlan;
 mod node;
 mod resources;
 mod error;
@@ -22,13 +30,16 @@ pub use error::GraphError;
 
 pub struct RenderGraph
 {
-    allocator:     BufferAllocator,
-    nodes:         DenseArena<RenderNode>,
-    resources:     DenseArena<GraphResource>,
-    versions:      DenseArena<GraphResourceVersion>,
-    output:        Vec<Handle<GraphResourceVersion>>,
-    next_sequence: u64,
-    sequences:     HashMap<Handle<RenderNode>, u64>,
+    invalid_version: Option<ResourceId>,
+    relative:        HashMap<Handle<GraphResource>, [f32;2]>,
+    scratch:         std::collections::HashSet<ResourceId>,
+    allocator:       BufferAllocator,
+    nodes:           DenseArena<RenderNode>,
+    resources:       DenseArena<GraphResource>,
+    versions:        DenseArena<GraphResourceVersion>,
+    output:          Vec<Handle<GraphResourceVersion>>,
+    next_sequence:   u64,
+    sequences:       HashMap<Handle<RenderNode>, u64>,
 }
 
 impl RenderGraph
@@ -37,13 +48,16 @@ impl RenderGraph
     {
         Self
         {
-            allocator:     BufferAllocator::new(context),
-            nodes:         DenseArena::new(),
-            resources:     DenseArena::new(),
-            versions:      DenseArena::new(),
-            output:        Vec::new(),
-            next_sequence: 0,
-            sequences:     HashMap::new(),
+            invalid_version: None,
+            relative:        HashMap::new(),
+            scratch:         Default::default(),
+            allocator:       BufferAllocator::new(context),
+            nodes:           DenseArena::new(),
+            resources:       DenseArena::new(),
+            versions:        DenseArena::new(),
+            output:          Vec::new(),
+            next_sequence:   0,
+            sequences:       HashMap::new(),
         }
     }
 
@@ -97,7 +111,14 @@ impl RenderGraph
 
     pub fn version(&mut self, source: Handle<GraphResourceVersion>, version: u64) -> Handle<GraphResourceVersion>
     {
-        let handle = self.versions[source].handle;
+        let Some(source_version) = self.versions.get(source) else
+        {
+            // Keep the invalid reference for structural validation, even if a later
+            // insertion would otherwise occupy this slot.
+            self.invalid_version = Some(source);
+            return source;
+        };
+        let handle = source_version.handle;
         if let Some((id, _)) = self
             .versions
             .entries()
@@ -113,6 +134,23 @@ impl RenderGraph
                 version
             })
     }
+    /// Promise a complete first GPU write every execution and graph-only access
+
+    /// for the entire logical resource. Never use queue uploads on this storage.
+
+    pub fn full_overwrite(&mut self, first: ResourceId)
+    {
+        self.scratch.insert(first);
+    }
+
+    pub fn export(&mut self, id: ResourceId)
+    {
+        if !self.output.contains(&id)
+        {
+            self.output.push(id);
+        }
+    }
+
     fn apply_culling(&mut self, culling: CullingResult)
     {
         self
@@ -137,8 +175,30 @@ impl RenderGraph
             });
     }
 
-    pub fn compile(mut self) -> Result<CompiledGraph, GraphError>
+    pub fn compile(self) -> Result<CompiledGraph, GraphError>
     {
+        self.compile_with(None)
+    }
+
+    pub fn compile_for(self, surface: [u32;2]) -> Result<CompiledGraph, GraphError>
+    {
+        self.compile_with(Some(surface))
+    }
+
+    fn compile_with(mut self, surface: Option<[u32;2]>) -> Result<CompiledGraph, GraphError>
+    {
+        let start = std::time::Instant::now();
+        let mut stats = GraphCompilationStats
+        {
+            declared_passes:    self.nodes.len() as u64,
+            declared_resources: self.resources.len() as u64,
+            declared_versions:  self.versions.len() as u64,
+            ..Default::default()
+        };
+        if let Some(id) = self.invalid_version
+        {
+            return Err(GraphError::InvalidVersion(id));
+        }
         validation::validate_graph(&self)?;
 
         let accesses = access::collect_accesses(&self)?;
@@ -147,11 +207,33 @@ impl RenderGraph
         let culling = culling::analyze(&self, &accesses);
         self.apply_culling(culling);
 
-        let accesses = access::collect_accesses(&self)?;
-        let dep      = build_dependency(&self, &accesses);
-        let order    = build_topological(&dep, &self.sequences)?;
-        let lifetime = compute_resource_lifetime(&self, &order);
-        let physical = build_physical_resource(&self)?;
+        let accesses  = access::collect_accesses(&self)?;
+        let histories = versioning::build_histories(&self);
+        validation::validate_storage(&self, &accesses, &histories)?;
+        let dep   = dependencies(&self, &accesses, &histories);
+        let order = build_topological(&dep, &self.sequences)?;
+        self.resolve(surface)?;
+        let lifetime     = lifetime::analyze(&self, &order);
+        let mut reusable = std::collections::HashSet::new();
+        for &id in &self.scratch
+        {
+            if let Some(version) = self.versions.get(id)
+            {
+                let first = lifetime.resources[&version.handle].first;
+                if order.get(first).is_some_and(|&n| self.nodes[n].write.contains(&id))
+                {
+                    reusable.insert(version.handle);
+                }
+            }
+        }
+        for &id in &self.output
+        {
+            reusable.remove(&self.versions[id].handle);
+        }
+        let plan = allocation::plan(&self.resources, &lifetime, &reusable);
+        stats::measure(&self,&plan,&lifetime,&mut stats);
+        [stats.raw, stats.war, stats.waw] = dep.counts;
+        let physical = build_physical_resource(&self, &plan)?;
         let resources = GraphResources::new(
             self.versions,
             physical,
@@ -162,11 +244,16 @@ impl RenderGraph
             |node| node.compile(&resources)
         )?;
 
+        stats.duration = start.elapsed();
         Ok(CompiledGraph
             {
-                nodes:  nodes,
+                nodes,
                 output: self.output,
                 order,
+                context: self.allocator.context().clone(),
+                surface,
+                stats,
+                plan,
                 lifetime,
                 resources
             })
@@ -175,14 +262,26 @@ impl RenderGraph
 
 pub struct DependencyGraph
 {
+    pub counts:      [u64;3],
     pub successor:   HashMap<Handle<RenderNode>, Vec<Handle<RenderNode>>>,
     pub predecessor: HashMap<Handle<RenderNode>, Vec<Handle<RenderNode>>>,
 }
 
+#[cfg(test)]
 pub(super) fn build_dependency(graph: &RenderGraph, access: &ResourceAccess) -> DependencyGraph
+{
+    dependencies(graph, access, &versioning::build_histories(graph))
+}
+
+fn dependencies(
+    graph: &RenderGraph,
+    access: &ResourceAccess,
+    histories: &versioning::ResourceHistories
+) -> DependencyGraph
 {
     let mut dependencies = DependencyGraph
     {
+        counts:      [0;3],
         successor:   HashMap::new(),
         predecessor: HashMap::new(),
     };
@@ -192,10 +291,9 @@ pub(super) fn build_dependency(graph: &RenderGraph, access: &ResourceAccess) -> 
         dependencies.predecessor.entry(handle).or_default();
     }
 
-    let histories = versioning::build_histories(graph);
     add_raw_dependencies(&mut dependencies, access);
-    add_war_dependencies(&mut dependencies, &histories, access);
-    add_waw_dependencies(&mut dependencies, &histories, access);
+    add_war_dependencies(&mut dependencies, histories, access);
+    add_waw_dependencies(&mut dependencies, histories, access);
     dependencies
 }
 
@@ -223,6 +321,7 @@ fn add_raw_dependencies(graph: &mut DependencyGraph, access: &ResourceAccess)
         };
         for &consumer in &version.consumers
         {
+            graph.counts[0] += 1;
             add_edge(graph, producer, consumer);
         }
     }
@@ -247,6 +346,10 @@ fn add_war_dependencies(
             {
                 for &reader in &version.consumers
                 {
+                    if reader != writer
+                    {
+                        graph.counts[1] += 1;
+                    }
                     add_edge(graph, reader, writer);
                 }
             }
@@ -271,6 +374,7 @@ fn add_waw_dependencies(
         {
             if let Some(previous) = previous_writer
             {
+                graph.counts[2] += 1;
                 add_edge(graph, previous, writer);
             }
             previous_writer = Some(writer);
@@ -325,39 +429,17 @@ pub(super) fn build_topological(
 
     Ok(execution_list)
 }
-pub(super) fn compute_resource_lifetime(
-    graph: &RenderGraph,
-    execution_order: &[Handle<RenderNode>],
-) -> HashMap<Handle<GraphResourceVersion>, GraphResourceLifeTime>
-{
-    let mut lifetimes = HashMap::new();
-    for (position, node_handle) in execution_order.iter().enumerate()
-    {
-        let node = &graph.nodes[*node_handle];
-
-        for resource in node.read.iter().chain(&node.write)
-        {
-            lifetimes
-                .entry(*resource)
-                .and_modify(|lifetime: &mut GraphResourceLifeTime|
-                {
-                    lifetime.last = position;
-                })
-                .or_insert(GraphResourceLifeTime
-                {
-                    first: position,
-                    last:  position,
-                });
-        }
-    }
-    lifetimes
-}
-pub(super) fn build_physical_resource(graph: &RenderGraph)
+pub(super) fn build_physical_resource(graph: &RenderGraph, plan: &PhysicalAllocationPlan)
 		-> Result<HashMap<Handle<GraphResource>, CompiledResource>, GraphError>
 {
     let mut compiled_resources = HashMap::new();
     for (handle, resource) in graph.resources.entries()
     {
+        let group = plan.mapping.get(&handle).map(|&i| &plan.allocations[i]);
+        if group.is_some_and(|ids| ids[0] != handle)
+        {
+            continue;
+        }
         let compiled_resource = match resource
         {
             GraphResource::ImportedBuffer(buffer)   => CompiledResource::Buffer(buffer.clone()),
@@ -367,6 +449,13 @@ pub(super) fn build_physical_resource(graph: &RenderGraph)
             GraphResource::TransientTexture(desc) =>
                 CompiledResource::Texture(texture::create(graph.allocator.context(), desc)),
         };
+        if let Some(ids) = group
+        {
+            for &id in &ids[1..]
+            {
+                compiled_resources.insert(id, compiled_resource.clone());
+            }
+        }
         compiled_resources.insert(handle, compiled_resource);
     }
     Ok(compiled_resources)
@@ -376,17 +465,49 @@ pub struct CompiledGraph
 {
     nodes:        DenseArena<CompiledNode, RenderNode>,
     pub order:    Vec<Handle<RenderNode>>,
-    pub lifetime: HashMap<ResourceId, GraphResourceLifeTime>,
+    pub lifetime: ResourceLifeTimes,
+    context:      Context,
+    pub surface:  Option<[u32;2]>,
+    pub stats:    GraphCompilationStats,
+    pub plan:     PhysicalAllocationPlan,
     output:       Vec<ResourceId>,
     resources:    GraphResources,
 }
 
 impl CompiledGraph
 {
+    pub fn outputs(&self) -> &[ResourceId]
+    {
+        &self.output
+    }
+
+    pub fn exported(&self, id: ResourceId) -> Option<&CompiledResource>
+    {
+        if self.output.contains(&id)
+        {
+            self.resources.resource(id)
+        }
+        else
+        {
+            None
+        }
+    }
+
+    /// Dedicated storage only. Only exported versions guarantee final contents.
+
     pub fn resource(&self, version: Handle<GraphResourceVersion>) -> Option<&CompiledResource>
     {
+        let handle = self.resources.versions.get(version)?.handle;
+        if self.plan.mapping.get(&handle).is_some_and(|&i| self.plan.allocations[i].len() > 1)
+        {
+            return None;
+        }
         self.resources.resource(version)
     }
+
+    /// Submit complete executions in encoding order on this device's queue.
+
+    /// No external writes to shared scratch storage are permitted.
 
     pub fn execute(
         &mut self,
@@ -395,14 +516,17 @@ impl CompiledGraph
         data: &mut crate::api::scene::RenderData,
     ) -> Result<(), pass::PassError>
     {
+        if !encoder.context().same_device(&self.context)
+        {
+            return Err(crate::backend::RenderError::new("render graph","encoder device mismatch").into());
+        }
         let CompiledGraph
         {
             nodes,
             order,
-            resources,
             ..
         } = self;
-        let context = encoder.context().clone();
+
         for &handle in order.iter()
         {
             let node = nodes
@@ -410,34 +534,17 @@ impl CompiledGraph
                 .ok_or_else(||
                 crate::backend::RenderError::new("render graph", "unknown node in execution order")
             )?;
-            let resolve_texture = |id: &Handle<GraphResourceVersion>|
-            {
-                let resource = resources.resource(*id);
-                let Some(CompiledResource::Texture(texture)) = resource else
-                {
-                    return Err(crate::backend::RenderError::new(
-                            "render graph", "attachment version must reference a texture",
-                        )
-                        .into());
-                };
-                if !context.same_device(texture.context())
-                {
-                    return Err(crate::backend::RenderError::new(
-                            "render graph", "attachment belongs to a different GPU device",
-                        )
-                        .into());
-                }
-                Ok(texture.view().clone())
-            };
             match &mut node.pass
             {
                 PassContext::Render { label, attachement, operation } =>
                 {
-                    let resolved = pass::attachement::resolve(attachement, surface_view, resolve_texture)?;
-                    let colors   = resolved.color_descriptors();
+                    let mut colors = [const
+                    {
+                        None
+                    }; pass::attachement::COLOR_SLOTS];
                     pass::execution::execute(
                         pass::execution::ResolvedPass::Render(
-                            resolved.descriptor(*label, &colors),
+                            attachement.descriptor(*label, surface_view, &mut colors),
                             operation.as_mut(),
                         ),
                         encoder,

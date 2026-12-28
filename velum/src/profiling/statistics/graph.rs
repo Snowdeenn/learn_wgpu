@@ -1,0 +1,31 @@
+/// Static snapshot. Bytes estimate transient payload, excluding allocator pages and driver overhead.
+#[derive(Debug,Default,Clone,Copy)]
+pub struct GraphCompilationStats
+{
+    pub declared_passes:    u64,
+    pub kept_passes:        u64,
+    pub culled_passes:      u64,
+    pub declared_resources: u64,
+    pub culled_resources:   u64,
+    pub declared_versions:  u64,
+    pub kept_versions:      u64,
+    pub transients:         u64,
+    pub imports:            u64,
+    pub allocations:        u64,
+    pub textures:           u64,
+    pub buffers:            u64,
+    pub reuses:             u64,
+    pub factories:          u64,
+    pub raw:                u64,
+    pub war:                u64,
+    pub waw:                u64,
+    pub peak_resources:     u64,
+    pub peak_buffers:       u64,
+    pub peak_textures:      u64,
+    pub logical_bytes:      Option<u64>,
+    pub physical_bytes:     Option<u64>,
+    pub saved_bytes:        Option<u64>,
+    pub peak_bytes:         Option<u64>,
+    pub reuse_ratio:        f64,
+    pub duration:           std::time::Duration,
+}

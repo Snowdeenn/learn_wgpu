@@ -29,7 +29,7 @@ fn validate_resources(graph: &RenderGraph) -> Result<(), GraphError>
         }
     }
 
-    Ok(())
+    validate_imports(graph)
 }
 fn validate_versions(graph: &RenderGraph) -> Result<(), GraphError>
 {
@@ -205,6 +205,122 @@ pub(super) fn validate_graph(graph: &RenderGraph) -> Result<(), GraphError>
     {
         validate_node_accesses(graph, id, node)?;
         validate_node_attachement(graph, id, node)?;
+        for list in [&node.read, &node.write]
+        {
+            let mut seen = HashSet::new();
+            for &resource in list
+            {
+                if !seen.insert(graph.versions[resource].handle)
+                {
+                    return Err(GraphError::Conflict(id, resource));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_imports(graph: &RenderGraph) -> Result<(), GraphError>
+{
+    let mut textures = HashSet::new();
+    let mut buffers  = std::collections::HashMap::new();
+    for (id, resource) in graph.resources.entries()
+    {
+        match resource
+        {
+            GraphResource::ImportedTexture(t) if !textures.insert(t.as_raw()) =>
+                return Err(GraphError::InvalidResource(id)),
+            GraphResource::ImportedBuffer(b) =>
+            {
+                let (raw, bytes) = b.raw_region();
+                let ranges: &mut Vec<std::ops::Range<u64>> = buffers.entry(raw).or_default();
+                if ranges.iter().any(|r| r.start < bytes.end && bytes.start < r.end)
+                {
+                    return Err(GraphError::InvalidResource(id));
+                }
+                ranges.push(bytes);
+            }
+            _ =>
+            {
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_storage(
+    graph: &RenderGraph,
+    accesses: &ResourceAccess,
+    histories: &super::versioning::ResourceHistories
+) -> Result<(), GraphError>
+{
+    let mut latest   = std::collections::HashMap::new();
+    let mut previous = std::collections::HashMap::new();
+    for history in histories.resources.values()
+    {
+        let mut writer = None;
+        for &id in &history.versions
+        {
+            let v = &graph.versions[id];
+            previous.insert(id, writer);
+            if accesses.versions.get(&id).is_some_and(|a| a.producer.is_some())
+            {
+                latest.insert(v.handle, id);
+                writer = Some(id);
+            }
+            else if v.version == 0
+                && graph.resources[v.handle].is_imported()
+            {
+                writer = Some(id);
+            }
+        }
+    }
+    for &id in &graph.output
+    {
+        if latest.get(&graph.versions[id].handle).is_some_and(|&last| last != id)
+        {
+            return Err(GraphError::InvalidOutput(id));
+        }
+    }
+    for (handle,node) in graph.nodes.entries()
+    {
+        let PassContext::Render { attachement, .. } = &node.pass else
+        {
+            continue
+        };
+        let mut seen = HashSet::new();
+        let mut check = |id, load: bool, store|
+        {
+            if !seen.insert(id)
+            {
+                return Err(GraphError::Conflict(handle,id))
+            }
+            let v = &graph.versions[id];
+            if load
+                && !previous[&id].is_some_and(|p| node.read.contains(&p))
+                && !(v.version == 0 && graph.resources[v.handle].is_imported())
+            {
+                return Err(GraphError::UninitializedResource(id));
+            }
+            if store == wgpu::StoreOp::Discard
+                && (!accesses.versions[&id].consumers.is_empty()
+                || graph.output.contains(&id))
+            {
+                return Err(GraphError::UninitializedResource(id));
+            }
+            Ok(())
+        };
+        for color in attachement.colors.iter().flatten()
+        {
+            if let PassTarget::Offscreen(id) = color.target
+            {
+                check(id, matches!(color.ops.load,wgpu::LoadOp::Load),color.ops.store)?;
+            }
+        }
+        if let Some(depth) = &attachement.depth
+        {
+            check(depth.target,matches!(depth.ops.load,wgpu::LoadOp::Load),depth.ops.store)?;
+        }
     }
     Ok(())
 }

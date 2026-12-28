@@ -7,6 +7,7 @@ use std::{error::Error, fmt};
 #[derive(Debug)]
 pub enum GraphError
 {
+    Conflict(Handle<RenderNode>, ResourceId),
     MultipleProducer,
     CycleDetected,
     Allocation(AllocError),
@@ -18,11 +19,17 @@ pub enum GraphError
     Construction(RenderError),
 
     DeviceMismatch(Handle<GraphResource>),
+    InvalidTargets(Handle<RenderNode>),
+    InvalidExtent(Handle<GraphResource>),
     InvalidResource(Handle<GraphResource>),
     InvalidVersion(ResourceId),
     InvalidOutput(ResourceId),
     UninitializedResource(ResourceId),
-    ReadWriteSameVersion { node: Handle<RenderNode>, resource: ResourceId },
+    ReadWriteSameVersion
+    {
+        node:     Handle<RenderNode>,
+        resource: ResourceId
+    },
     InvalidResourceReference
     {
         version:  ResourceId,
@@ -73,6 +80,7 @@ impl fmt::Display for GraphError
     {
         match self
         {
+            Self::Conflict(node,id)   => write!(formatter,"Conflicting access to {id:?} in {node:?}"),
             Self::MultipleProducer    => formatter.write_str("Multiple producers for the same resource version"),
             Self::CycleDetected       => formatter.write_str("Render graph contains a dependency cycle"),
             Self::Allocation(error)   => write!(formatter, "Graph resource allocation failed: {error}"),
@@ -81,7 +89,9 @@ impl fmt::Display for GraphError
             Self::ExpectedTexture(id) => write!(formatter, "Expected a texture for graph resource {id:?}"),
             Self::Construction(error) => write!(formatter, "Graph operation construction failed: {error}"),
             Self::DeviceMismatch(id)  => write!(formatter, "Resources: {id:?} context is different from the graph one"),
-            Self::InvalidResource(id) => write!(formatter, "Unknown graph resource {id:?}"),
+            Self::InvalidTargets(id)  => write!(formatter,"Incompatible attachments for {id:?}"),
+            Self::InvalidExtent(id)   => write!(formatter,"Invalid texture extent or mip count for {id:?}"),
+            Self::InvalidResource(id) => write!(formatter, "Invalid graph resource or descriptor {id:?}"),
             Self::InvalidVersion(id)  => write!(formatter, "Unknown graph resource version {id:?}"),
             Self::InvalidOutput(id)   => write!(formatter, "Graph output references unknown resource version {id:?}"),
             Self::UninitializedResource(id) =>

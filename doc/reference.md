@@ -113,3 +113,4 @@ dans les guides.
 
 Les guides couvrent les usages et leurs responsabilités ; la référence générée
 permet de vérifier chaque option de builder avant d'écrire un shader ou un layout.
+Voir le [guide du Render Graph](../velum/src/backend/graph/README.md).

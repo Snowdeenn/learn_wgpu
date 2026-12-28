@@ -95,12 +95,7 @@ pub struct GraphResourceVersion
     pub version: u64,
 }
 
-pub struct GraphResourceLifeTime
-{
-    pub first: usize,
-    pub last:  usize,
-}
-
+#[derive(Clone)]
 pub enum CompiledResource
 {
     Texture(Texture),
@@ -111,8 +106,8 @@ pub type ResourceId = Handle<GraphResourceVersion>;
 
 pub struct GraphResources
 {
-    versions: DenseArena<GraphResourceVersion>,
-    physical: std::collections::HashMap<Handle<GraphResource>, CompiledResource>,
+    pub(super) versions: DenseArena<GraphResourceVersion>,
+    physical:            std::collections::HashMap<Handle<GraphResource>, CompiledResource>,
 }
 
 impl GraphResources

@@ -3,15 +3,15 @@ use super::*;
 #[test]
 fn culling_keeps_output_producers_and_transitive_raw_dependencies()
 {
-    let mut g = graph();
-    let first = resource(&mut g);
+    let mut g  = graph();
+    let first  = resource(&mut g);
     let middle = resource(&mut g);
     let output = resource(&mut g);
     let unused = resource(&mut g);
-    let last = node(&mut g, vec![middle], vec![output]);
-    let dead = node(&mut g, vec![], vec![unused]);
+    let last   = node(&mut g, vec![middle], vec![output]);
+    let dead   = node(&mut g, vec![], vec![unused]);
     let second = node(&mut g, vec![first], vec![middle]);
-    let start = node(&mut g, vec![], vec![first]);
+    let start  = node(&mut g, vec![], vec![first]);
     g.output.push(output);
 
     let compiled = g.compile().unwrap();
@@ -29,15 +29,18 @@ fn culling_keeps_output_producers_and_transitive_raw_dependencies()
 fn culling_keeps_always_execute_and_imported_writes()
 {
     let mut g = graph();
-    let region = g.allocator.allocate_region(&BufferDescriptor
-    {
-        label: None,
-        size: 4,
-        usage: wgpu::BufferUsages::STORAGE,
-    }).unwrap();
+    let region = g
+        .allocator
+        .allocate_region(&BufferDescriptor
+        {
+            label: None,
+            size:  4,
+            usage: wgpu::BufferUsages::STORAGE,
+        })
+        .unwrap();
     let imported = g.import_buffer(region);
-    let writer = node(&mut g, vec![], vec![imported]);
-    let forced = node(&mut g, vec![], vec![]);
+    let writer   = node(&mut g, vec![], vec![imported]);
+    let forced   = node(&mut g, vec![], vec![]);
     g.nodes[forced].always_execute = true;
     let dead = node(&mut g, vec![], vec![]);
 
@@ -50,11 +53,11 @@ fn culling_keeps_always_execute_and_imported_writes()
 #[test]
 fn culling_does_not_follow_war_or_waw_edges()
 {
-    let mut g = graph();
-    let initial = resource(&mut g);
-    let output = g.version(initial, 1);
-    let producer = node(&mut g, vec![], vec![initial]);
-    let reader = node(&mut g, vec![initial], vec![]);
+    let mut g     = graph();
+    let initial   = resource(&mut g);
+    let output    = g.version(initial, 1);
+    let producer  = node(&mut g, vec![], vec![initial]);
+    let reader    = node(&mut g, vec![initial], vec![]);
     let overwrite = node(&mut g, vec![], vec![output]);
     g.output.push(output);
 
@@ -73,21 +76,21 @@ fn culling_does_not_follow_war_or_waw_edges()
 #[test]
 fn fully_culled_graph_skips_factory_and_allocation()
 {
-    let mut g = graph();
+    let mut g     = graph();
     let allocator = g.allocator.clone();
-    let unused = resource(&mut g);
+    let unused    = resource(&mut g);
     let dead = g.add(RenderNode
-    {
-        label: "culled factory".into(),
-        read: vec![],
-        write: vec![unused],
-        always_execute: false,
-        pass: PassContext::Compute
         {
-            label: None,
-            operation: GraphOperation::Deferred(Box::new(|_| panic!("culled factory ran"))),
-        },
-    });
+            label:          "culled factory".into(),
+            read:           vec![],
+            write:          vec![unused],
+            always_execute: false,
+            pass: PassContext::Compute
+            {
+                label:     None,
+                operation: GraphOperation::Deferred(Box::new(|_| panic!("culled factory ran"))),
+            },
+        });
 
     let compiled = g.compile().unwrap();
     assert!(compiled.order.is_empty());
@@ -104,42 +107,49 @@ fn culling_keeps_surface_present_and_its_source()
 {
     use pass::{ColorAttachement, PassTarget, RenderAttachement};
 
-    let mut g = graph();
+    let mut g   = graph();
     let context = g.allocator.context().clone();
-    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let format  = wgpu::TextureFormat::Rgba8Unorm;
     let desc = wgpu::TextureDescriptor
     {
         label: None,
-        size: wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d
+        {
+            width:                 4,
+            height:                4,
+            depth_or_array_layers: 1
+        },
         mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
+        sample_count:    1,
+        dimension:       wgpu::TextureDimension::D2,
         format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        usage:        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     };
-    let surface = texture::create(&context, &desc);
-    let source = g.create_texture(desc);
+    let surface  = texture::create(&context, &desc);
+    let source   = g.create_texture(desc);
     let producer = node(&mut g, vec![], vec![source]);
     let shader = crate::backend::shader::from_wgsl(
         &context, Some("Present culling test"), include_str!("../../../assets/shaders/present.wgsl"),
-    ).unwrap();
+    )
+        .unwrap();
     let pipeline = crate::backend::pipeline::create_render(
         &context, crate::backend::PipelineDescriptor::new(shader, format),
-    ).unwrap();
+    )
+        .unwrap();
     let sampler = crate::backend::sampler::filtering(&context, "Present culling test").unwrap();
     let present = g.add(RenderNode
-    {
-        label: "present".into(),
-        read: vec![source],
-        write: vec![],
-        always_execute: false,
-        pass: PassContext::Render
         {
-            label: None,
-            attachement: RenderAttachement
+            label:          "present".into(),
+            read:           vec![source],
+            write:          vec![],
+            always_execute: false,
+            pass: PassContext::Render
             {
-                colors: vec![Some(ColorAttachement
+                label: None,
+                attachement: RenderAttachement
+                {
+                    colors: vec![Some(ColorAttachement
                 {
                     target: PassTarget::Surface,
                     ops: wgpu::Operations
@@ -148,22 +158,26 @@ fn culling_keeps_surface_present_and_its_source()
                         store: wgpu::StoreOp::Store,
                     },
                 })],
-                depth: None,
-            },
-            operation: GraphOperation::Deferred(Box::new(move |resources|
-            {
-                use crate::backend::bindings::{self, BindingResource};
-                let texture = resources.texture(source)?;
-                let source = bindings::create(
-                    pipeline.context(), 0, vec![
+                    depth: None,
+                },
+                operation: GraphOperation::Deferred(Box::new(move |resources|
+                        {
+                            use crate::backend::bindings::{self, BindingResource};
+                            let texture = resources.texture(source)?;
+                            let source = bindings::create(
+                                pipeline.context(), 0, vec![
                         (0, BindingResource::Texture(super::texture::view(texture, &Default::default()))),
                         (1, BindingResource::Sampler(sampler.as_raw().clone())),
                     ],
-                )?;
-                Ok(Box::new(crate::effects::present::PresentOperation { pipeline, source }))
-            })),
-        },
-    });
+                            )?;
+                            Ok(Box::new(crate::effects::present::PresentOperation
+                                    {
+                                        pipeline,
+                                        source
+                                    }))
+                        })),
+            },
+        });
     let mut compiled = g.compile().unwrap();
     assert_eq!(compiled.order, [producer, present]);
     let mut encoder = CommandEncoder::new(&context, None);
@@ -174,18 +188,21 @@ fn culling_keeps_surface_present_and_its_source()
 #[test]
 fn versions_sharing_storage_order_readers_before_overwrites()
 {
-    let mut g = graph();
-    let first = resource(&mut g);
-    let later = g.version(first, 3);
+    let mut g     = graph();
+    let first     = resource(&mut g);
+    let later     = g.version(first, 3);
     let overwrite = node(&mut g, vec![], vec![later]);
-    let read = node(&mut g, vec![first], vec![]);
-    let write = node(&mut g, vec![], vec![first]);
+    let read      = node(&mut g, vec![first], vec![]);
+    let write     = node(&mut g, vec![], vec![first]);
 
-    let accesses = access::collect_accesses(&g).unwrap();
+    let accesses     = access::collect_accesses(&g).unwrap();
     let dependencies = build_dependency(&g, &accesses);
-    assert!(dependencies.successor[&write].contains(&read)); // RAW
-    assert!(dependencies.successor[&read].contains(&overwrite)); // WAR
-    assert!(dependencies.successor[&write].contains(&overwrite)); // WAW
+    assert!(dependencies.successor[&write].contains(&read));
+    // RAW
+    assert!(dependencies.successor[&read].contains(&overwrite));
+    // WAR
+    assert!(dependencies.successor[&write].contains(&overwrite));
+    // WAW
     assert_eq!(build_topological(&dependencies, &g.sequences).unwrap(), [write, read, overwrite]);
 }
 
@@ -195,19 +212,19 @@ fn rejects_buffer_attachment_before_running_factory()
     use pass::{ColorAttachement, PassTarget, RenderAttachement};
 
     let mut graph = graph();
-    let buffer = resource(&mut graph);
+    let buffer    = resource(&mut graph);
     graph.add(RenderNode
-    {
-        label: "invalid render pass".into(),
-        read: vec![],
-        write: vec![buffer],
-        always_execute: false,
-        pass: PassContext::Render
         {
-            label: None,
-            attachement: RenderAttachement
+            label:          "invalid render pass".into(),
+            read:           vec![],
+            write:          vec![buffer],
+            always_execute: false,
+            pass: PassContext::Render
             {
-                colors: vec![Some(ColorAttachement
+                label: None,
+                attachement: RenderAttachement
+                {
+                    colors: vec![Some(ColorAttachement
                 {
                     target: PassTarget::Offscreen(buffer),
                     ops: wgpu::Operations
@@ -216,11 +233,11 @@ fn rejects_buffer_attachment_before_running_factory()
                         store: wgpu::StoreOp::Store,
                     },
                 })],
-                depth: None,
+                    depth: None,
+                },
+                operation: GraphOperation::Deferred(Box::new(|_| panic!("validation must run first"))),
             },
-            operation: GraphOperation::Deferred(Box::new(|_| panic!("validation must run first"))),
-        },
-    });
+        });
 
     assert!(matches!(graph.compile(), Err(GraphError::ExpectedTexture(id)) if id == buffer));
 }
@@ -525,6 +542,9 @@ fn import_buffer_preserves_the_region()
     assert_eq!(graph.versions[id].version, 0);
     graph.output.push(id);
     let compiled = graph.compile().unwrap();
+    assert_eq!(compiled.lifetime[&id],GraphResourceLifeTime::new(0));
+    assert_eq!(compiled.stats.imports,1);
+    assert!(compiled.exported(id).is_some());
     assert!(compiled.resources.buffer(id).unwrap() == &region);
 }
 fn node(
@@ -621,7 +641,221 @@ fn cycles_and_multiple_producers_are_rejected()
 #[test]
 fn empty_graph_has_empty_order()
 {
-    let graph = graph();
+    let graph        = graph();
     let dependencies = build_dependency(&graph, &access::collect_accesses(&graph).unwrap());
     assert!(build_topological(&dependencies, &graph.sequences).unwrap().is_empty());
+}
+
+#[test]
+fn scratch_regions_reuse_only_after_last_reader()
+{
+    let mut g = graph();
+    let a     = resource(&mut g);
+    let b     = resource(&mut g);
+    let c     = resource(&mut g);
+    for id in [a, b, c]
+    {
+        g.full_overwrite(id);
+    }
+    node(&mut g, vec![], vec![a]);
+    node(&mut g, vec![a], vec![b]);
+    let last = node(&mut g, vec![b], vec![c]);
+    g.nodes[last].always_execute = true;
+    let compiled = g.compile().unwrap();
+    let region   = |id| compiled.resources.buffer(id).unwrap().raw_region();
+    assert_eq!(region(a), region(c));
+    assert_ne!(region(a), region(b));
+    assert_eq!(region(c).1.end - region(c).1.start, 4);
+    assert!(compiled.resource(a).is_none());
+    assert_eq!(compiled.stats.saved_bytes, Some(4));
+    assert_eq!(compiled.stats.peak_bytes, Some(8));
+    assert_eq!(compiled.stats.reuses, 1);
+    assert_eq!(compiled.stats.raw, 2);
+    assert!(compiled.lifetime[&a].overlaps(compiled.lifetime[&b]));
+}
+
+#[test]
+fn invalid_access_and_overwritten_export()
+{
+    let mut g = graph();
+    let a     = resource(&mut g);
+    node(&mut g, vec![], vec![a, a]);
+    assert!(matches!(g.compile(), Err(GraphError::Conflict(..))));
+    let mut g = graph();
+    let a     = resource(&mut g);
+    let b     = g.version(a, 3);
+    node(&mut g, vec![], vec![a]);
+    node(&mut g, vec![], vec![b]);
+    g.export(a);
+    g.export(b);
+    assert!(matches!(g.compile(), Err(GraphError::InvalidOutput(..))));
+}
+
+#[test]
+fn resize_is_transactional_and_replans_textures()
+{
+    let mut renderer = crate::SceneRenderer::new();
+    let build = |scale|
+    {
+        let mut g = graph();
+        for _ in 0..3
+        {
+            let id = g.create_surface_texture(
+                wgpu::TextureDescriptor
+                {
+                    label:           None,
+                    dimension:       wgpu::TextureDimension::D2,
+                    size:            wgpu::Extent3d::default(),
+                    format:          wgpu::TextureFormat::Rgba8Unorm,
+                    mip_level_count: 1,
+                    sample_count:    1,
+                    view_formats:    &[],
+                    usage:           wgpu::TextureUsages::RENDER_ATTACHMENT,
+                },
+                [scale, 1.0],
+            );
+            g.full_overwrite(id);
+            let n = node(&mut g, vec![], vec![id]);
+            g.nodes[n].always_execute = true;
+        }
+        Ok(g)
+    };
+    assert!(renderer.resize_graph([7, 3], || build(0.5)).unwrap());
+    assert!(!renderer.resize_graph([7, 3], || panic!()).unwrap());
+    assert!(!renderer.resize_graph([0, 3], || panic!()).unwrap());
+    assert!(renderer.resize_graph([10, 3], || build(f32::NAN)).is_err());
+    let g = renderer.graph().unwrap();
+    assert_eq!(g.stats.physical_bytes, Some(48));
+    assert_eq!(g.stats.reuses, 2);
+    let mut textures = g
+        .lifetime
+        .keys()
+        .map(|&id| g.resources.texture(id).unwrap().as_raw());
+    let first = textures.next().unwrap();
+    assert!(textures.all(|t| t == first));
+    assert!(renderer.resize_graph([10, 3], || build(0.5)).unwrap());
+    assert_eq!(renderer.graph().unwrap().stats.physical_bytes, Some(60));
+}
+
+#[test]
+fn imported_war_gaps_and_overlap()
+{
+    let mut g = graph();
+    let region = g
+        .allocator
+        .allocate_region(&BufferDescriptor
+        {
+            label: None,
+            size:  16,
+            usage: wgpu::BufferUsages::STORAGE,
+        })
+        .unwrap();
+    let first = g.import_buffer(region.clone());
+    g.version(first, 1);
+    let next   = g.version(first, 5);
+    let writer = node(&mut g, vec![], vec![next]);
+    let reader = node(&mut g, vec![first], vec![]);
+    g.nodes[reader].always_execute = true;
+    let c = g.compile().unwrap();
+    assert_eq!(c.order, [reader, writer]);
+    assert_eq!(c.stats.war, 1);
+    assert_eq!(c.stats.allocations, 0);
+    let mut g = RenderGraph::new(region.context());
+    g.import_buffer(region.subregion(0..12).unwrap());
+    g.import_buffer(region.subregion(4..16).unwrap());
+    assert!(matches!(g.compile(), Err(GraphError::InvalidResource(_))));
+}
+
+#[test]
+fn version_cycle_and_uninitialized_read()
+{
+    let mut g  = graph();
+    let a      = resource(&mut g);
+    let b      = g.version(a, 2);
+    let signal = resource(&mut g);
+    node(&mut g, vec![], vec![a]);
+    node(&mut g, vec![], vec![b, signal]);
+    let reader = node(&mut g, vec![signal, a], vec![]);
+    g.nodes[reader].always_execute = true;
+    assert!(matches!(g.compile(), Err(GraphError::CycleDetected)));
+    let mut g = graph();
+    let a     = resource(&mut g);
+    node(&mut g, vec![a], vec![]);
+    assert!(matches!(g.compile(), Err(GraphError::UninitializedResource(_))));
+}
+
+#[test]
+fn load_and_discard_require_valid_contents()
+{
+    for load in [true, false]
+    {
+        let mut g = graph();
+        let id = g.create_texture(wgpu::TextureDescriptor
+            {
+                label:           None,
+                dimension:       wgpu::TextureDimension::D2,
+                size:            wgpu::Extent3d::default(),
+                format:          wgpu::TextureFormat::Rgba8Unorm,
+                mip_level_count: 1,
+                sample_count:    1,
+                view_formats:    &[],
+                usage:           wgpu::TextureUsages::RENDER_ATTACHMENT,
+            });
+        g.export(id);
+        g.add(RenderNode
+            {
+                label:          String::new(),
+                always_execute: false,
+                read:           vec![],
+                write:          vec![id],
+                pass: PassContext::Render
+                {
+                    label: None,
+                    attachement: pass::RenderAttachement
+                    {
+                        depth: None,
+                        colors: vec![Some(pass::ColorAttachement {
+                        target: pass::PassTarget::Offscreen(id),
+                        ops: wgpu::Operations {
+                            load: if load {
+                                wgpu::LoadOp::Load
+                            } else {
+                                wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                            },
+                            store: if load {
+                                wgpu::StoreOp::Store
+                            } else {
+                                wgpu::StoreOp::Discard
+                            },
+                        },
+                    })],
+                    },
+                    operation: GraphOperation::Deferred(Box::new(|_| panic!())),
+                },
+            });
+        assert!(matches!(g.compile(), Err(GraphError::UninitializedResource(_))));
+    }
+}
+
+#[test]
+fn export_and_implicit_partial_write_remain_dedicated()
+{
+    let mut g = graph();
+    let a     = resource(&mut g);
+    let b     = resource(&mut g);
+    let c     = resource(&mut g);
+    for id in [a, b, c]
+    {
+        let n = node(&mut g, vec![], vec![id]);
+        g.nodes[n].always_execute = true;
+    }
+    g.full_overwrite(a);
+    g.full_overwrite(c);
+    g.export(c);
+    let g = g.compile().unwrap();
+    assert_eq!(g.lifetime[&c].last, 3);
+    assert_eq!(g.stats.buffers, 3);
+    assert_eq!(g.stats.reuse_ratio, 0.0);
+    assert!(g.exported(a).is_none());
+    assert!(g.exported(c).is_some());
 }

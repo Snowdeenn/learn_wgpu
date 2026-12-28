@@ -21,7 +21,8 @@ pub(super) fn build_histories(graph: &RenderGraph) -> ResourceHistories
     {
         resources
             .entry(version.handle)
-            .or_insert_with(|| ResourceHistory {
+            .or_insert_with(|| ResourceHistory
+            {
                 versions: Vec::new(),
             })
             .versions
@@ -30,10 +31,16 @@ pub(super) fn build_histories(graph: &RenderGraph) -> ResourceHistories
 
     for history in resources.values_mut()
     {
-        history.versions.sort_unstable_by_key(|id| {
-            graph.versions.get(*id).unwrap().version
-        });
+        history
+            .versions
+            .sort_unstable_by_key(|id|
+            {
+                graph.versions.get(*id).unwrap().version
+            });
     }
 
-    ResourceHistories { resources }
+    ResourceHistories
+    {
+        resources
+    }
 }
