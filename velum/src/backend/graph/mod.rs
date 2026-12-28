@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::{
     backend::{
-        buffer::BufferAllocator, context::Context, encoder::CommandEncoder, graph::{access::ResourceAccess, node::CompiledNode, resources::GraphResourceLifeTime}, pass::{self, PassContext}, texture,
+        buffer::BufferAllocator, context::Context, encoder::CommandEncoder, graph::{access::ResourceAccess, culling::CullingResult, node::CompiledNode, resources::GraphResourceLifeTime}, pass::{self, PassContext}, texture,
     }, collections::{DenseArena, Handle},
 };
 
@@ -13,6 +13,7 @@ mod operation;
 mod validation;
 mod access;
 mod versioning;
+mod culling;
 
 pub use node::RenderNode;
 pub use resources::{GraphResources, ResourceId, CompiledResource, GraphResource, GraphResourceVersion};
@@ -112,14 +113,41 @@ impl RenderGraph
                 version
             })
     }
+    fn apply_culling(&mut self, culling: CullingResult)
+    {
+        self
+            .nodes
+            .retain(|id, _|
+            {
+                culling.live_nodes.contains(&id)
+            });
 
-    pub fn compile(self) -> Result<CompiledGraph, GraphError>
+        self
+            .versions
+            .retain(|id, _|
+            {
+                culling.live_versions.contains(&id)
+            });
+
+        self
+            .resources
+            .retain(|id, _|
+            {
+                culling.live_resources.contains(&id)
+            });
+    }
+
+    pub fn compile(mut self) -> Result<CompiledGraph, GraphError>
     {
         validation::validate_graph(&self)?;
 
         let accesses = access::collect_accesses(&self)?;
         validation::validate_accesses(&self, &accesses)?;
 
+        let culling = culling::analyze(&self, &accesses);
+        self.apply_culling(culling);
+
+        let accesses = access::collect_accesses(&self)?;
         let dep      = build_dependency(&self, &accesses);
         let order    = build_topological(&dep, &self.sequences)?;
         let lifetime = compute_resource_lifetime(&self, &order);

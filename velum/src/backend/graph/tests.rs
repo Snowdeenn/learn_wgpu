@@ -1,6 +1,177 @@
 use super::*;
 
 #[test]
+fn culling_keeps_output_producers_and_transitive_raw_dependencies()
+{
+    let mut g = graph();
+    let first = resource(&mut g);
+    let middle = resource(&mut g);
+    let output = resource(&mut g);
+    let unused = resource(&mut g);
+    let last = node(&mut g, vec![middle], vec![output]);
+    let dead = node(&mut g, vec![], vec![unused]);
+    let second = node(&mut g, vec![first], vec![middle]);
+    let start = node(&mut g, vec![], vec![first]);
+    g.output.push(output);
+
+    let compiled = g.compile().unwrap();
+    assert_eq!(compiled.order, [start, second, last]);
+    for handle in [start, second, last]
+    {
+        assert!(compiled.nodes.get(handle).is_some());
+    }
+    assert!(compiled.nodes.get(dead).is_none());
+    assert!(compiled.resource(output).is_some());
+    assert!(compiled.resource(unused).is_none());
+}
+
+#[test]
+fn culling_keeps_always_execute_and_imported_writes()
+{
+    let mut g = graph();
+    let region = g.allocator.allocate_region(&BufferDescriptor
+    {
+        label: None,
+        size: 4,
+        usage: wgpu::BufferUsages::STORAGE,
+    }).unwrap();
+    let imported = g.import_buffer(region);
+    let writer = node(&mut g, vec![], vec![imported]);
+    let forced = node(&mut g, vec![], vec![]);
+    g.nodes[forced].always_execute = true;
+    let dead = node(&mut g, vec![], vec![]);
+
+    let compiled = g.compile().unwrap();
+    assert_eq!(compiled.order, [writer, forced]);
+    assert!(compiled.nodes.get(dead).is_none());
+    assert!(compiled.resource(imported).is_some());
+}
+
+#[test]
+fn culling_does_not_follow_war_or_waw_edges()
+{
+    let mut g = graph();
+    let initial = resource(&mut g);
+    let output = g.version(initial, 1);
+    let producer = node(&mut g, vec![], vec![initial]);
+    let reader = node(&mut g, vec![initial], vec![]);
+    let overwrite = node(&mut g, vec![], vec![output]);
+    g.output.push(output);
+
+    let dependencies = build_dependency(&g, &access::collect_accesses(&g).unwrap());
+    assert!(dependencies.predecessor[&overwrite].contains(&producer));
+    assert!(dependencies.predecessor[&overwrite].contains(&reader));
+
+    let compiled = g.compile().unwrap();
+    assert_eq!(compiled.order, [overwrite]);
+    assert!(compiled.nodes.get(producer).is_none());
+    assert!(compiled.nodes.get(reader).is_none());
+    assert!(compiled.resource(initial).is_none());
+    assert!(compiled.resource(output).is_some());
+}
+
+#[test]
+fn fully_culled_graph_skips_factory_and_allocation()
+{
+    let mut g = graph();
+    let allocator = g.allocator.clone();
+    let unused = resource(&mut g);
+    let dead = g.add(RenderNode
+    {
+        label: "culled factory".into(),
+        read: vec![],
+        write: vec![unused],
+        always_execute: false,
+        pass: PassContext::Compute
+        {
+            label: None,
+            operation: GraphOperation::Deferred(Box::new(|_| panic!("culled factory ran"))),
+        },
+    });
+
+    let compiled = g.compile().unwrap();
+    assert!(compiled.order.is_empty());
+    assert!(compiled.nodes.get(dead).is_none());
+    assert!(compiled.resource(unused).is_none());
+    // The allocator retains its pages even when allocations are released.
+    let stats = allocator.memory_stats();
+    assert_eq!(stats.active_allocations, 0);
+    assert_eq!(stats.page_capacity_bytes, 0);
+}
+
+#[test]
+fn culling_keeps_surface_present_and_its_source()
+{
+    use pass::{ColorAttachement, PassTarget, RenderAttachement};
+
+    let mut g = graph();
+    let context = g.allocator.context().clone();
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let desc = wgpu::TextureDescriptor
+    {
+        label: None,
+        size: wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    };
+    let surface = texture::create(&context, &desc);
+    let source = g.create_texture(desc);
+    let producer = node(&mut g, vec![], vec![source]);
+    let shader = crate::backend::shader::from_wgsl(
+        &context, Some("Present culling test"), include_str!("../../../assets/shaders/present.wgsl"),
+    ).unwrap();
+    let pipeline = crate::backend::pipeline::create_render(
+        &context, crate::backend::PipelineDescriptor::new(shader, format),
+    ).unwrap();
+    let sampler = crate::backend::sampler::filtering(&context, "Present culling test").unwrap();
+    let present = g.add(RenderNode
+    {
+        label: "present".into(),
+        read: vec![source],
+        write: vec![],
+        always_execute: false,
+        pass: PassContext::Render
+        {
+            label: None,
+            attachement: RenderAttachement
+            {
+                colors: vec![Some(ColorAttachement
+                {
+                    target: PassTarget::Surface,
+                    ops: wgpu::Operations
+                    {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth: None,
+            },
+            operation: GraphOperation::Deferred(Box::new(move |resources|
+            {
+                use crate::backend::bindings::{self, BindingResource};
+                let texture = resources.texture(source)?;
+                let source = bindings::create(
+                    pipeline.context(), 0, vec![
+                        (0, BindingResource::Texture(super::texture::view(texture, &Default::default()))),
+                        (1, BindingResource::Sampler(sampler.as_raw().clone())),
+                    ],
+                )?;
+                Ok(Box::new(crate::effects::present::PresentOperation { pipeline, source }))
+            })),
+        },
+    });
+    let mut compiled = g.compile().unwrap();
+    assert_eq!(compiled.order, [producer, present]);
+    let mut encoder = CommandEncoder::new(&context, None);
+    compiled.execute(&mut encoder, surface.view(), &mut crate::RenderData::new()).unwrap();
+    crate::backend::encoder::submit(encoder.finish());
+}
+
+#[test]
 fn versions_sharing_storage_order_readers_before_overwrites()
 {
     let mut g = graph();
@@ -115,7 +286,7 @@ fn factory_runs_once_and_operations_are_reused()
             read:  vec![imported, transient],
             write: vec![],
             pass,
-            always_execute: false,
+            always_execute: true,
         });
     let ready = graph.add(RenderNode
         {
@@ -165,7 +336,7 @@ fn compilation_propagates_factory_construction_error()
                             Err(crate::backend::RenderError::new("test factory", "construction failed").into())
                         })),
             },
-            always_execute: false,
+            always_execute: true,
         });
 
     let Err(GraphError::Construction(error)) = graph.compile() else
@@ -352,6 +523,7 @@ fn import_buffer_preserves_the_region()
     let region = buffer.subregion(4..12).unwrap();
     let id     = graph.import_buffer(region.clone());
     assert_eq!(graph.versions[id].version, 0);
+    graph.output.push(id);
     let compiled = graph.compile().unwrap();
     assert!(compiled.resources.buffer(id).unwrap() == &region);
 }
@@ -384,6 +556,7 @@ fn versions_have_distinct_producers_and_lifetimes()
     let second = g.version(first, 1);
     assert_eq!(g.version(first, 1), second);
     let consumer = node(&mut g, vec![second], vec![]);
+    g.nodes[consumer].always_execute = true;
     let update   = node(&mut g, vec![first], vec![second]);
     let producer = node(&mut g, vec![], vec![first]);
     let compiled = g.compile().ok().unwrap();
