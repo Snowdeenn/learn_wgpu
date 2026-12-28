@@ -15,7 +15,7 @@ fn versions_sharing_storage_order_readers_before_overwrites()
     assert!(dependencies.successor[&write].contains(&read)); // RAW
     assert!(dependencies.successor[&read].contains(&overwrite)); // WAR
     assert!(dependencies.successor[&write].contains(&overwrite)); // WAW
-    assert_eq!(build_topological(&dependencies).unwrap(), [write, read, overwrite]);
+    assert_eq!(build_topological(&dependencies, &g.sequences).unwrap(), [write, read, overwrite]);
 }
 
 #[test]
@@ -414,7 +414,8 @@ fn dependencies_order_diamond_and_preserve_isolated_nodes()
     let dependencies = build_dependency(&g, &access::collect_accesses(&g).unwrap());
     assert_eq!(dependencies.predecessor[&b], vec![a]);
     assert_eq!(dependencies.successor[&a].len(), 2);
-    let order = build_topological(&dependencies).ok().unwrap();
+    let order = build_topological(&dependencies, &g.sequences).unwrap();
+    assert_eq!(order, [a, b, c, d, isolated]);
     assert_eq!(order.len(), 5);
     assert!(order.contains(&isolated));
     let position = |handle| order.iter().position(|h| *h == handle).unwrap();
@@ -434,7 +435,7 @@ fn cycles_and_multiple_producers_are_rejected()
     node(&mut g, vec![x], vec![y]);
     let dependencies = build_dependency(&g, &access::collect_accesses(&g).unwrap());
     assert!(matches!(
-        build_topological(&dependencies),
+        build_topological(&dependencies, &g.sequences),
         Err(GraphError::CycleDetected)
     ));
     node(&mut g, vec![], vec![x]);
@@ -449,5 +450,5 @@ fn empty_graph_has_empty_order()
 {
     let graph = graph();
     let dependencies = build_dependency(&graph, &access::collect_accesses(&graph).unwrap());
-    assert!(build_topological(&dependencies).ok().unwrap().is_empty());
+    assert!(build_topological(&dependencies, &graph.sequences).unwrap().is_empty());
 }

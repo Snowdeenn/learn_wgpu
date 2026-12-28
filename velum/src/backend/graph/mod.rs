@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 use crate::{
     backend::{
@@ -21,11 +21,13 @@ pub use error::GraphError;
 
 pub struct RenderGraph
 {
-    allocator: BufferAllocator,
-    nodes:     DenseArena<RenderNode>,
-    resources: DenseArena<GraphResource>,
-    versions:  DenseArena<GraphResourceVersion>,
-    output:    Vec<Handle<GraphResourceVersion>>,
+    allocator:     BufferAllocator,
+    nodes:         DenseArena<RenderNode>,
+    resources:     DenseArena<GraphResource>,
+    versions:      DenseArena<GraphResourceVersion>,
+    output:        Vec<Handle<GraphResourceVersion>>,
+    next_sequence: u64,
+    sequences:     HashMap<Handle<RenderNode>, u64>,
 }
 
 impl RenderGraph
@@ -34,17 +36,24 @@ impl RenderGraph
     {
         Self
         {
-            allocator: BufferAllocator::new(context),
-            nodes:     DenseArena::new(),
-            resources: DenseArena::new(),
-            versions:  DenseArena::new(),
-            output:    Vec::new(),
+            allocator:     BufferAllocator::new(context),
+            nodes:         DenseArena::new(),
+            resources:     DenseArena::new(),
+            versions:      DenseArena::new(),
+            output:        Vec::new(),
+            next_sequence: 0,
+            sequences:     HashMap::new(),
         }
     }
 
     pub fn add(&mut self, node: RenderNode) -> Handle<RenderNode>
     {
-        self.nodes.insert(node)
+        let id = self.nodes.insert(node);
+
+        self.sequences.insert(id, self.next_sequence);
+        self.next_sequence += 1;
+
+        id
     }
 
     /// Declares a texture allocated when the graph is compiled.
@@ -112,7 +121,7 @@ impl RenderGraph
         validation::validate_accesses(&self, &accesses)?;
 
         let dep      = build_dependency(&self, &accesses);
-        let order    = build_topological(&dep)?;
+        let order    = build_topological(&dep, &self.sequences)?;
         let lifetime = compute_resource_lifetime(&self, &order);
         let physical = build_physical_resource(&self)?;
         let resources = GraphResources::new(
@@ -146,7 +155,7 @@ pub(super) fn build_dependency(graph: &RenderGraph, access: &ResourceAccess) -> 
 {
     let mut dependencies = DependencyGraph
     {
-        successor: HashMap::new(),
+        successor:   HashMap::new(),
         predecessor: HashMap::new(),
     };
     for (handle, _) in graph.nodes.entries()
@@ -240,7 +249,15 @@ fn add_waw_dependencies(
         }
     }
 }
-pub(super) fn build_topological(graph: &DependencyGraph) -> Result<Vec<Handle<RenderNode>>, GraphError>
+
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+type ReadyQueue = BinaryHeap<Reverse<(u64, Handle<RenderNode>)>>;
+
+pub(super) fn build_topological(
+    graph: &DependencyGraph,
+    sequences: &HashMap<Handle<RenderNode>, u64>,
+) -> Result<Vec<Handle<RenderNode>>, GraphError>
 {
     let mut in_degree: HashMap<_, usize> = graph
         .predecessor
@@ -248,13 +265,14 @@ pub(super) fn build_topological(graph: &DependencyGraph) -> Result<Vec<Handle<Re
         .map(|(&node, predecessors)| (node, predecessors.len()))
         .collect();
 
-    let mut queue: VecDeque<_> = in_degree
+    let mut ready: ReadyQueue = in_degree
         .iter()
-        .filter_map(|(&node, &degree)| (degree == 0).then_some(node))
+        .filter(|&(_, &degree)| degree == 0)
+        .map(|(&node, _)| Reverse((sequences[&node], node)))
         .collect();
 
     let mut execution_list = Vec::new();
-    while let Some(node) = queue.pop_front()
+    while let Some(Reverse((_, node))) = ready.pop()
     {
         execution_list.push(node);
         if let Some(successors) = graph.successor.get(&node)
@@ -266,7 +284,7 @@ pub(super) fn build_topological(graph: &DependencyGraph) -> Result<Vec<Handle<Re
 
                 if *deg == 0
                 {
-                    queue.push_back(*handle);
+                    ready.push(Reverse((sequences[handle], *handle)));
                 }
             }
         }
