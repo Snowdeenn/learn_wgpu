@@ -147,6 +147,29 @@ impl AppScene for Scene3D
         }
     }
 
+    fn debug_panel(&mut self, debug: &crate::debug::DebugManager, resources: &Resources)
+    {
+        let scene = resources.read_resource::<setup::Scene3dData>();
+        let velum = resources.read_resource::<velum::Velum>();
+        if let Some(graph) = velum.scene(scene.scene_id).and_then(|s| s.renderer.graph())
+        {
+            debug
+                .create_widget("Render Graph")
+                .window()
+                .size([390.0,480.0])
+                .show(|w|
+                {
+                    w.ui.monospace(format!("{:#?}",graph.stats));
+                    w
+                        .ui
+                        .collapsing("Lifetimes", |ui|
+                        {
+                            ui.monospace(format!("{:#?}",graph.lifetime.resources));
+                        });
+                });
+        }
+    }
+
     fn render(&mut self, resources: &Resources, frame: &mut Frame<'_>, _scale_factor: f32) -> SceneResult
     {
         super::d3::render::render(resources, frame)?;
