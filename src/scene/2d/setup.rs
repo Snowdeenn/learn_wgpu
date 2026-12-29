@@ -1,3 +1,5 @@
+use glam::Vec2;
+use velum::backend::transform::d2;
 use velum::standard;
 use velum::backend::shader;
 
@@ -120,13 +122,17 @@ pub fn initialize(
     let circle = Arc::new(backend::geometry::from_mesh(&mesh_allocator, &circle_mesh).expect("Valid circle"));
     let triangle = Arc::new(backend::geometry::from_mesh(&mesh_allocator, &triangle_mesh).expect("Valid triangle"));
 
+    let random_transform = || d2::new(
+        Vec2::new(rand(-300.0, 300.0), rand(-200.0, 200.0)),
+        0.0,
+        Vec2::splat(100.0),
+    );
+
     let inst_1 = Dummy
     {
-        ground_y: 0.0,
         geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale:    [100.0, 100.0],
-        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        transform: random_transform(),
         sprite: backend::Sprite::Separate
         {
             texture: id_a.clone(),
@@ -137,11 +143,9 @@ pub fn initialize(
 
     let inst_2 = Dummy
     {
-        ground_y: 0.0,
         geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale:    [100.0, 100.0],
-        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        transform: random_transform(),
         sprite: backend::Sprite::Separate
         {
             texture: id_b.clone(),
@@ -152,11 +156,9 @@ pub fn initialize(
 
     let inst_3 = Dummy
     {
-        ground_y: 0.0,
         geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale:    [100.0, 100.0],
-        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        transform: random_transform(),
         sprite: backend::Sprite::Animated
         {
             texture:       id_tex_array_a.clone(),
@@ -170,11 +172,9 @@ pub fn initialize(
 
     let inst_4 = Dummy
     {
-        ground_y: 0.0,
         geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale:    [100.0, 100.0],
-        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        transform: random_transform(),
         sprite: backend::Sprite::Animated
         {
             texture:       id_tex_array_b.clone(),
@@ -188,11 +188,9 @@ pub fn initialize(
 
     let inst_5 = Dummy
     {
-        ground_y: 0.0,
         geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale:    [100.0, 100.0],
-        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        transform: random_transform(),
         sprite: backend::Sprite::Animated
         {
             texture:       id_tex_array_c.clone(),
@@ -212,11 +210,9 @@ pub fn initialize(
 
     let inst_6 = Dummy
     {
-        ground_y: 0.0,
         geometry: rectangle.clone(),
         color:    [rand(0.0, 1.0), rand(0.0, 1.0), rand(0.0, 1.0), 1.0],
-        scale:    [100.0, 100.0],
-        offset:   [rand(-300.0, 300.0), rand(-200.0, 200.0)],
+        transform: random_transform(),
         sprite: backend::Sprite::Atlas
         {
             texture: id_atlas.clone(),
@@ -225,11 +221,6 @@ pub fn initialize(
         },
     };
     instance_data.push(inst_6);
-
-    for instance in &mut instance_data
-    {
-        instance.ground_y = instance.scale[1] * 0.5;
-    }
 
     let allocator = buffer::BufferAllocator::new(context);
     let vertex_buffer = buffer::storage_vertex::<Vertex>(&allocator, 50)
@@ -245,7 +236,7 @@ pub fn initialize(
     let index_count = rect_mesh.indices().len() as u32;
 
     let cam_buff =
-        buffer::uniform::<math::Mat4>(&allocator, 1).expect("Impossible d'allouer le buffer de caméra");
+        buffer::uniform::<glam::Mat4>(&allocator, 1).expect("Impossible d'allouer le buffer de caméra");
     let cam_shared = cam_buff.clone();
     let cam_buff   = cam_shared.clone();
     data.insert(cam_shared.clone());

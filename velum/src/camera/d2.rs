@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-use math::{Mat4, Vec2};
+use glam::{Mat4, Vec2};
 
 use winit::keyboard::KeyCode;
 
+use crate::backend::transform::d2;
 use crate::core::Input;
 
 pub struct Camera2D
@@ -21,7 +22,7 @@ impl Camera2D
     {
         Camera2D
         {
-            pos:  Vec2::zero(),
+            pos:  Vec2::ZERO,
             zoom: 1.0,
         }
     }
@@ -29,13 +30,10 @@ impl Camera2D
     {
         let screen_w = screen_w / self.zoom;
         let screen_h = screen_h / self.zoom;
-        let proj     = Mat4::orthographic_wgpu(0.0, screen_w, screen_h, 0.0, -1.0, 1.0);
-        let view = Mat4::translation(
-            -self.pos.x + (screen_w * 0.5),
-            -self.pos.y + (screen_h * 0.5),
-            0.0,
-        );
-        proj.multiply(view)
+        let proj     = Mat4::orthographic_rh(0.0, screen_w, screen_h, 0.0, -1.0, 1.0);
+        let center = Vec2::new(screen_w, screen_h) * 0.5;
+        let view = d2::to_mat4(&d2::from_translation(center - self.pos));
+        proj * view
     }
     pub fn set_pos(&mut self, x: f32, y: f32)
     {
@@ -141,6 +139,20 @@ impl Camera2DController
 mod camera_input_tests
 {
     use super::*;
+
+    #[test]
+    fn projection_matches_world_to_screen_after_pan_and_zoom()
+    {
+        let mut camera = Camera2D::new();
+        camera.set_pos(20.0, -30.0);
+        camera.set_zoom(2.0);
+        let point = Vec2::new(80.0, 15.0);
+        let ndc = camera.get_view_proj(800.0, 600.0).project_point3(point.extend(0.0));
+        let pixels = Vec2::new((1.0 + ndc.x) * 400.0, (1.0 - ndc.y) * 300.0);
+        let expected = camera.world_to_screen(point.to_array(), [800, 600]);
+        assert!(pixels.abs_diff_eq(Vec2::from_array(expected), 0.0001));
+        assert!((ndc.z - 0.5).abs() < 0.0001);
+    }
 
     #[test]
     fn wheel_zoom_is_bounded_and_only_applied_for_the_current_frame()

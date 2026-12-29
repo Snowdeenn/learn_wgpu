@@ -1,4 +1,4 @@
-use math::Vec3;
+use glam::{Mat4, Vec3};
 use winit::{event::MouseButton, keyboard::KeyCode};
 
 use crate::core::Input;
@@ -16,13 +16,11 @@ pub struct Camera3d
 
 impl Camera3d
 {
-    pub fn build_view_proj(&self) -> math::Mat4
+    pub fn build_view_proj(&self) -> Mat4
     {
-        let view = math::Mat4::look_at(self.eye, self.target, self.up);
-        let near = self.znear * self.zfar / (2.0 * self.zfar - self.znear);
-
-        let proj = math::Mat4::perspective(self.fovy, self.aspect, near, self.zfar);
-        proj.multiply(view)
+        let view = Mat4::look_at_rh(self.eye, self.target, self.up);
+        let proj = Mat4::perspective_rh(self.fovy, self.aspect, self.znear, self.zfar);
+        proj * view
     }
 }
 
@@ -136,13 +134,27 @@ mod camera_input_tests
     {
         Camera3d
         {
-            eye:    Vec3::zero(),
+            eye:    Vec3::ZERO,
             target: Vec3::new(0.0, 0.0, -1.0),
             up:     Vec3::new(0.0, 1.0, 0.0),
             aspect: 1.0,
             fovy:   45.0_f32.to_radians(),
             znear:  0.1,
             zfar:   100.0,
+        }
+    }
+
+    #[test]
+    fn projection_maps_near_and_far_to_wgpu_depth_range()
+    {
+        let mut cam = camera();
+        cam.eye = Vec3::new(2.0, 3.0, 4.0);
+        cam.target = cam.eye + Vec3::X;
+        let matrix = cam.build_view_proj();
+        for (distance, depth) in [(cam.znear, 0.0), (cam.zfar, 1.0)]
+        {
+            let ndc = matrix.project_point3(cam.eye + Vec3::X * distance);
+            assert!(ndc.abs_diff_eq(Vec3::Z * depth, 0.0001));
         }
     }
 

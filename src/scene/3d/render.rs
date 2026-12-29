@@ -5,11 +5,13 @@ use velum::core::Resources;
 
 use crate::scene::SceneResult;
 velum::define_render_operation! {
-    Cube {
-        object: RenderObject
+    Mesh {
+        grid:   RenderObject,
+        sphere: velum::api::scene::RenderDataId<RenderObject>,
     }
-    execute(this, pass, _frame) {
-        object::draw(&this.object, &[], pass)?;
+    execute(this, pass, frame) {
+        object::draw(&this.grid, &[], pass)?;
+        object::draw(frame.require(this.sphere)?, &[], pass)?;
         Ok(())
     }
 }
@@ -23,10 +25,17 @@ pub fn render(resource: &Resources, frame: &mut Frame<'_>) -> SceneResult
     {
         return Ok(());
     }
+    let entry = velum.scene_mut(scene.scene_id).ok_or("missing 3D scene")?;
+    if scene.sphere.needs_update()
+    {
+        let sphere = entry.data.require_mut(scene.sphere_obj)?;
+        scene.sphere.update_geometry(sphere)?;
+    }
+
     if resolution != scene.resolution
     {
-        let entry = velum.scene_mut(scene.scene_id).ok_or("missing 3D scene")?;
-        entry.renderer.resize_graph(resolution, || scene.definition.build())?;
+        entry.renderer.resize_graph(resolution, || scene.build_graph())?;
+
         scene.resolution = resolution;
     }
     drop(scene);

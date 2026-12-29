@@ -1,16 +1,14 @@
+use glam::Vec2;
+use velum::backend::transform::{Transform2d, d2};
 use velum::standard;
 use crate::backend::{self, instances::Instance};
 
 pub struct Dummy
 {
-    pub geometry: std::sync::Arc<backend::Geometry>,
-    pub color:    [f32; 4],
-    pub offset:   [f32; 2],
-    pub scale:    [f32; 2],
-    pub sprite:   backend::Sprite,
-    /// Local ground anchor, relative to offset.y (positive Y points down).
-
-    pub ground_y: f32,
+    pub geometry:  std::sync::Arc<backend::Geometry>,
+    pub color:     [f32; 4],
+    pub transform: Transform2d,
+    pub sprite:    backend::Sprite,
 }
 
 impl backend::InstanceSource for Dummy
@@ -30,13 +28,14 @@ impl Dummy
 {
     fn render_instance(&self) -> standard::mesh::MeshInstance
     {
+        let ground = d2::transform_point(&self.transform, Vec2::new(0.0, 0.5));
         standard::mesh::MeshInstance
         {
             color:    self.color,
-            offset:   self.offset,
-            scale:    self.scale,
-            rotation: 0.0,
-            depth:    backend::depth::depth_from_ground_y(self.offset[1] + self.ground_y, -10_000.0, 10_000.0),
+            offset:   self.transform.translation.to_array(),
+            scale:    self.transform.scale.to_array(),
+            rotation: self.transform.rotation,
+            depth:    backend::depth::depth_from_ground_y(ground.y, -10_000.0, 10_000.0),
             _padding: [0; 2],
         }
     }

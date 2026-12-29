@@ -23,7 +23,7 @@ rand = { workspace = true }
 tracing = { workspace = true }
 wgpu = { workspace = true }
 winit = { workspace = true }
-math = { workspace = true }
+glam = { workspace = true }
 new_collection = { workspace = true }
 egui = { version = "0.37.0", features = ["default_fonts"] }
 egui-winit = "0.37.0"
@@ -43,7 +43,7 @@ rand = "0.10.3"
 tracing = "0.1.44"
 wgpu = { version = "30.0.1", features = ["trace", "naga-ir"] }
 winit = "0.30.13"
-math = { git = "https://github.com/Snowdeenn/math.git" }
+glam = { version = "0.30", features = ["bytemuck"] }
 new_collection = { git = "https://github.com/Snowdeenn/new_collection.git" }
 paste = "1.0.15"
 serde = { version = "1", features = ["derive"] }

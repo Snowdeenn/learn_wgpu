@@ -55,7 +55,7 @@ vides dans l'état de référence.
 ### Prérequis
 
 - Rust et Cargo avec prise en charge de l'édition 2024.
-- Git, notamment pour récupérer les dépendances `math` et `new_collection`.
+- Git pour récupérer la dépendance `new_collection`.
 - Une chaîne de compilation native et un éditeur de liens adaptés à la cible.
   Sous Windows/MSVC, installer les outils C++ et le SDK Windows correspondants.
 - Pour le rendu et les tests GPU : un adaptateur et des pilotes compatibles.
@@ -654,8 +654,8 @@ egui de la démo sont déclarées dans le paquet racine.
 
 Les repères déclarés lors de la rédaction comprennent wgpu `30.0.1`, winit
 `0.30.13`, egui/egui-winit/egui-wgpu `0.37.0` et Glyphon `0.12.0`. Il s'agit des
-contraintes des manifestes ; `Cargo.lock` fixe la résolution exacte. Les dépendances
-Git `math` et `new_collection` ont aussi leur révision résolue dans ce verrou.
+contraintes des manifestes. `Cargo.lock` fixe les versions exactes, dont celle
+de `glam`, ainsi que la révision Git de `new_collection`.
 
 Pour une mise à jour :
 

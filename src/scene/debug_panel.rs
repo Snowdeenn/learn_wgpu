@@ -431,15 +431,17 @@ pub fn run(dm: &DebugManager, rs: &Resources)
                                         ui.collapsing(format!("Instance {index}"), |ui|
                                             {
                                                 ui.label("Position");
-                                                ui.add(egui::Slider::new(&mut instance.offset[0], -300.0..=300.0)
+                                                ui.add(egui::Slider::new(&mut instance.transform.translation.x, -300.0..=300.0)
                                                     .text("X"));
-                                                ui.add(egui::Slider::new(&mut instance.offset[1], -300.0..=300.0)
+                                                ui.add(egui::Slider::new(&mut instance.transform.translation.y, -300.0..=300.0)
                                                     .text("Y"));
                                                 ui.label("Taille");
-                                                ui.add(egui::Slider::new(&mut instance.scale[0], 0.0..=200.0)
+                                                ui.add(egui::Slider::new(&mut instance.transform.scale.x, 0.0..=200.0)
                                                     .text("Largeur"));
-                                                ui.add(egui::Slider::new(&mut instance.scale[1], 0.0..=200.0)
+                                                ui.add(egui::Slider::new(&mut instance.transform.scale.y, 0.0..=200.0)
                                                     .text("Hauteur"));
+                                                ui.label("Rotation");
+                                                ui.drag_angle(&mut instance.transform.rotation);
                                             });
                                     });
                             }

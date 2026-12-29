@@ -4,7 +4,7 @@ use crate::api::scene_renderer::EffectId;
 use crate::backend::buffer::{Buffer, Index, StorageVertex, Uniform};
 use std::sync::Arc;
 use crate::geometry::Vertex;
-use math::Mat4;
+use glam::Mat4;
 
 use crate::backend;
 use crate::backend::pipeline::RenderPipeline;

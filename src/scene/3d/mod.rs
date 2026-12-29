@@ -2,8 +2,9 @@
 
 pub mod setup;
 pub mod render;
+mod grid;
+mod sphere;
 
-use math::{Mat4, Vec3};
 use velum::{backend::buffer, camera::Camera3dController, core::Input};
 use winit::{
     event::{DeviceEvent, MouseButton, MouseScrollDelta, WindowEvent},
@@ -51,25 +52,9 @@ impl AppScene for Scene3D
     fn update(&mut self, resources: &Resources, dt: f32, _resolution: [u32; 2])
     {
         let mut scene_data = resources.write_resource::<Scene3dData>();
-        self.controller.update(&mut scene_data.cam, &self.input, dt);
+        self.controller.update(&mut scene_data.cam.cam, &self.input, dt);
         self.input.end_frame();
-        buffer::write(&scene_data.cam_uniform, 0, &[scene_data.cam.build_view_proj()]);
-        scene_data.cube_angle += dt * 0.5;
-        let mut data = Vec::new();
-        let mut translation: Mat4;
-
-        for i in 0..10_u32
-        {
-            for j in 0..10_u32
-            {
-                scene_data.cube_pos = Vec3::new(i as f32, 0.0, j as f32);
-                translation =
-                    math::Mat4::translation(scene_data.cube_pos.x, scene_data.cube_pos.y, scene_data.cube_pos.z);
-                data.push(translation);
-            }
-        }
-
-        buffer::write(&scene_data.cube_transforms, 0, &data);
+        buffer::write(&scene_data.cam.uniform, 0, &[scene_data.cam.cam.build_view_proj()]);
     }
 
     fn window_event(&mut self, _resources: &Resources, event: &WindowEvent)
@@ -143,14 +128,14 @@ impl AppScene for Scene3D
         if resolution[0]     > 0
             && resolution[1] > 0
         {
-            resources.write_resource::<Scene3dData>().cam.aspect = resolution[0] as f32 / resolution[1] as f32;
+            resources.write_resource::<Scene3dData>().cam.cam.aspect = resolution[0] as f32 / resolution[1] as f32;
         }
     }
 
     fn debug_panel(&mut self, debug: &crate::debug::DebugManager, resources: &Resources)
     {
-        let scene = resources.read_resource::<setup::Scene3dData>();
-        let velum = resources.read_resource::<velum::Velum>();
+        let mut scene = resources.write_resource::<setup::Scene3dData>();
+        let velum     = resources.read_resource::<velum::Velum>();
         if let Some(graph) = velum.scene(scene.scene_id).and_then(|s| s.renderer.graph())
         {
             debug
@@ -165,6 +150,39 @@ impl AppScene for Scene3D
                         .collapsing("Lifetimes", |ui|
                         {
                             ui.monospace(format!("{:#?}",graph.lifetime.resources));
+                        });
+                });
+        }
+        {
+
+            let sphere = &mut scene.sphere;
+            debug
+                .create_widget("3D Controls")
+                .window()
+                .show(|w|
+                {
+                    w
+                        .ui
+                        .add(egui::Slider::new(&mut sphere.division, 0..=sphere::MAX_DIVISION)
+                            .text("Subdivisions"));
+                    let faces = 20 * 4_u32.pow(u32::from(sphere.division));
+                    w.metric("Triangles", faces);
+                    w.metric("Sommets", faces / 2 + 2);
+
+                    w
+                        .create_widget("Position de la sphère")
+                        .header(true)
+                        .show(|w|
+                        {
+                            let mut position = sphere.transform.translation;
+                            w.slider("X", &mut position.x, -10.0..=10.0);
+                            w.slider("Y", &mut position.y, -10.0..=10.0);
+                            w.slider("Z", &mut position.z, -10.0..=10.0);
+                            if w.ui.button("Revenir à l’origine").clicked()
+                            {
+                                position = glam::Vec3::ZERO;
+                            }
+                            sphere.set_position(position);
                         });
                 });
         }

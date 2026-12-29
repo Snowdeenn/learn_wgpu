@@ -9,9 +9,9 @@ use crate::backend::{BindingSet, BindingResource, RenderError, RenderResult, con
 pub struct Cameras
 {
     world:
-        crate::backend::buffer::Buffer<math::Mat4, crate::backend::buffer::Uniform>,
+        crate::backend::buffer::Buffer<glam::Mat4, crate::backend::buffer::Uniform>,
     screen:
-        crate::backend::buffer::Buffer<math::Mat4, crate::backend::buffer::Uniform>,
+        crate::backend::buffer::Buffer<glam::Mat4, crate::backend::buffer::Uniform>,
     pub world_bindings:  BindingSet,
     pub screen_bindings: BindingSet,
 }
@@ -21,9 +21,9 @@ impl Cameras
     {
         use crate::backend::buffer;
         let allocator = buffer::BufferAllocator::new(context);
-        let world = buffer::allocate_in::<math::Mat4, buffer::Uniform>(&allocator, 1)
+        let world = buffer::allocate_in::<glam::Mat4, buffer::Uniform>(&allocator, 1)
             .map_err(|e| RenderError::new("world camera", e.to_string()))?;
-        let screen = buffer::allocate_in::<math::Mat4, buffer::Uniform>(&allocator, 1)
+        let screen = buffer::allocate_in::<glam::Mat4, buffer::Uniform>(&allocator, 1)
             .map_err(|e| RenderError::new("screen camera", e.to_string()))?;
         let bindings = |buffer|
         {
@@ -53,7 +53,7 @@ impl Cameras
             return Err(RenderError::new("cameras", "invalid resolution or DPI"));
         }
         let world = camera.get_view_proj(physical[0] as f32, physical[1] as f32);
-        let screen = math::Mat4::orthographic_wgpu(
+        let screen = glam::Mat4::orthographic_rh(
             0.0,
             physical[0] as f32 / dpi,
             physical[1] as f32 / dpi,

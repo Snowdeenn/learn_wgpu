@@ -30,8 +30,10 @@ pub mod report;
 pub mod sampler;
 pub mod target;
 pub mod texture;
+pub mod texture_format;
 
 pub mod instances;
+pub mod transform;
 
 pub mod bindings;
 pub mod geometry;

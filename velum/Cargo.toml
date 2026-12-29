@@ -11,7 +11,7 @@ rand = { workspace = true }
 tracing = { workspace = true }
 wgpu = { workspace = true }
 winit = { workspace = true }
-math = { workspace = true }
+glam = { workspace = true }
 new_collection = { workspace = true }
 paste = { workspace = true }
 serde = { workspace = true }
