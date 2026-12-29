@@ -132,6 +132,13 @@ impl Renderer
         conf.present_mode = wgpu::PresentMode::Fifo;
         conf.format       = format;
 
+        // Keep devices without native wireframe support usable.
+        let descriptor = wgpu::DeviceDescriptor
+        {
+            required_features: descriptor.required_features
+                | (adapter.features() & wgpu::Features::POLYGON_MODE_LINE),
+            ..descriptor.clone()
+        };
         let context = pollster::block_on(
             context::create(&adapter, &descriptor)
         )

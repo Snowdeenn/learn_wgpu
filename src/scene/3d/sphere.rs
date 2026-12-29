@@ -1,6 +1,6 @@
-use std::sync::Arc;
+use super::wireframe::{MeshGeometry, MeshVariants};
 
-use velum::{backend::{self, Geometry, InstanceSource, PipelineDescriptor, RenderPipeline, buffer::BufferAllocator, context::Context, pipeline, shader, transform::{Transform3d, d3}}, geometry::{Mesh, Vertex3D, VertexFormat}};
+use velum::{backend::{self, InstanceSource, PipelineDescriptor, RenderPipeline, buffer::BufferAllocator, context::Context, pipeline, shader, transform::{Transform3d, d3}}, geometry::{Mesh, Vertex3D, VertexFormat}};
 use velum::backend::buffer::{self, Buffer, StorageRead};
 
 pub const MAX_DIVISION: u8 = 4;
@@ -10,7 +10,7 @@ pub struct Sphere
     allocator: BufferAllocator,
     // Keep only the finest CPU mesh, and one GPU geometry per visited level.
     mesh:                 Mesh<Vertex3D>,
-    levels:               Vec<Arc<Geometry>>,
+    levels:               Vec<MeshGeometry>,
     active:               u8,
     pub pipeline:         RenderPipeline,
     pub transform:        Transform3d,
@@ -29,9 +29,9 @@ impl Sphere
         }
     }
 
-    pub fn geometry(&self) -> Arc<Geometry>
+    pub fn geometry(&self) -> &MeshGeometry
     {
-        self.levels[self.active as usize].clone()
+        &self.levels[self.active as usize]
     }
 
     pub fn needs_update(&self) -> bool
@@ -39,7 +39,7 @@ impl Sphere
         self.division != self.active
     }
 
-    pub fn update_geometry(&mut self, object: &mut backend::RenderObject) -> backend::RenderResult<()>
+    pub fn update_geometry(&mut self, object: &mut MeshVariants) -> backend::RenderResult<()>
     {
         self.division = self.division.min(MAX_DIVISION);
         let level = self.division;
@@ -51,13 +51,13 @@ impl Sphere
         while self.levels.len() <= level as usize
         {
             let mesh     = subdivide_mesh(&self.mesh, 1.0);
-            let geometry = backend::geometry::from_mesh(&self.allocator, &mesh)?;
-            self.levels.push(Arc::new(geometry));
+            let geometry = MeshGeometry::new(&self.allocator, &mesh)?;
+            self.levels.push(geometry);
             self.mesh = mesh;
         }
 
         self.active     = level;
-        object.geometry = self.geometry();
+        object.set_geometry(self.geometry());
         Ok(())
     }
 }
@@ -316,7 +316,7 @@ pub fn create_sphere(allocator: &BufferAllocator, format: wgpu::TextureFormat) -
 {
     let context          = allocator.context();
     let mesh             = build_sphere_mesh();
-    let geo              = Arc::new(backend::geometry::from_mesh(allocator, &mesh)?);
+    let geo              = MeshGeometry::new(allocator, &mesh)?;
     let pipeline         = build_sphere_pipeline(context, format);
     let transform        = d3::IDENTITY;
     let transform_buffer = buffer::storage::<glam::Mat4>(allocator, 1).unwrap();
@@ -338,21 +338,38 @@ pub fn create_sphere(allocator: &BufferAllocator, format: wgpu::TextureFormat) -
 
 #[test]
 #[ignore = "Requires a GPU adapter"]
-fn moving_and_resetting_sphere_changes_and_restores_image()
+fn raster_modes_and_sphere_movement()
 {
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::PRIMARY);
+    let instance = wgpu::Instance::new(desc);
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    for features in [wgpu::Features::empty(), wgpu::Features::POLYGON_MODE_LINE]
+    {
+        if adapter.features().contains(features)
+        {
+            eprintln!("Testing {:?} with {features:?}", adapter.get_info().backend);
+            let device = wgpu::DeviceDescriptor { required_features: features, ..Default::default() };
+            let gpu = pollster::block_on(backend::context::create(&adapter, &device)).unwrap();
+            check_raster_modes(&gpu);
+        }
+    }
+}
+
+#[cfg(test)]
+fn check_raster_modes(gpu: &Context)
+{
+    use super::wireframe::RasterMode::{Fill, Wireframe, Overlay};
     use super::setup::{Scene3dData, setup_3d_scene};
     use backend::encoder::{CommandEncoder, submit};
 
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-    let gpu = pollster::block_on(backend::context::create(&adapter, &Default::default())).unwrap();
     let mut velum = velum::Velum::new();
     let mut resources = velum::core::Resources::new();
     let format = wgpu::TextureFormat::Rgba8Unorm;
-    setup_3d_scene(&gpu, &mut velum, &mut resources, format, [64, 64]).unwrap();
+    setup_3d_scene(gpu, &mut velum, &mut resources, format, [64, 64]).unwrap();
     let mut scene = resources.write_resource::<Scene3dData>();
     let entry = velum.scene_mut(scene.scene_id).unwrap();
-    let target = backend::texture::create(&gpu, &wgpu::TextureDescriptor
+    let target = backend::texture::create(gpu, &wgpu::TextureDescriptor
     {
         label: None,
         size: wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
@@ -370,10 +387,14 @@ fn moving_and_resetting_sphere_changes_and_restores_image()
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let mut capture = |position|
+    let mut capture = |position, mode, level|
     {
+        *entry.data.require_mut(scene.mode).unwrap() = mode;
         scene.sphere.set_position(position);
-        let mut encoder = CommandEncoder::new(&gpu, None);
+        scene.sphere.division = level;
+        let object = entry.data.require_mut(scene.sphere_obj).unwrap();
+        scene.sphere.update_geometry(object).unwrap();
+        let mut encoder = CommandEncoder::new(gpu, None);
         entry.renderer.execute_into(&mut encoder, target.view(), &mut entry.data).unwrap();
         encoder.encoder_mut().copy_texture_to_buffer(
             target.as_raw().as_image_copy(),
@@ -397,10 +418,16 @@ fn moving_and_resetting_sphere_changes_and_restores_image()
         staging.unmap();
         pixels
     };
-    let original = capture(glam::Vec3::ZERO);
+    let origin = glam::Vec3::ZERO;
+    let original = capture(origin, Fill, 0);
+    let lines = capture(origin, Wireframe, 0);
+    let overlay = capture(origin, Overlay, 0);
+    assert!(lines != original && overlay != original && lines != overlay);
+    assert!(lines != capture(origin, Wireframe, 2));
+    assert!(overlay != capture(origin, Overlay, 2));
     for axis in [glam::Vec3::X, glam::Vec3::Y, glam::Vec3::Z]
     {
-        assert!(capture(axis) != original);
+        assert!(capture(axis, Fill, 0) != original);
     }
-    assert!(capture(glam::Vec3::ZERO) == original);
+    assert!(capture(origin, Fill, 0) == original);
 }

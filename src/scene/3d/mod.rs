@@ -4,6 +4,8 @@ pub mod setup;
 pub mod render;
 mod grid;
 mod sphere;
+mod wireframe;
+use wireframe::RasterMode;
 
 use velum::{backend::buffer, camera::Camera3dController, core::Input};
 use winit::{
@@ -135,7 +137,7 @@ impl AppScene for Scene3D
     fn debug_panel(&mut self, debug: &crate::debug::DebugManager, resources: &Resources)
     {
         let mut scene = resources.write_resource::<setup::Scene3dData>();
-        let velum     = resources.read_resource::<velum::Velum>();
+        let mut velum = resources.write_resource::<velum::Velum>();
         if let Some(graph) = velum.scene(scene.scene_id).and_then(|s| s.renderer.graph())
         {
             debug
@@ -154,13 +156,22 @@ impl AppScene for Scene3D
                 });
         }
         {
-
+            let Some(entry) = velum.scene_mut(scene.scene_id) else { return };
+            let Some(mode) = entry.data.get_mut(scene.mode) else { return };
             let sphere = &mut scene.sphere;
             debug
                 .create_widget("3D Controls")
                 .window()
                 .show(|w|
                 {
+                    w.ui.label("Rendu des maillages");
+                    w.ui.horizontal_wrapped(|ui|
+                    {
+                        ui.selectable_value(mode, RasterMode::Fill, "Fill");
+                        ui.selectable_value(mode, RasterMode::Wireframe, "Wireframe");
+                        ui.selectable_value(mode, RasterMode::Overlay, "Fill + Wireframe");
+                    });
+                    w.ui.separator();
                     w
                         .ui
                         .add(egui::Slider::new(&mut sphere.division, 0..=sphere::MAX_DIVISION)
