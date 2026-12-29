@@ -18,7 +18,7 @@ profiling-full = ["profiling-cpu", "profiling-gpu", "profiling-metrics"]
 
 [dependencies]
 velum = { path = "velum", features = ["standard"] }
-env_logger = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 rand = { workspace = true }
 tracing = { workspace = true }
 wgpu = { workspace = true }
@@ -36,7 +36,6 @@ pollster = { workspace = true }
 
 [workspace.dependencies]
 bytemuck = "1.25.2"
-env_logger = "0.11.11"
 image = "0.25.10"
 pollster = "1.0.1"
 rand = "0.10.3"

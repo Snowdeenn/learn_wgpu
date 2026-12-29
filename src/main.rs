@@ -11,7 +11,15 @@ mod scene;
 
 fn main() -> Result<(), Box<dyn std::error::Error>>
 {
-    env_logger::init();
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,wgpu_core=warn,wgpu_hal=warn,velum=debug".into()),
+        )
+        .with_file(true)
+        .with_line_number(true)
+        .with_writer(std::io::stderr)
+        .init();
 
     // Packaged builds keep their assets beside the executable. Cargo runs
     // continue to use the assets in the working directory.
