@@ -1,0 +1,256 @@
+Design scratch buffer
+
+Pour la rapidité de dev on le base sur un Vec<T>, si plus tard envie d'explorer l'unsafe go sur un backend unsafe(voir le gain de perf)
+
+Fonctionnalités attendus :
+
+1. Stockage et gestion mémoire
+------------------------------
+- Backend initial basé sur Vec<T>, sans unsafe.
+- Mémoire contiguë.
+- Préallocation à la construction.
+- Capacité logique maximale définie statiquement.
+- Distinction entre capacité logique, capacité physique et longueur initialisée.
+- Aucune réallocation du stockage dans les hot loops.
+- Réinitialisation du buffer sans libération de son allocation.
+- Gestion correcte des destructeurs.
+- Backend de stockage privé et remplaçable.
+- Possibilité d'introduire un backend unsafe si les benchmarks le justifient.
+
+
+2. Validation à la compilation
+------------------------------
+- Déclaration obligatoire des besoins mémoire avant utilisation.
+- Utilisation des const generics.
+- Utilisation de la CTFE (Compile-Time Function Evaluation).
+- Utilisation des traits et des constantes associées.
+- Arithmétique au niveau des types.
+- Expression de propositions et de prédicats statiques.
+- Représentation des preuves de validité par des types.
+- Validation statique du budget mémoire déclaré.
+- Validation statique des débordements arithmétiques.
+- Validation statique des contraintes d'alignement.
+- Validation statique des layouts mémoire.
+- Validation statique de l'appartenance d'une région au buffer.
+- Validation statique de l'absence de chevauchement des régions.
+- Impossibilité de construire un workspace dont le plan mémoire est invalide.
+- Impossibilité de contourner les garanties via l'API publique.
+- Messages d'erreur de compilation explicites.
+- Aucun coût runtime pour les validations entièrement statiques.
+
+
+3. Algèbre des besoins mémoire
+-----------------------------
+- Représentation des besoins en nombre d'éléments.
+- Représentation des besoins en octets.
+- Prise en compte de la taille des types.
+- Prise en compte de l'alignement.
+- Prise en compte du padding.
+- Composition des besoins mémoire.
+- Calcul du budget maximal nécessaire.
+- Prise en compte de la durée de vie des régions.
+- Prise en compte de la coexistence des régions.
+
+Opérations de composition :
+
+- Sequential<A, B> : max(A, B).
+- Concurrent<A, B> : A + B.
+- Either<A, B>     : max(A, B).
+- Repeat<A, N>     : A.
+- Parallel<A, N>   : A * N.
+
+Les formules doivent tenir compte de l'alignement, du padding
+et de la durée de vie effective des données.
+
+
+4. Cycle de vie
+---------------
+- Cycle de vie déterministe.
+- Utilisation du typestate pattern.
+- Validation statique des transitions.
+- Interdiction des opérations incompatibles avec l'état courant.
+- Gestion des durées de vie par le borrow checker.
+- Support des scopes de travail.
+- Nettoyage automatique via RAII.
+- Gestion correcte des retours anticipés.
+- Gestion correcte des paniques.
+- Support des checkpoints.
+- Support du rollback.
+
+Cycle de vie :
+
+    Idle -> begin() -> Writing -> finish() -> Finished
+      ^                                         |
+      |--------------- reset() -----------------|
+
+
+5. Workspaces et régions mémoire
+--------------------------------
+- Utilisation d'un ScratchBuffer pour plusieurs espaces de travail.
+- Déclaration statique des besoins de chaque workspace.
+- Validation du plan mémoire global.
+- Réutilisation séquentielle des régions.
+- Coexistence de plusieurs régions indépendantes.
+- Partitionnement statique du buffer.
+- Capacité indépendante par workspace.
+- Longueur initialisée indépendante par workspace.
+- Accès mutable exclusif à chaque région.
+- Impossibilité d'accéder à une région extérieure au workspace.
+- Libération logique des régions sans libération de l'allocation principale.
+
+
+6. Modes d'écriture
+-------------------
+
+ExactWorkspace :
+
+- Nombre d'éléments fixé statiquement.
+- Nombre d'écritures contrôlé par le conteneur.
+- Remplissage par valeur.
+- Remplissage par fonction.
+- Écriture de tableaux de taille statique.
+- Garantie d'initialisation complète après une opération réussie.
+- Impossibilité de dépasser le budget déclaré.
+
+BoundedWorkspace :
+
+- Capacité maximale validée statiquement.
+- Nombre d'éléments produits dynamique.
+- Insertion individuelle.
+- Insertion par lots.
+- Vérification dynamique de la longueur effective.
+- Politique explicite de dépassement du budget.
+- Aucune réallocation en cas de dépassement.
+
+LinearWorkspace :
+
+- Capacité restante représentée dans le système de types.
+- Consommation progressive des droits d'écriture.
+- Arithmétique des capacités au niveau des types.
+- Transition de type après chaque insertion.
+- Interdiction statique des insertions lorsque le budget est épuisé.
+- Impossibilité de dupliquer les droits d'écriture.
+
+
+7. Initialisation et sécurité mémoire
+-------------------------------------
+- Distinction entre mémoire réservée et mémoire initialisée.
+- Représentation des états d'initialisation.
+- Impossibilité de lire une région non initialisée comme un T.
+- Exposition exclusive des éléments initialisés.
+- Support de l'initialisation partielle.
+- Support de l'initialisation complète.
+- Support de l'initialisation par lots.
+- Destruction correcte des éléments initialisés.
+- Gestion des interruptions pendant l'initialisation.
+- Préservation des invariants mémoire.
+- Possibilité d'utiliser MaybeUninit<T> dans un futur backend.
+
+
+8. Compatibilité SIMD
+---------------------
+- Accès direct via &[T].
+- Accès mutable via &mut [T].
+- Découpage en blocs de taille statique.
+- Découpage en blocs de taille dynamique.
+- Gestion des éléments restants (SIMD tail).
+- Initialisation par blocs.
+- Écriture par blocs.
+- Séparation des données et des métadonnées.
+- Organisation mémoire favorable à l'auto-vectorisation.
+- Possibilité d'introduire un alignement mémoire renforcé.
+- Validation statique des contraintes d'alignement.
+- Validation statique des contraintes de stride.
+- Validation statique des contraintes de taille.
+- Indépendance vis-à-vis de la largeur vectorielle.
+- Indépendance vis-à-vis des architectures SIMD (SSE, AVX, NEON).
+
+
+9. Compatibilité avec le parallélisme
+------------------------------------
+- Partitionnement en régions mutables disjointes.
+- Distribution des workspaces entre plusieurs threads.
+- Respect naturel des contraintes Send et Sync.
+- Métadonnées indépendantes par workspace.
+- Absence de verrouillage global pendant le traitement indépendant.
+- Initialisation parallèle des régions.
+- Écriture parallèle.
+- Lecture parallèle.
+- Fusion des résultats.
+- Compaction des régions partiellement remplies.
+- Possibilité de préserver l'ordre des résultats.
+- Prévention du false sharing lorsque nécessaire.
+- Possibilité d'introduire du cache padding.
+- Calcul statique des budgets mémoire parallèles.
+- Indépendance vis-à-vis du thread pool.
+- Indépendance vis-à-vis des bibliothèques de parallélisme.
+
+
+10. Profiling et diagnostics
+----------------------------
+- Consultation de la capacité logique maximale.
+- Consultation de la capacité physique.
+- Consultation de la longueur initialisée.
+- Consultation de l'espace restant.
+- Suivi du pic d'utilisation (high-water mark).
+- Suivi du taux d'utilisation du budget.
+- Détection des tentatives de dépassement.
+- Possibilité de désactiver les statistiques optionnelles.
+- Intégration avec le système de profiling de Velum.
+
+
+11. Contraintes architecturales
+-------------------------------
+- Indépendance vis-à-vis de wgpu.
+- Indépendance vis-à-vis du Context de Velum.
+- Indépendance vis-à-vis du système de ressources.
+- Séparation de la validation et du stockage.
+- Séparation des conteneurs et des algorithmes.
+- Séparation des conteneurs et du système d'exécution parallèle.
+- Réutilisation de la couche de validation par d'autres conteneurs.
+- Préservation des garanties lors d'un changement de backend.
+- Privilégier Rust stable.
+- Introduire unsafe uniquement lorsque les gains sont justifiés.
+
+
+12. Principes fondamentaux
+--------------------------
+- Correctness by construction.
+- Compile-time validation.
+- Zero-cost abstraction.
+- Bounded memory.
+- Allocation-free hot path.
+- Deterministic lifecycle.
+- Memory safety.
+- Data-oriented design.
+- Cache locality.
+- SIMD-ready.
+- Parallel-ready.
+- Composability.
+- Backend independence.
+
+
+13. Contraintes et limites
+-------------------------
+- La validation statique concerne les besoins et contraintes
+  exprimables à la compilation.
+
+- Les longueurs dépendant de données dynamiques nécessitent
+  des vérifications runtime.
+
+- La validation statique d'un alignement déclaré ne garantit
+  pas à elle seule l'alignement physique du stockage.
+
+- Le succès d'une allocation ne peut pas être garanti à la compilation.
+
+- L'absence d'allocation du conteneur ne garantit pas l'absence
+  d'allocations internes aux éléments stockés.
+
+- Le typestate ne suffit pas à lui seul à garantir
+  l'initialisation effective de chaque élément.
+
+- Les optimisations doivent être justifiées par des benchmarks.
+
+- La faisabilité de l'ensemble des contraintes sur Rust stable
+  reste à vérifier.
+	
