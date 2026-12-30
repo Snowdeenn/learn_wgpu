@@ -41,12 +41,8 @@ impl sprite::SpriteInstance for CustomSprite
         &mut self.sprite
     }
 }
-#[test]
-fn custom_sprites_resolve_prepare_chunk_and_submit_without_standard()
+fn test_texture(gpu: &backend::context::Context, layers: u32) -> texture::Texture
 {
-    let (device, queue) = wgpu::Device::noop(&Default::default());
-    let gpu             = backend::context::from_raw(device, queue);
-    let allocator       = backend::buffer::BufferAllocator::new(&gpu);
     let raw = gpu
         .device()
         .create_texture(&wgpu::TextureDescriptor
@@ -56,7 +52,7 @@ fn custom_sprites_resolve_prepare_chunk_and_submit_without_standard()
             {
                 width:                 1,
                 height:                1,
-                depth_or_array_layers: 1
+                depth_or_array_layers: layers
             },
             mip_level_count: 1,
             sample_count:    1,
@@ -65,7 +61,42 @@ fn custom_sprites_resolve_prepare_chunk_and_submit_without_standard()
             usage:           wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats:    &[],
         });
-    let texture = texture::sprite_texture(texture::Texture::from_raw(&gpu, raw)).unwrap();
+    texture::Texture::from_raw(gpu, raw)
+}
+
+#[test]
+fn animation_only_advances_the_selected_slice()
+{
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let gpu = backend::context::from_raw(device, queue);
+    let array = texture::TextureArray::from_texture(test_texture(&gpu, 4)).unwrap();
+    let texture = texture::sprite_array(array).unwrap();
+    let mut sprites: [CustomSprite; 3] = std::array::from_fn(|_| CustomSprite
+    {
+        sprite: sprite::Sprite::Animated
+        {
+            texture: texture.clone(),
+            layers: 0..4,
+            current_layer: 0,
+            elapsed: 0.0,
+            indices: 0..3,
+        },
+        token: 0,
+        projections: Cell::new(0),
+    });
+
+    sprite::run_animated(&mut sprites[1..2], 0.5);
+    let layers = sprites.map(|item| sprite::resolve_sprite(&item.sprite).unwrap().layer);
+    assert_eq!(layers, [0, 2, 0]);
+}
+
+#[test]
+fn custom_sprites_resolve_prepare_chunk_and_submit_without_standard()
+{
+    let (device, queue) = wgpu::Device::noop(&Default::default());
+    let gpu             = backend::context::from_raw(device, queue);
+    let allocator       = backend::buffer::BufferAllocator::new(&gpu);
+    let texture = texture::sprite_texture(test_texture(&gpu, 1)).unwrap();
     let items: Vec<_> = (0..5)
         .map(|token| CustomSprite
         {

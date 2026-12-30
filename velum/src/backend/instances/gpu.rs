@@ -7,19 +7,19 @@ use super::InstanceUploader;
 use crate::backend::{
     BufferRegion, RenderError, RenderObject, RenderPhase, RenderResult, VertexLayout,
 };
-use crate::backend::{buffer, instances::Instance};
+use crate::backend::buffer;
 use crate::collections::memory::{CountQuantity, ElementUnit};
 use crate::profile_scope;
 
 /// GPU-transferable application data. `Pod` makes padding and byte-copy rules explicit.
 /// The associated binding is checked against the material's schema/layout at draw time.
-pub trait GpuInstance: Instance + bytemuck::Pod + Send + Sync
+pub trait GpuInstance: bytemuck::Pod + Send + Sync
 {
     fn binding() -> InstanceBinding;
 }
 
 /// CPU application object with an associated GPU representation, without a fixed
-/// fixed format conversion. Metadata and IDs can stay outside its Pod payload.
+/// format conversion. Metadata and IDs can stay outside its Pod payload.
 pub trait InstanceSource
 {
     type Gpu: bytemuck::Pod + Send + Sync;

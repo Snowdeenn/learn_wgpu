@@ -7,18 +7,42 @@ use velum::backend::pass::{PassError, RenderOperation};
 use velum::{RenderData, Scene, SceneError, Velum, scene_renderer};
 
 #[test]
+fn render_data_keeps_instance_batches_independent()
+{
+    struct Position(u32);
+    let mut data = RenderData::new();
+    let first = data.insert(vec![Position(1)]);
+    let second = data.insert(vec![Position(2)]);
+    let labels = data.insert(vec![String::from("label")]);
+    data.require_mut(first).unwrap()[0].0 = 9;
+    assert_eq!(data.require(first).unwrap()[0].0, 9);
+    assert_eq!(data.require(second).unwrap()[0].0, 2);
+    assert_eq!(data.require(labels).unwrap()[0], "label");
+}
+
+#[test]
+fn removed_instance_batches_stay_invalid_after_reinsertion()
+{
+    let mut data = RenderData::new();
+    let old = data.insert(vec![1u32]);
+    assert_eq!(data.remove(old), Some(vec![1]));
+    assert!(data.remove(old).is_none());
+    let new = data.insert(vec![2u32]);
+    assert!(data.require(old).is_err());
+    assert!(data.require_mut(old).is_err());
+    assert!(data.remove(old).is_none());
+    assert_eq!(data.require(new).unwrap(), &[2]);
+}
+
+#[test]
 fn draw_sort_metadata_supports_default_depth_and_custom_order()
 {
     use velum::backend::{
         DrawSortKey,
-        instances::Instance,
         InstanceSource, ObjectInstance, Geometry, Material, InstanceBinding,
     };
 
     struct DefaultObject;
-    impl Instance for DefaultObject
-    {
-    }
     impl InstanceSource for DefaultObject
     {
         type Gpu = [f32; 4];
@@ -55,9 +79,6 @@ fn draw_sort_metadata_supports_default_depth_and_custom_order()
     );
 
     struct OrderedObject;
-    impl Instance for OrderedObject
-    {
-    }
     impl InstanceSource for OrderedObject
     {
         type Gpu = [f32; 4];

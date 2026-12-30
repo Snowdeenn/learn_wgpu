@@ -7,7 +7,7 @@
 use velum::backend::{
     Geometry, InstanceBinding, InstanceSource, Material, ObjectInstance, PhaseId,
     SortPolicy, bindings, context,
-    instances::{self, Instance},
+    instances,
     object::{self, RenderPhase},
     pass,
     renderer::OffscreenFrame,
@@ -25,9 +25,6 @@ struct Body
     geometry: std::sync::Arc<Geometry>,
     material: Material,
     payload:  Payload,
-}
-impl Instance for Body
-{
 }
 impl InstanceSource for Body
 {

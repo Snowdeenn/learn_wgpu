@@ -12,9 +12,6 @@ struct Item
     material: Material,
     color:    [f32; 4],
 }
-impl instances::Instance for Item
-{
-}
 impl InstanceSource for Item
 {
     type Gpu = [f32; 4];

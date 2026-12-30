@@ -4,9 +4,9 @@
 // See the LICENSE file for details.
 
 use crate::backend::DrawSortKey;
-use crate::backend::instances::{Instance, ResolvedInstanceSource};
+use crate::backend::instances::ResolvedInstanceSource;
 use crate::backend::{
-    instances::{self, InstanceData},
+    instances,
     texture::{AtlasRegionHandle, TextureAsset},
     RenderObject, RenderResult, RenderPhase,
 };
@@ -125,9 +125,9 @@ where
 }
 
 
-pub fn run_animated<T: SpriteInstance + Instance>(instances: &mut InstanceData<T>, dt: f32)
+pub fn run_animated<T: SpriteInstance>(instances: &mut [T], dt: f32)
 {
-    for inst in &mut **instances
+    for inst in instances
     {
         if let Sprite::Animated {
             layers,

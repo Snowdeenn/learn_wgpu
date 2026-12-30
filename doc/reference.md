@@ -26,11 +26,9 @@ dans les guides.
 - `OwnedResource`, `SharedResource`, `ResourceHandle` : new, id, share, clone, Drop.
 - `core::Resources` : insert, read_resource, write_resource, stockage par type.
 - `core::Input` et `unique_resource!` : utilitaires d'application existants.
-- `backend::instances::{Instance, InstanceData, InstanceStorage, InstanceId,
-  InstanceUploader, PreparedInstances}` : groupes d’instances et préparation GPU.
-- `backend::frame_data::FrameData` reste un ancien conteneur public ; le chemin
-  actuel des opérations utilise RenderData. Ne pas bâtir une nouvelle intégration
-  sur cet ancien type uniquement parce qu'il est encore accessible.
+- `RenderData` et `RenderDataId<Vec<T>>` pour stocker les groupes d'instances CPU.
+- `backend::instances::{InstanceSource, GpuInstance, InstanceUploader,
+  InstanceStream, PreparedInstances}` pour convertir et préparer les données GPU.
 
 ## Backend GPU
 

@@ -319,10 +319,7 @@ pub fn initialize(
     resources.insert(CamBuffer(cam_buff));
     resources.insert(cam);
 
-    let instances = data.insert(InstanceData
-        {
-            data: instance_data,
-        });
+    let instances = data.insert(instance_data);
 
     resources.insert(IndexCount(index_count));
     resources.insert(RectGeometry(rectangle.clone()));

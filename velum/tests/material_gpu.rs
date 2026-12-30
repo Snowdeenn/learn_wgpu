@@ -25,9 +25,6 @@ velum::define_compute_operation! {
         Ok(())
     }
 }
-impl velum::backend::instances::Instance for Tint
-{
-}
 impl GpuInstance for Tint
 {
     fn binding() -> InstanceBinding

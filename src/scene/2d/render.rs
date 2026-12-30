@@ -1,5 +1,5 @@
 use velum::standard;
-use super::resources::*;
+use super::{instance::Dummy, resources::*};
 use crate::{
     api::{SceneError, scene::Scene},
     backend::{self, RenderPhase, Sprite, text},
@@ -17,7 +17,7 @@ crate::define_render_operation! {
         mode: crate::api::scene::RenderDataId<ScenePipeline>,
         materials: SceneMaterials,
         geometry: std::sync::Arc<backend::Geometry>,
-        instances: crate::api::scene::RenderDataId<InstanceData>,
+        instances: crate::api::scene::RenderDataId<Vec<Dummy>>,
         phase: RenderPhase,
         mesh_uploader: SceneUploader<standard::mesh::MeshInstance>,
         sprite_uploader: SceneUploader<standard::sprite::SpriteInstance>,
@@ -38,9 +38,9 @@ crate::define_render_operation! {
             )?,
             ScenePipeline::Texture => {
                 // Keep source order across texture kinds; all resolution and uploads use backend primitives.
-                let is_array = |instance: &super::instance::Dummy| matches!(
+                let is_array = |instance: &Dummy| matches!(
                     instance.sprite, Sprite::Array { .. } | Sprite::Animated { .. });
-                let describe = |instance: &super::instance::Dummy| {
+                let describe = |instance: &Dummy| {
                     let texture = match &instance.sprite {
                         Sprite::Separate { texture, .. } | Sprite::Array { texture, .. }
                         | Sprite::Animated { texture, .. } | Sprite::Atlas { texture, .. } => texture,

@@ -21,7 +21,6 @@ pub enum ScenePipeline
     Texture,
 }
 
-pub type InstanceData = crate::backend::instances::InstanceData<Dummy>;
 crate::unique_resource!(IndexCount, u32);
 crate::unique_resource!(RectGeometry, Arc<backend::Geometry>);
 crate::unique_resource!(CircleGeometry, Arc<backend::Geometry>);
@@ -32,7 +31,7 @@ pub struct SceneRendering
     pub window_targets: Vec<backend::target::RenderTarget>,
     pub scene:          SceneId,
     pub mode:           RenderDataId<ScenePipeline>,
-    pub instances:      RenderDataId<InstanceData>,
+    pub instances:      RenderDataId<Vec<Dummy>>,
     pub particles:      RenderDataId<crate::particle::ParticleSystem>,
     pub text_batch:     backend::text::TextBatch,
     pub texts:          RenderDataId<Vec<backend::text::Text>>,

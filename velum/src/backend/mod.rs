@@ -21,7 +21,6 @@ pub mod bind_group;
 pub mod buffer;
 pub mod context;
 pub mod depth;
-pub mod frame_data;
 pub mod pass;
 pub mod pipeline;
 pub mod encoder;

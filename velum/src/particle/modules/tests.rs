@@ -435,13 +435,9 @@ fn extracted_objects_keep_material_geometry_and_sorting_when_submitted()
 fn custom_gpu_payloads_keep_their_layout_binding_and_insertion_order()
 {
     use crate::backend::{GpuInstance, InstanceBinding, PhaseId, RenderPhase, SortPolicy};
-    use crate::backend::instances::Instance;
     #[repr(C)]
     #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
     struct Position { xy: [f32; 2] }
-    impl Instance for Position
-    {
-    }
     impl GpuInstance for Position
     {
         fn binding() -> InstanceBinding
@@ -456,9 +452,6 @@ fn custom_gpu_payloads_keep_their_layout_binding_and_insertion_order()
     #[repr(C)]
     #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
     struct Tint { rgba: [f32; 4] }
-    impl Instance for Tint
-    {
-    }
     impl GpuInstance for Tint
     {
         fn binding() -> InstanceBinding
@@ -541,9 +534,6 @@ fn builtin_extractors_encode_custom_gpu_data_without_the_standard_layout()
     #[repr(C)]
     #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
     struct Compact { values: [f32; 2] }
-    impl crate::backend::instances::Instance for Compact
-    {
-    }
     impl GpuInstance for Compact
     {
         fn binding() -> InstanceBinding

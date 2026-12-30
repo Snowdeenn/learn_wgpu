@@ -129,14 +129,13 @@ ressources. Les helpers de sprites utilisent ce même chemin au groupe 2.
 
 ## Instances applicatives, formes, sprites et particules
 
-Un payload applicatif peut implémenter le marqueur historique `Instance` et le
-nouveau `GpuInstance`, qui exige `Pod + Send + Sync` et décrit sa liaison :
+Un type transférable au GPU peut implémenter `GpuInstance`, qui exige
+`Pod + Send + Sync` et décrit sa liaison.
 
 ```rust
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Color([f32; 4]);
-impl velum::backend::instances::Instance for Color {}
 impl velum::backend::GpuInstance for Color {
     fn binding() -> velum::backend::InstanceBinding {
         velum::backend::InstanceBinding::Storage { group: 3, binding: 7 }

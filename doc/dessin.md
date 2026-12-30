@@ -4,15 +4,16 @@
 
 Le backend peut dessiner les types de l'application qui implémentent ses traits :
 
-- `Instance` : marqueur de données d'instance CPU.
 - `InstanceSource` : fournit les données GPU et leur mode de binding.
 - `ObjectInstance` : ajoute une géométrie propriétaire, un matériau et une clé de tri.
 - `SpriteInstance` : fournit un Sprite et une clé ; `ResolvedInstanceSource<ResolvedSprite>` projette sa résolution dans un payload libre.
 - `TextInstance` : chemin dédié au texte, décrit dans le guide suivant.
 
-`InstanceData<T>` est un Vec typé avec des accès Deref. `InstanceStorage` est un
-stockage local de groupes identifiés, distinct des arènes globales de ressources.
-Avec RenderData, on peut également stocker directement plusieurs InstanceData.
+Stocker les groupes CPU directement dans `RenderData` avec
+`let id = data.insert(Vec::<T>::new());`. Chaque `RenderDataId<Vec<T>>` désigne
+un groupe indépendant, même si plusieurs groupes ont le même type.
+Utiliser `data.require_mut(id)?` pour modifier le groupe et `data.require(id)?`
+pour le transmettre aux fonctions de préparation qui acceptent une tranche.
 
 ## Formats GPU facultatifs
 
@@ -60,7 +61,7 @@ ni registre de formes n'est nécessaire. Les formes CPU restent disponibles dans
 
 `Sprite::Separate` utilise une texture indépendante ; `Array` désigne une couche ;
 `Atlas` référence une région ; `Animated` conserve une plage de couches et son état
-d'animation. `sprite::run_animated` actualise cet état sur un InstanceData mutable.
+d'animation. `sprite::run_animated` actualise cet état sur une tranche mutable `&mut [T]`.
 La cadence est actuellement déduite de la plage, pas d'une piste d'animation
 générale avec timings individuels.
 

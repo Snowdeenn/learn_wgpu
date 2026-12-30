@@ -9,15 +9,11 @@ use crate::backend::{
     self,
     bindings::{self, BindingSet, BindingResource},
     context,
-    instances::Instance,
     pipeline::{self, compute},
     target::{self, TargetSize},
 };
 
 pub struct Step(u32);
-impl Instance for Step
-{
-}
 
 crate::define_compute_pipeline_context!(CopyTarget);
 

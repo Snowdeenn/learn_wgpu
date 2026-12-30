@@ -1,7 +1,7 @@
 use glam::Vec2;
 use velum::backend::transform::{Transform2d, d2};
 use velum::standard;
-use crate::backend::{self, instances::Instance};
+use crate::backend;
 
 pub struct Dummy
 {
@@ -63,9 +63,6 @@ impl backend::SpriteInstance for Dummy
     }
 }
 
-impl Instance for Dummy
-{
-}
 
 impl backend::instances::ResolvedInstanceSource<backend::sprite::ResolvedSprite> for Dummy
 {

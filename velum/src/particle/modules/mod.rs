@@ -16,7 +16,7 @@
 
 use std::ops::Range;
 
-use crate::{backend::instances::Instance, particle::ParticleData};
+use crate::particle::ParticleData;
 use rand::distr::Distribution;
 
 use crate::backend::{GpuInstance, InstanceSource, InstanceBinding, RenderObject, RenderPhase, RenderResult};
@@ -167,9 +167,6 @@ pub struct ParticleRenderInstance<T>
 {
     pub render: T,
     pub object: RenderObject,
-}
-impl<T: GpuInstance> Instance for ParticleRenderInstance<T>
-{
 }
 impl<T: GpuInstance> InstanceSource for ParticleRenderInstance<T>
 {
@@ -333,10 +330,6 @@ pub(crate) fn test_object() -> RenderObject
 pub(crate) struct TestParticle {
     pub color: [f32; 4], pub offset: [f32; 2], pub scale: [f32; 2],
     pub rotation: f32, pub layer: u32, pub depth: f32,
-}
-#[cfg(test)]
-impl Instance for TestParticle
-{
 }
 #[cfg(test)]
 impl GpuInstance for TestParticle
