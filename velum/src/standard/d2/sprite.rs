@@ -4,7 +4,7 @@
 // See the LICENSE file for details.
 
 //! 2D textures and atlases: tint, transform, depth and UV rectangle.
-use crate::backend::{GpuInstance, InstanceBinding, InstanceSource, instances::Instance};
+use crate::backend::{GpuInstance, InstanceBinding, InstanceSource};
 
 /// Static WGSL paired with this module's GPU payload.
 pub const SHADER: &str = include_str!("sprite.wgsl");
@@ -21,9 +21,6 @@ pub struct SpriteInstance {
     pub uv_min: [f32; 2],
     pub uv_max: [f32; 2],
     pub _padding: [u32; 2],
-}
-impl Instance for SpriteInstance
-{
 }
 impl GpuInstance for SpriteInstance
 {

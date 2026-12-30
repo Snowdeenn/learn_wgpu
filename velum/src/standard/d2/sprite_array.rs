@@ -3,39 +3,52 @@
 // SPDX-License-Identifier: LicenseRef-LILRR-1.0
 // See the LICENSE file for details.
 
-//! Solid 2D shapes: tint, transform and depth.
-use crate::backend::{GpuInstance, InstanceBinding, InstanceSource, instances::Instance};
+//! Array textures and animations: tint, transform, depth and layer.
+use crate::backend::{GpuInstance, InstanceBinding, InstanceSource};
 
 /// Static WGSL paired with this module's GPU payload.
-pub const SHADER: &str = include_str!("mesh.wgsl");
+pub const SHADER: &str = include_str!("sprite_array.wgsl");
 
 /// GPU payload for the associated standard shader; CPU representations remain free.
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct MeshInstance {
+pub struct SpriteArrayInstance {
     pub color: [f32; 4],
     pub offset: [f32; 2],
     pub scale: [f32; 2],
+    pub layer: u32,
     pub rotation: f32,
     pub depth: f32,
-    pub _padding: [u32; 2],
+    pub _padding: u32,
 }
-impl Instance for MeshInstance
-{
-}
-impl GpuInstance for MeshInstance
+impl GpuInstance for SpriteArrayInstance
 {
     fn binding() -> InstanceBinding
     {
         super::Slots.instance_binding()
     }
 }
-impl InstanceSource for MeshInstance
+impl InstanceSource for SpriteArrayInstance
 {
     type Gpu = Self;
     fn gpu_data(&self) -> Self
     {
         *self
+    }
+    fn binding() -> InstanceBinding
+    {
+        <Self as GpuInstance>::binding()
+    }
+}
+
+impl crate::backend::instances::ResolvedInstanceSource<crate::backend::sprite::ResolvedSprite> for SpriteArrayInstance
+{
+    type Gpu = Self;
+    fn gpu_data(&self, resolved: &crate::backend::sprite::ResolvedSprite) -> Self
+    {
+        let mut value = *self;
+        value.layer = resolved.layer;
+        value
     }
     fn binding() -> InstanceBinding
     {
@@ -52,5 +65,8 @@ pub fn create_pipeline(
 ) -> crate::backend::RenderResult<crate::backend::pipeline::RenderPipeline>
 {
     super::create_pipeline(context, format, SHADER,
-        std::mem::size_of::<MeshInstance>() as u64, None, blend, depth)
+        std::mem::size_of::<SpriteArrayInstance>() as u64, Some(wgpu::TextureViewDimension::D2Array), blend, depth)
 }
+
+/// The backend validates the array view against this pipeline's texture schema.
+pub use super::sprite::create_material;

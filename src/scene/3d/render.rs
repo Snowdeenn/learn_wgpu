@@ -1,35 +1,6 @@
-use super::wireframe::{MeshVariants, RasterMode};
-use velum::api::scene::RenderDataId;
-use velum::backend::object;
 use velum::backend::renderer::Frame;
 use velum::core::Resources;
-
 use crate::scene::SceneResult;
-velum::define_render_operation! {
-    Mesh {
-        grid: MeshVariants,
-        sphere: RenderDataId<MeshVariants>,
-        mode: RenderDataId<RasterMode>,
-    }
-    execute(this, pass, frame) {
-        let mode = *frame.require(this.mode)?;
-        let meshes = [&this.grid, frame.require(this.sphere)?];
-
-        // Finish the depth buffer for all meshes before drawing any overlay.
-        if mode != RasterMode::Wireframe {
-            for mesh in meshes {
-                object::draw(&mesh.fill, &[], pass)?;
-            }
-        }
-        if mode != RasterMode::Fill {
-            for mesh in meshes {
-                let lines = if mode == RasterMode::Overlay { &mesh.overlay } else { &mesh.wire };
-                object::draw(lines, &[], pass)?;
-            }
-        }
-        Ok(())
-    }
-}
 
 pub fn render(resource: &Resources, frame: &mut Frame<'_>) -> SceneResult
 {

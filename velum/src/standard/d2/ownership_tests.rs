@@ -33,18 +33,18 @@ fn descriptor() -> wgpu::TextureDescriptor<'static>
 #[test]
 fn sprite_materials_retain_views_and_use_the_pipeline_device()
 {
-    use crate::standard;
+    use super::sprite;
     use crate::backend::texture::*;
     let gpu        = test_context();
     let foreign    = test_context();
     let registered = context::from_raw(gpu.device().clone(), gpu.queue().clone());
-    let pipeline = standard::sprite::create_pipeline(&registered, wgpu::TextureFormat::Rgba8Unorm, None, None)
+    let pipeline = sprite::create_pipeline(&registered, wgpu::TextureFormat::Rgba8Unorm, None, None)
         .unwrap();
     let foreign_sprite = sprite_texture(create(&foreign, &descriptor())).unwrap();
-    assert!(standard::sprite::create_material(pipeline.clone(), foreign_sprite).is_err());
+    assert!(sprite::create_material(pipeline.clone(), foreign_sprite).is_err());
     let texture  = create(&gpu, &descriptor());
     let sprite   = sprite_texture(texture).unwrap();
-    let material = standard::sprite::create_material(pipeline, sprite).unwrap();
+    let material = sprite::create_material(pipeline, sprite).unwrap();
     drop(registered);
     drop(gpu);
     let schema   = &material.pipeline().schema().groups[2];

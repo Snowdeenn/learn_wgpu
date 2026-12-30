@@ -1,6 +1,5 @@
-use super::wireframe::{MeshGeometry, MeshVariants};
-
-use velum::{backend::{self, InstanceSource, PipelineDescriptor, RenderPipeline, buffer::BufferAllocator, context::Context, pipeline, shader, transform::{Transform3d, d3}}, geometry::{Mesh, Vertex3D, VertexFormat}};
+use velum::standard::d3::{MeshGeometry, MeshVariants, MeshGpu, MeshInstance};
+use velum::{backend::{self, InstanceSource, buffer::BufferAllocator, transform::d3}, geometry::{Mesh, Vertex3D}};
 use velum::backend::buffer::{self, Buffer, StorageRead};
 
 pub const MAX_DIVISION: u8 = 4;
@@ -12,20 +11,19 @@ pub struct Sphere
     mesh:                 Mesh<Vertex3D>,
     levels:               Vec<MeshGeometry>,
     active:               u8,
-    pub pipeline:         RenderPipeline,
-    pub transform:        Transform3d,
+    pub instance:         MeshInstance,
     pub division:         u8,
-    pub transform_buffer: Buffer<glam::Mat4, StorageRead>,
+    pub transform_buffer: Buffer<MeshGpu, StorageRead>,
 }
 
 impl Sphere
 {
     pub fn set_position(&mut self, position: glam::Vec3)
     {
-        if self.transform.translation != position
+        if self.instance.transform.translation != position
         {
-            self.transform.translation = position;
-            buffer::write(&self.transform_buffer, 0, &[self.gpu_data()]);
+            self.instance.transform.translation = position;
+            buffer::write(&self.transform_buffer, 0, &[self.instance.gpu_data()]);
         }
     }
 
@@ -62,23 +60,6 @@ impl Sphere
     }
 }
 
-impl InstanceSource for Sphere
-{
-    type Gpu = glam::Mat4;
-
-    fn gpu_data(&self) -> Self::Gpu
-    {
-        d3::to_mat4(&self.transform)
-    }
-    fn binding() -> backend::InstanceBinding
-    {
-        backend::InstanceBinding::Storage
-        {
-            group:   1,
-            binding: 0
-        }
-    }
-}
 fn build_sphere_mesh() -> Mesh<Vertex3D>
 {
     let mut mesh = Mesh::new();
@@ -196,19 +177,6 @@ fn build_sphere_mesh() -> Mesh<Vertex3D>
 
     mesh
 }
-pub fn build_sphere_pipeline(context: &Context, format: wgpu::TextureFormat) -> RenderPipeline
-{
-    let shader = shader::from_file(context, Some("Sphere Shader"), "assets/shaders/sphere.wgsl").unwrap();
-
-    let mut desc   = PipelineDescriptor::new(shader, format);
-    desc.vertex_layouts                     = vec![Some(Vertex3D::layout().into())];
-    desc.depth_stencil                      = Some(backend::depth::opaque_state());
-    desc.targets[0].as_mut().unwrap().blend = Some(wgpu::BlendState::ALPHA_BLENDING);
-
-    let pipeline = pipeline::create_render(context, desc).unwrap();
-    pipeline
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Edge
 {
@@ -312,16 +280,14 @@ pub fn subdivide_mesh(input: &Mesh<Vertex3D>, radius: f32,) -> Mesh<Vertex3D>
 
     output
 }
-pub fn create_sphere(allocator: &BufferAllocator, format: wgpu::TextureFormat) -> backend::RenderResult<Sphere>
+pub fn create_sphere(allocator: &BufferAllocator) -> backend::RenderResult<Sphere>
 {
-    let context          = allocator.context();
     let mesh             = build_sphere_mesh();
     let geo              = MeshGeometry::new(allocator, &mesh)?;
-    let pipeline         = build_sphere_pipeline(context, format);
-    let transform        = d3::IDENTITY;
-    let transform_buffer = buffer::storage::<glam::Mat4>(allocator, 1).unwrap();
-
-    buffer::write(&transform_buffer, 0, &[d3::to_mat4(&transform)]);
+    let instance = MeshInstance { transform: d3::IDENTITY, color: [1.0; 4] };
+    let transform_buffer = buffer::storage(allocator, 1)
+        .map_err(|e| backend::RenderError::new("sphere instance", e.to_string()))?;
+    buffer::write(&transform_buffer, 0, &[instance.gpu_data()]);
 
     Ok(Sphere
         {
@@ -329,8 +295,7 @@ pub fn create_sphere(allocator: &BufferAllocator, format: wgpu::TextureFormat) -
             levels:    vec![geo],
             active:    0,
             mesh,
-            pipeline,
-            transform,
+            instance,
             division: 0,
             transform_buffer,
         })
@@ -357,36 +322,43 @@ fn raster_modes_and_sphere_movement()
 }
 
 #[cfg(test)]
-fn check_raster_modes(gpu: &Context)
+fn check_raster_modes(gpu: &backend::context::Context)
 {
-    use super::wireframe::RasterMode::{Fill, Wireframe, Overlay};
+    use velum::standard::d3::RasterMode::{Fill, Wireframe, Overlay};
     use super::setup::{Scene3dData, setup_3d_scene};
     use backend::encoder::{CommandEncoder, submit};
 
-    let mut velum = velum::Velum::new();
+    let mut velum     = velum::Velum::new();
     let mut resources = velum::core::Resources::new();
-    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let format        = wgpu::TextureFormat::Rgba8Unorm;
     setup_3d_scene(gpu, &mut velum, &mut resources, format, [64, 64]).unwrap();
     let mut scene = resources.write_resource::<Scene3dData>();
-    let entry = velum.scene_mut(scene.scene_id).unwrap();
+    let entry     = velum.scene_mut(scene.scene_id).unwrap();
     let target = backend::texture::create(gpu, &wgpu::TextureDescriptor
-    {
-        label: None,
-        size: wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        sample_count: 1,
-        mip_level_count: 1,
-        view_formats: &[],
-    });
-    let staging = gpu.device().create_buffer(&wgpu::BufferDescriptor
-    {
-        label: None,
-        size: 64 * 256,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
+        {
+            label: None,
+            size: wgpu::Extent3d
+            {
+                width:                 64,
+                height:                64,
+                depth_or_array_layers: 1
+            },
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage:           wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            sample_count:    1,
+            mip_level_count: 1,
+            view_formats:    &[],
+        });
+    let staging = gpu
+        .device()
+        .create_buffer(&wgpu::BufferDescriptor
+        {
+            label:              None,
+            size:               64 * 256,
+            usage:              wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
     let mut capture = |position, mode, level|
     {
         *entry.data.require_mut(scene.mode).unwrap() = mode;
@@ -396,32 +368,41 @@ fn check_raster_modes(gpu: &Context)
         scene.sphere.update_geometry(object).unwrap();
         let mut encoder = CommandEncoder::new(gpu, None);
         entry.renderer.execute_into(&mut encoder, target.view(), &mut entry.data).unwrap();
-        encoder.encoder_mut().copy_texture_to_buffer(
+        encoder
+            .encoder_mut()
+            .copy_texture_to_buffer(
             target.as_raw().as_image_copy(),
             wgpu::TexelCopyBufferInfo
             {
                 buffer: &staging,
-                layout: wgpu::TexelCopyBufferLayout { bytes_per_row: Some(256), ..Default::default() },
+                layout: wgpu::TexelCopyBufferLayout
+                {
+                    bytes_per_row: Some(256),
+                    ..Default::default()
+                },
             },
             target.as_raw().size(),
         );
         submit(encoder.finish());
         let (tx, rx) = std::sync::mpsc::channel();
         staging.map_async(wgpu::MapMode::Read, .., move |r| tx.send(r).unwrap());
-        gpu.device().poll(wgpu::PollType::Wait
-        {
-            submission_index: None,
-            timeout: Some(std::time::Duration::from_secs(10)),
-        }).unwrap();
+        gpu
+            .device()
+            .poll(wgpu::PollType::Wait
+            {
+                submission_index: None,
+                timeout:          Some(std::time::Duration::from_secs(10)),
+            })
+            .unwrap();
         rx.recv().unwrap().unwrap();
         let pixels = staging.get_mapped_range(..).unwrap().to_vec();
         staging.unmap();
         pixels
     };
-    let origin = glam::Vec3::ZERO;
+    let origin   = glam::Vec3::ZERO;
     let original = capture(origin, Fill, 0);
-    let lines = capture(origin, Wireframe, 0);
-    let overlay = capture(origin, Overlay, 0);
+    let lines    = capture(origin, Wireframe, 0);
+    let overlay  = capture(origin, Overlay, 0);
     assert!(lines != original && overlay != original && lines != overlay);
     assert!(lines != capture(origin, Wireframe, 2));
     assert!(overlay != capture(origin, Overlay, 2));

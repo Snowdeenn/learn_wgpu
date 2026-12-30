@@ -4,8 +4,7 @@ pub mod setup;
 pub mod render;
 mod grid;
 mod sphere;
-mod wireframe;
-use wireframe::RasterMode;
+use velum::standard::d3::RasterMode;
 
 use velum::{backend::buffer, camera::Camera3dController, core::Input};
 use winit::{
@@ -143,6 +142,7 @@ impl AppScene for Scene3D
             debug
                 .create_widget("Render Graph")
                 .window()
+                .anchor(egui::Align2::RIGHT_TOP, [-10.0, 10.0])
                 .size([390.0,480.0])
                 .show(|w|
                 {
@@ -162,6 +162,7 @@ impl AppScene for Scene3D
             debug
                 .create_widget("3D Controls")
                 .window()
+                .anchor(egui::Align2::LEFT_TOP, [10.0, 10.0])
                 .show(|w|
                 {
                     w.ui.label("Rendu des maillages");
@@ -185,7 +186,7 @@ impl AppScene for Scene3D
                         .header(true)
                         .show(|w|
                         {
-                            let mut position = sphere.transform.translation;
+                            let mut position = sphere.instance.transform.translation;
                             w.slider("X", &mut position.x, -10.0..=10.0);
                             w.slider("Y", &mut position.y, -10.0..=10.0);
                             w.slider("Z", &mut position.z, -10.0..=10.0);

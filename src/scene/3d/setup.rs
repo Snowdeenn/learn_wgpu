@@ -1,17 +1,18 @@
 use velum::api::scene::RenderDataId;
 use glam::{Mat4, Vec3};
-use velum::{backend::{RenderObject, buffer::BufferAllocator}, camera::Camera3d};
+use velum::{backend::{buffer::BufferAllocator}, camera::Camera3d};
 use new_collection::Id;
 use velum::{
-    RenderData, backend::{self, context, PhaseId, buffer::{self, BufferRegion, Uniform},
+    RenderData, backend::{self, context, buffer::{self, BufferRegion, Uniform},
     }
 };
 use velum::backend::graph::{RenderGraph, GraphError};
 use velum::backend::graph::{GraphOperation, RenderNode};
 use velum::backend::pass::{ColorAttachement, DepthAttachement, GraphPassContext, PassTarget, RenderAttachement};
 
-use crate::{core::Resources, scene::{SceneResult, d3::{render::MeshOperation, sphere::{self, Sphere}}}};
-use super::{grid, wireframe::{MeshVariants, RasterMode}};
+use crate::{core::Resources, scene::{SceneResult, d3::sphere::{self, Sphere}}};
+use super::grid;
+use velum::standard::d3::{Mesh3dPipelines, MeshOperation, MeshVariants, RasterMode};
 
 pub struct Scene3dData
 {
@@ -19,7 +20,7 @@ pub struct Scene3dData
     pub scene_id:          Id<velum::Scene>,
     pub cam:               Camera,
     pub sphere:            Sphere,
-    pub grid:              MeshVariants,
+    pub grid:              RenderDataId<MeshVariants>,
     pub mode:              RenderDataId<RasterMode>,
     pub sphere_obj:        RenderDataId<MeshVariants>,
 }
@@ -28,13 +29,13 @@ impl Scene3dData
 {
     pub(super) fn build_graph(&self) -> Result<RenderGraph, GraphError>
     {
-        build_grid_graph(&self.cam.uniform.region()?, &self.grid, self.sphere_obj, self.mode)
+        build_grid_graph(&self.cam.uniform.region()?, self.grid, self.sphere_obj, self.mode)
     }
 }
 
 fn build_grid_graph(
     camera: &BufferRegion,
-    grid: &MeshVariants,
+    grid: RenderDataId<MeshVariants>,
     sphere: RenderDataId<MeshVariants>,
     mode: RenderDataId<RasterMode>,
 ) -> Result<RenderGraph, GraphError>
@@ -46,7 +47,7 @@ fn build_grid_graph(
 fn build_cube_pass(
     graph: &mut RenderGraph,
     camera: &BufferRegion,
-    grid: &MeshVariants,
+    grid: RenderDataId<MeshVariants>,
     sphere: RenderDataId<MeshVariants>,
     mode: RenderDataId<RasterMode>,
 )
@@ -82,8 +83,7 @@ fn build_cube_pass(
     };
     let op = MeshOperation
     {
-        grid:   grid.clone(),
-        sphere,
+        meshes: vec![grid, sphere],
         mode,
     };
     let pass_desc = GraphPassContext::Render
@@ -141,75 +141,22 @@ pub fn setup_3d_scene(
     let mut data  = RenderData::new();
     let allocator = buffer::BufferAllocator::new(context);
 
-    let grid = grid::build_grid(&allocator)?;
-    let wire_shader = backend::shader::from_wgsl(context, Some("Mesh edges"),
-        include_str!("../../../assets/shaders/wireframe.wgsl"))?;
     let mode = data.insert(RasterMode::Fill);
-    let cam  = build_camera(&allocator, resolution);
-
-    let cam_region  = BufferRegion::from_buffer(&cam.uniform).unwrap();
-    let grid_region = BufferRegion::from_buffer(&grid.storage).unwrap();
-
+    let cam = build_camera(&allocator, resolution);
+    let cam_region = cam.uniform.region()?;
     buffer::write(&cam.uniform, 0, &[cam.cam.build_view_proj()]);
 
-    data.insert(cam_region.clone());
-    data.insert(grid_region.clone());
-
-    let pipeline = grid::build_grid_pipeline(context, format);
-
-    let grid_binding = velum::binding_set! {
-        context: context,
-        group: 0,
-        entries: [
-            0 => backend::BindingResource::buffer(cam_region.clone()),
-            1 => backend::BindingResource::buffer(grid_region),
-        ],
-    };
-
-    data.insert(grid_binding.clone());
-
-    let material = backend::material::create(pipeline, vec![grid_binding]).unwrap();
-
-    let grid_object = velum::backend::RenderObject
-    {
-        geometry:        grid.geo.fill.clone(),
-        material:        material,
-        instances:       0..grid.transforms.len() as u32,
-        instance_stream: None,
-        bindings:        vec![],
-        phase:           PhaseId::OPAQUE,
-        sort_key: backend::DrawSortKey
-        {
-            draw_order: 1,
-            depth:      1.0
-        }
-    };
-    let grid_object = MeshVariants::new(grid_object, &grid.geo, &wire_shader)?;
-    let sphere      = sphere::create_sphere(&allocator, format)?;
-
-    let sphere_bindings = velum::binding_set! {
-        context: context,
-        group: 0,
-        entries: [
-            0 => backend::BindingResource::buffer(cam_region.clone())
-        ]
-    };
-    let sphere_transform = sphere.transform_buffer.region().unwrap();
-
-    let sphere_model_bindings = velum::binding_set! {
-        context: context,
-        group: 1,
-        entries: [
-            0 => backend::BindingResource::buffer(sphere_transform.clone())
-        ],
-    };
-    let sphere_material = backend::material::create(sphere.pipeline.clone(), vec![sphere_bindings, sphere_model_bindings])
-        .unwrap();
-    let sphere_object = RenderObject::new(sphere.geometry().fill.clone(), sphere_material);
-    let sphere_object = data.insert(MeshVariants::new(sphere_object, sphere.geometry(), &wire_shader)?);
+    let pipelines = Mesh3dPipelines::new(
+        context, format, Some(wgpu::BlendState::ALPHA_BLENDING), Some(backend::depth::opaque_state()),
+    )?;
+    let grid_object = data.insert(grid::build_grid(&allocator, &pipelines, &cam.uniform)?);
+    let sphere = sphere::create_sphere(&allocator)?;
+    let sphere_object = data.insert(pipelines.bind(
+        sphere.geometry(), &cam.uniform, &sphere.transform_buffer, 1,
+    )?);
 
     let mut renderer = velum::SceneRenderer::new();
-    renderer.resize_graph(resolution, || build_grid_graph(&cam_region, &grid_object, sphere_object, mode))?;
+    renderer.resize_graph(resolution, || build_grid_graph(&cam_region, grid_object, sphere_object, mode))?;
 
     let cube_scene = velum.add_scene(velum::Scene
         {
