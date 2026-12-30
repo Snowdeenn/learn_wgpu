@@ -123,6 +123,7 @@ impl SceneManager
         debug
             .create_widget("Scènes")
             .window()
+            .anchor(egui::Align2::CENTER_TOP, [0.0, 10.0])
             .size([240.0, 100.0])
             .show(|w|
             {

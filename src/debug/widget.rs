@@ -27,6 +27,7 @@ pub struct WidgetBuilder<'a>
     title:       String,
     kind:        WidgetKind,
     size:        Option<[f32; 2]>,
+    anchor:      Option<(egui::Align2, [f32; 2])>,
     resizable:   bool,
     collapsible: bool,
 }
@@ -42,6 +43,7 @@ impl<'a> WidgetBuilder<'a>
             title:       title.into(),
             kind:        WidgetKind::Window,
             size:        None,
+            anchor:      None,
             resizable:   true,
             collapsible: true,
         }
@@ -56,6 +58,7 @@ impl<'a> WidgetBuilder<'a>
             title:       title.into(),
             kind:        WidgetKind::Group,
             size:        None,
+            anchor:      None,
             resizable:   false,
             collapsible: false,
         }
@@ -118,6 +121,14 @@ impl<'a> WidgetBuilder<'a>
         self
     }
 
+    /// Ancre la fenêtre à l'écran avec un décalage en points egui.
+    /// Une fenêtre ancrée ne peut plus être déplacée à la souris.
+    pub fn anchor(mut self, align: egui::Align2, offset: [f32; 2]) -> Self
+    {
+        self.anchor = Some((align, offset));
+        self
+    }
+
     pub fn size(mut self, size: [f32; 2]) -> Self
     {
         self.size = Some(size);
@@ -158,6 +169,10 @@ impl<'a> WidgetBuilder<'a>
                 if let Some(s) = self.size
                 {
                     win = win.default_size(s);
+                }
+                if let Some((align, offset)) = self.anchor
+                {
+                    win = win.anchor(align, offset);
                 }
 
                 let mut result = None;

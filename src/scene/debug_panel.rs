@@ -13,6 +13,7 @@ pub(crate) fn metrics_panel(dm: &DebugManager, rs: &Resources)
     dm
         .create_widget("Métriques")
         .window()
+        .anchor(egui::Align2::LEFT_BOTTOM, [10.0, -10.0])
         .size([460.0, 540.0])
         .show(|w|
         {
@@ -227,6 +228,7 @@ pub fn run(dm: &DebugManager, rs: &Resources)
     dm
         .create_widget("Contrôles")
         .window()
+        .anchor(egui::Align2::RIGHT_TOP, [-10.0, 10.0])
         .size([380.0, 560.0])
         .show(|w|
         {
