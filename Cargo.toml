@@ -17,6 +17,7 @@ profiling-metrics = ["profiling", "velum/profiling-metrics"]
 profiling-full = ["profiling-cpu", "profiling-gpu", "profiling-metrics"]
 
 [dependencies]
+bytemuck = { workspace = true, features = ["derive"] }
 velum = { path = "velum", features = ["standard"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 rand = { workspace = true }

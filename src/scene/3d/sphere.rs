@@ -65,87 +65,99 @@ fn build_sphere_mesh() -> Mesh<Vertex3D>
     let mut mesh = Mesh::new();
     let t        = (1.0 + 5.0_f32.sqrt()) / 2.0;
 
+    let normal = glam::Vec3::new(-1.0, t, 0.0).normalize().to_array();
     let i1 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(-1.0, t, 0.0).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [0.65, 0.02, 1.00, 1.0],
         });
+    let normal = glam::Vec3::new(1.0, t, 0.0).normalize().to_array();
     let i2 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(1.0, t, 0.0).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [1.00, 0.04, 0.15, 1.0],
         });
+    let normal = glam::Vec3::new(-1.0, -t, 0.0).normalize().to_array();
     let i3 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(-1.0, -t, 0.0).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [0.00, 0.85, 0.45, 1.0],
         });
+    let normal = glam::Vec3::new(1.0, -t, 0.0).normalize().to_array();
     let i4 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(1.0, -t, 0.0).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [1.00, 0.35, 0.01, 1.0],
         });
+    let normal = glam::Vec3::new(0.0, -1.0, t).normalize().to_array();
     let i5 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(0.0, -1.0, t).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [0.00, 0.65, 1.00, 1.0],
         });
+    let normal = glam::Vec3::new(0.0, 1.0, t).normalize().to_array();
     let i6 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(0.0, 1.0, t).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [1.00, 0.03, 0.55, 1.0],
         });
+    let normal = glam::Vec3::new(0.0, -1.0, -t).normalize().to_array();
     let i7 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(0.0, -1.0, -t).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [0.55, 1.00, 0.02, 1.0],
         });
+    let normal = glam::Vec3::new(0.0, 1.0, -t).normalize().to_array();
     let i8 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(0.0, 1.0, -t).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [0.20, 0.05, 0.95, 1.0],
         });
+    let normal = glam::Vec3::new(t, 0.0, -1.0).normalize().to_array();
     let i9 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(t, 0.0, -1.0).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [0.00, 0.95, 0.95, 1.0],
         });
+    let normal = glam::Vec3::new(t, 0.0, 1.0).normalize().to_array();
     let i10 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(t, 0.0, 1.0).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [1.00, 0.85, 0.01, 1.0],
         });
+    let normal = glam::Vec3::new(-t, 0.0, -1.0).normalize().to_array();
     let i11 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(-t, 0.0, -1.0).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [0.95, 0.10, 0.02, 1.0],
         });
+    let normal = glam::Vec3::new(-t, 0.0, 1.0).normalize().to_array();
     let i12 = mesh.push_vertex(Vertex3D
         {
-            pos:    glam::Vec3::new(-t, 0.0, 1.0).normalize().to_array(),
-            normal: [0.0; 3],
+            pos: normal,
+            normal,
             uv:     [0.0; 2],
             color:  [0.03, 0.12, 1.00, 1.0],
         });
@@ -331,9 +343,13 @@ fn check_raster_modes(gpu: &backend::context::Context)
     let mut velum     = velum::Velum::new();
     let mut resources = velum::core::Resources::new();
     let format        = wgpu::TextureFormat::Rgba8Unorm;
-    setup_3d_scene(gpu, &mut velum, &mut resources, format, [64, 64]).unwrap();
+    setup_3d_scene(gpu, &mut velum, &mut resources, format, [32, 32]).unwrap();
     let mut scene = resources.write_resource::<Scene3dData>();
     let entry     = velum.scene_mut(scene.scene_id).unwrap();
+    for (size, rebuilt) in [([32, 32], false), ([0, 0], false), ([64, 64], true), ([64, 64], false)]
+    {
+        assert_eq!(entry.renderer.resize_graph(size, || scene.build_3d_graph()).unwrap(), rebuilt);
+    }
     let target = backend::texture::create(gpu, &wgpu::TextureDescriptor
         {
             label: None,
@@ -359,8 +375,9 @@ fn check_raster_modes(gpu: &backend::context::Context)
             usage:              wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-    let mut capture = |position, mode, level|
+    let mut capture = |scene: &mut Scene3dData, position, mode, level, normals|
     {
+        *entry.data.require_mut(scene.normals.enabled).unwrap() = normals;
         *entry.data.require_mut(scene.mode).unwrap() = mode;
         scene.sphere.set_position(position);
         scene.sphere.division = level;
@@ -400,15 +417,62 @@ fn check_raster_modes(gpu: &backend::context::Context)
         pixels
     };
     let origin   = glam::Vec3::ZERO;
-    let original = capture(origin, Fill, 0);
-    let lines    = capture(origin, Wireframe, 0);
-    let overlay  = capture(origin, Overlay, 0);
+    let original = capture(&mut scene, origin, Fill, 0, true);
+    let lines    = capture(&mut scene, origin, Wireframe, 0, true);
+    let overlay  = capture(&mut scene, origin, Overlay, 0, true);
+    for (mode, image) in [(Fill, &original), (Wireframe, &lines), (Overlay, &overlay)]
+    {
+        let hidden = capture(&mut scene, origin, mode, 0, false);
+        assert!(image.chunks_exact(4).zip(hidden.chunks_exact(4)).any(|(on, off)| {
+            on != off && on[0] < 30 && on[1] == 255 && on[2] < 55
+        }), "expected visible green normal segments");
+    }
     assert!(lines != original && overlay != original && lines != overlay);
-    assert!(lines != capture(origin, Wireframe, 2));
-    assert!(overlay != capture(origin, Overlay, 2));
+    assert!(lines != capture(&mut scene, origin, Wireframe, 2, true));
+    assert!(overlay != capture(&mut scene, origin, Overlay, 2, true));
     for axis in [glam::Vec3::X, glam::Vec3::Y, glam::Vec3::Z]
     {
-        assert!(capture(axis, Fill, 0) != original);
+        assert!(capture(&mut scene, axis, Fill, 0, true) != original);
     }
-    assert!(capture(origin, Fill, 0) == original);
+    assert!(capture(&mut scene, origin, Fill, 0, true) == original);
+
+    let mut settings = scene.light.settings();
+    settings.intensity = 0.4;
+    scene.light.update(settings);
+    let glossy = capture(&mut scene, origin, Fill, 2, false);
+    scene.cam.specular_strength = 0.0;
+    scene.cam.upload();
+    let matte = capture(&mut scene, origin, Fill, 2, false);
+    assert!(glossy.iter().zip(&matte).any(|(&a, &b)| a > b.saturating_add(10)));
+    assert!(glossy.iter().zip(&matte).all(|(a, b)| a >= b));
+
+    // Isolate the highlight from the diffuse image for each camera angle.
+    let peak = |lit: &[u8], base: &[u8]| {
+        lit.iter().zip(base).enumerate()
+            .max_by_key(|(_, (a, b))| a.saturating_sub(**b)).unwrap().0 / 4
+    };
+    let eye = scene.cam.cam.eye;
+    scene.cam.cam.eye = glam::Vec3::new(2.0, 1.0, 2.0);
+    scene.cam.upload();
+    let side_matte = capture(&mut scene, origin, Fill, 2, false);
+    scene.cam.specular_strength = 0.5;
+    scene.cam.upload();
+    let side_glossy = capture(&mut scene, origin, Fill, 2, false);
+    assert!(side_glossy != side_matte);
+    assert_ne!(peak(&glossy, &matte), peak(&side_glossy, &side_matte));
+    scene.cam.cam.eye = eye;
+    scene.cam.upload();
+
+    settings.intensity = 0.0;
+    scene.light.update(settings);
+    assert!(capture(&mut scene, origin, Fill, 0, true) != original);
+    assert!(lines == capture(&mut scene, origin, Wireframe, 0, true));
+
+    // Place the marker between the camera and sphere, centered on the view ray.
+    settings.position = [0.0, 0.5, 1.5];
+    settings.color = [1.0, 0.0, 0.0];
+    scene.light.update(settings);
+    let marker = capture(&mut scene, origin, Fill, 0, true);
+    let center = (32 * 64 + 32) * 4;
+    assert_eq!(&marker[center..center + 4], &[255, 0, 0, 255]);
 }

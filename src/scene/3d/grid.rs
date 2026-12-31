@@ -40,6 +40,7 @@ pub fn build_grid(
     allocator: &BufferAllocator,
     pipelines: &Mesh3dPipelines,
     camera: &Buffer<glam::Mat4, Uniform>,
+    light: &backend::BindingSet,
 ) -> backend::RenderResult<MeshVariants>
 {
     let mut grid_mesh = Mesh::<Vertex3D>::new();
@@ -65,5 +66,5 @@ pub fn build_grid(
     let storage = buffer::storage(allocator, COUNT as u64)
         .map_err(|e| backend::RenderError::new("grid instances", e.to_string()))?;
     buffer::write(&storage, 0, &instances);
-    pipelines.bind(&grid_geo, camera, &storage, COUNT as u32)
+    pipelines.bind_with_fill_bindings(&grid_geo, camera, &storage, COUNT as u32, std::slice::from_ref(light))
 }

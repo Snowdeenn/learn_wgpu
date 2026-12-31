@@ -20,7 +20,7 @@ pub fn render(resource: &Resources, frame: &mut Frame<'_>) -> SceneResult
 
     if resolution != scene.resolution
     {
-        entry.renderer.resize_graph(resolution, || scene.build_graph())?;
+        entry.renderer.resize_graph(resolution, || scene.build_3d_graph())?;
 
         scene.resolution = resolution;
     }

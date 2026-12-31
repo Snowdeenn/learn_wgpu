@@ -3,7 +3,10 @@
 pub mod setup;
 pub mod render;
 mod grid;
+mod light;
+mod normals;
 mod sphere;
+use velum::backend::transform::d3;
 use velum::standard::d3::RasterMode;
 
 use velum::{backend::buffer, camera::Camera3dController, core::Input};
@@ -11,6 +14,7 @@ use winit::{
     event::{DeviceEvent, MouseButton, MouseScrollDelta, WindowEvent},
     keyboard::PhysicalKey,
 };
+use velum::backend::InstanceSource;
 
 use super::{AppScene, SceneResult};
 use crate::{backend::renderer::Frame, core::Resources, scene::d3::setup::Scene3dData};
@@ -53,9 +57,14 @@ impl AppScene for Scene3D
     fn update(&mut self, resources: &Resources, dt: f32, _resolution: [u32; 2])
     {
         let mut scene_data = resources.write_resource::<Scene3dData>();
+        let light_pos      = scene_data.light.position();
         self.controller.update(&mut scene_data.cam.cam, &self.input, dt);
         self.input.end_frame();
-        buffer::write(&scene_data.cam.uniform, 0, &[scene_data.cam.cam.build_view_proj()]);
+        scene_data.cam.upload();
+        let angle = dt * 1.0;
+        d3::rotate_around(&mut scene_data.sphere.instance.transform, light_pos, glam::Quat::from_rotation_y(angle))
+            .unwrap();
+        buffer::write(&scene_data.sphere.transform_buffer, 0, &[scene_data.sphere.instance.gpu_data()]);
     }
 
     fn window_event(&mut self, _resources: &Resources, event: &WindowEvent)
@@ -156,8 +165,19 @@ impl AppScene for Scene3D
                 });
         }
         {
-            let Some(entry) = velum.scene_mut(scene.scene_id) else { return };
-            let Some(mode) = entry.data.get_mut(scene.mode) else { return };
+            let Some(entry) = velum.scene_mut(scene.scene_id) else
+            {
+                return
+            };
+            let Some(mut show_normals) = entry.data.get(scene.normals.enabled).copied() else
+            {
+                return
+            };
+            let Some(mode) = entry.data.get_mut(scene.mode) else
+            {
+                return
+            };
+            let scene  = &mut *scene;
             let sphere = &mut scene.sphere;
             debug
                 .create_widget("3D Controls")
@@ -166,12 +186,30 @@ impl AppScene for Scene3D
                 .show(|w|
                 {
                     w.ui.label("Rendu des maillages");
-                    w.ui.horizontal_wrapped(|ui|
+                    w
+                        .ui
+                        .horizontal_wrapped(|ui|
+                        {
+                            ui.selectable_value(mode, RasterMode::Fill, "Fill");
+                            ui.selectable_value(mode, RasterMode::Wireframe, "Wireframe");
+                            ui.selectable_value(mode, RasterMode::Overlay, "Fill + Wireframe");
+                        });
+                    w.ui.separator();
+                    w.ui.checkbox(&mut show_normals, "Afficher les normales");
+                    if show_normals
                     {
-                        ui.selectable_value(mode, RasterMode::Fill, "Fill");
-                        ui.selectable_value(mode, RasterMode::Wireframe, "Wireframe");
-                        ui.selectable_value(mode, RasterMode::Overlay, "Fill + Wireframe");
-                    });
+                        let normals      = &mut scene.normals;
+                        let mut settings = normals.settings;
+                        w.slider("Longueur", &mut settings[3], 0.01..=1.0);
+                        let mut color = [settings[0], settings[1], settings[2]];
+                        w.ui.color_edit_button_rgb(&mut color);
+                        settings[..3].copy_from_slice(&color);
+                        if settings != normals.settings
+                        {
+                            buffer::write(&normals.uniform, 0, &[settings]);
+                            normals.settings = settings;
+                        }
+                    }
                     w.ui.separator();
                     w
                         .ui
@@ -196,7 +234,27 @@ impl AppScene for Scene3D
                             }
                             sphere.set_position(position);
                         });
+                    w
+                        .create_widget("Lumière")
+                        .header(true)
+                        .show(|w|
+                        {
+                            let mut settings = scene.light.settings();
+                            for (axis, value) in ["X", "Y", "Z"].into_iter().zip(&mut settings.position)
+                            {
+                                w.slider(axis, value, -10.0..=10.0);
+                            }
+                            w.slider("Intensité", &mut settings.intensity, 0.0..=10.0);
+                            w.slider("Spéculaire", &mut scene.cam.specular_strength, 0.0..=2.0);
+                            w.slider("Rayon", &mut settings.radius, 0.1..=50.0);
+                            w.ui.color_edit_button_rgb(&mut settings.color);
+                            scene.light.update(settings);
+                        });
                 });
+            if let Some(enabled) = entry.data.get_mut(scene.normals.enabled)
+            {
+                *enabled = show_normals;
+            }
         }
     }
 
